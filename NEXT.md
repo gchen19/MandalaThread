@@ -1,17 +1,18 @@
 # TapeWright — Next-Session Kickoff
 
-**State (2026-06-13):** M0–M3 done; M4 first TT tile (`tt_um_tapewright_pwm`) hardened to
-**clean signoff** and fits a 1×1 tile; cocotb passes; live iterate loop demonstrated; harness
-CI green on GitHub. **M5 governance + release pinning done** (LICENSE/CLA/GOVERNANCE/etc.);
-**O-B resolved → SKY130/TTSKY26c (D-009)**; **TT gate-level harness staged**; **congestion
-iterate demo added**. Branch `main`, pushed to `gchen19/TapeWright`, **40 tests green**, tree
+**State (2026-06-13):** **M0–M5 done.** M4/M5 are **closed** by a **green `tt-gds-action`
+gate** for `tt_um_tapewright_pwm` (the D-004 acceptance oracle: harden → DRC → LVS →
+gate-level cocotb → viewer) at [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm),
+run on a **local self-hosted runner**. Also: M5 governance + release pinning done
+(LICENSE/CLA/GOVERNANCE/etc.); **O-B resolved → SKY130/TTSKY26c (D-009)**; congestion
+iterate demo added. Branch `main`, pushed to `gchen19/TapeWright`, **40 tests green**, tree
 clean. Full detail: [`README.md`](README.md), [`tapewright-spec.md`](tapewright-spec.md) §8.
 
 ## Resume the environment (installed; persists across sessions/reboots)
 
 ```bash
 cd ~/TapeWright
-.venv/bin/pytest -q                       # harness: 39 tests (~0.1s)
+.venv/bin/pytest -q                       # harness: 40 tests (~0.1s)
 .venv/bin/tapewright version              # CLI -> 0.0.1
 
 # LibreLane toolchain — nix-shell is already on PATH in login shells:
@@ -32,21 +33,23 @@ cd ~/librelane && nix-shell --run 'librelane --version'   # -> 3.0.4
 If a flow ever can't find `nix-shell`, prepend:
 `. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh`.
 
-## The only remaining step — run the TT gate on GitHub (closes M4 **and** M5)
+## ✅ M4 / M5 closed — TT gate is green
 
-Everything else for M4/M5 is done and on `main` (see "Done" below). This is the
-**sole remaining action**, and it's the one part that needs your GitHub — the
-harness is **fully staged**, no more adaptation needed:
+The `tt-gds-action@ttsky26c` (`sky130A`) gate runs **green** for `tt_um_tapewright_pwm` at
+[`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm) — all four jobs pass:
+`gds` (harden → DRC → LVS), `precheck`, `gl_test` (gate-level cocotb), `viewer`
+(datasheet → [Pages](https://gchen19.github.io/my-tt-pwm/)). This is the D-004 acceptance
+oracle, so **M4 and M5 are complete**.
 
-- `designs/tt_um_tapewright_pwm/info.yaml` reshaped to `yaml_version: 6` (flat pinout).
-- Gate-level cocotb harness staged in `tt-submission/test/` (`tb.v`, `test.py`, `Makefile`),
-  ported from the RTL test and compile-checked with iverilog (toplevel `tb`).
-- `tt-submission/gds.yaml` pinned `tt-gds-action@ttsky26c` / `sky130A`.
+`gds`/`gl_test`/`viewer` run on a **local self-hosted runner** (`my-tt-pwm-local`, a systemd
+service); `precheck` runs GitHub-hosted (its nix install can't coexist with this host's
+root-owned multi-user nix, and containerizing it proved fragile). See [[tt-gate-local-runner]]
+in memory for the setup (Docker for LibreLane; `/home/runner/pdk`). The staging that fed this
+lives in `designs/tt_um_tapewright_pwm/tt-submission/` (GL harness + `gds.yaml`).
 
-To run it: create a repo **from** `TinyTapeout/ttsky-verilog-template` (gives the `tt`
-submodule), copy the files per `tt-submission/README.md`'s mapping, drop in `gds.yaml`,
-push → `gds`+`precheck`+`gl_test`+`viewer` run. TTSKY26c deadline **2026-09-07** (D-009;
-re-confirm on tinytapeout.com ~2 weeks out). A green run closes both M4 and M5.
+**Remaining (optional capstone only):** submit to a physical shuttle — commit the design in
+the Tiny Tapeout web app before the **TTSKY26c deadline 2026-09-07** (D-009; re-confirm on
+tinytapeout.com ~2 weeks out). Not required for M4/M5.
 
 ## Done (already on `main`)
 
