@@ -99,19 +99,55 @@ tapewright-mcp        # exposes get_metrics, get_violations, classify_run,
                       # mutate_config, parse_verification, harden, iterate_flow
 ```
 
-## The iterate loop (the point)
+## How it all works (RTL → green gate)
+
+TapeWright treats the flow as **data in, typed data out**, with a closed loop in
+between. It never re-implements an engine and never regex-parses stdout — it drives
+LibreLane and reads its structured surfaces.
 
 ```
-run flow → ingest typed metrics + signoff
-         → classify: clean / pattern-known / needs-judgment
-         → pattern-known: apply a conservative recipe (mutate config), re-run
-         → needs-judgment: stop, surface a structured summary to the LLM
-         → stop on clean signoff, judgment, flow error, or budget
+RTL + config (YAML)
+  → drive LibreLane via nix-shell ──────────────► tapewright.flow  → RunResult
+  → ingest metrics.json / resolved.json ────────► tapewright.ingest → typed RunMetrics
+  → classify: clean / pattern-known / judgment ─► tapewright.patterns
+       ├─ clean         → accept
+       ├─ pattern-known → apply a conservative fix recipe (mutate config), re-run
+       └─ judgment      → stop, surface a structured summary to the LLM
+  → stop on clean signoff, judgment, flow error, or budget
+  → tile-fit check (Tiny Tapeout 1×1) ──────────► tapewright.tiles
 ```
 
-Recipes are seeded and auditable (antenna → diode insertion; small setup slack →
-post-GRT resizer; congestion → lower `FP_CORE_UTIL`; large setup slack / near-zero
-cells → escalate). Every decision and config diff is recorded in the run history.
+1. **Design as data.** A design is RTL plus a LibreLane config (`designs/<d>/config.yaml`).
+   Config is loaded, **purely** mutated, and diffed as plain dicts — never string-patched
+   (`tapewright.config`).
+2. **Drive the flow.** `tapewright.flow.LibreLaneRunner` runs LibreLane (via `nix-shell`)
+   and returns a structured `RunResult`.
+3. **Read the result.** `tapewright.ingest` parses the aggregated `metrics.json` (OpenROAD
+   METRICS 2.1) into typed `RunMetrics` (timing / area / routing / signoff / power /
+   provenance), normalising sentinels and signoff counts.
+4. **Classify + fix.** `tapewright.patterns.classify` routes a completed run; the
+   `tapewright.iterate` loop applies the first matching **conservative, auditable** recipe
+   and re-runs. Seeded recipes: antenna → diode insertion; small setup slack → post-GRT
+   resizer; congestion → lower `FP_CORE_UTIL`. PPA tradeoffs (large setup slack, near-zero
+   cells) **escalate** to judgment rather than auto-applying. Every decision and config diff
+   is recorded in the run history.
+5. **Check the tile.** `tapewright.tiles` verifies the result fits a Tiny Tapeout 1×1 tile.
+6. **The acceptance oracle.** The signoff truth is a green **`tt-gds-action`** run — harden →
+   DRC → LVS → gate-level cocotb → viewer, the same suite a real shuttle runs (D-004). It is
+   proven for the first target `tt_um_tapewright_pwm`, whose gate runs **green** at
+   [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm).
+
+Everything above is exposed two ways: the `tapewright` **CLI** and an **MCP server**
+(`tapewright-mcp`) for agents.
+
+### Running the gate on your own hardware
+
+The `tt-gds-action` gate can run on a **self-hosted GitHub Actions runner** so the heavy
+silicon work executes locally: `gds` / `gl_test` / `viewer` run on the runner (it needs
+Docker for LibreLane and a writable `/home/runner/pdk`), while the nix-based `precheck` runs
+GitHub-hosted — its single-user nix install can't coexist with a host's root-owned multi-user
+nix, and containerizing it proved fragile. The full runner setup and rationale are in the
+[`my-tt-pwm` README](https://github.com/gchen19/my-tt-pwm).
 
 ## Contributing & governance
 
