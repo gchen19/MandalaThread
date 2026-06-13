@@ -15,7 +15,7 @@ full brief and [`docs/`](docs/) for the ecosystem assessment, decisions, and set
 
 ## Status (2026-06-13)
 
-Bootstrapped on Linux x86-64; **M0–M3 done, M4 first target hardened clean.**
+Bootstrapped on Linux x86-64; **M0–M5 done** — the TT signoff gate is **green**.
 
 - ✅ **M0** — LibreLane **3.0.4** + SKY130A via Nix/ciel; `--smoke-test` passes; `spm`
   runs end-to-end to clean signoff. API verified in [`docs/librelane-api-notes.md`](docs/librelane-api-notes.md).
@@ -23,16 +23,16 @@ Bootstrapped on Linux x86-64; **M0–M3 done, M4 first target hardened clean.**
 - ✅ **M1** — flow wrapper → structured `RunResult`; custom Step subclasses `librelane.steps.Step`.
 - ✅ **M2** — typed model ingested from the **real** `metrics.json` (METRICS 2.1); pattern recipes + classifier.
 - ✅ **M3** — MCP server (8 tools) + CLI; `iterate` loop drives **live** LibreLane.
-- ◑ **M4** — first TT tile (`tt_um_tapewright_pwm`) hardened to **clean signoff** (DRC/LVS/
-  antenna 0), **fits a 1×1 tile**, via one headless entrypoint. Live closed loop on an induced
-  setup violation, and a live `congestion_lower_util` demo on a dense MAC
-  ([`designs/congestion_demo/`](designs/congestion_demo/)). Gate-level cocotb harness staged for
-  `tt-gds-action@ttsky26c` in [`designs/tt_um_tapewright_pwm/tt-submission/`](designs/tt_um_tapewright_pwm/tt-submission/).
-  Remaining: run the gate on GitHub.
-- ◑ **M5** — harness CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)); ✅ governance
+- ✅ **M4** — first TT tile (`tt_um_tapewright_pwm`) hardened to **clean signoff** (DRC/LVS/
+  antenna 0), **fits a 1×1 tile**. Live closed loop on an induced setup violation, and a live
+  `congestion_lower_util` demo on a dense MAC ([`designs/congestion_demo/`](designs/congestion_demo/)).
+  The **`tt-gds-action@ttsky26c` gate runs green** (harden → DRC → LVS → gate-level cocotb →
+  viewer) at [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm) — the D-004 acceptance
+  oracle. Staged from [`designs/tt_um_tapewright_pwm/tt-submission/`](designs/tt_um_tapewright_pwm/tt-submission/).
+- ✅ **M5** — harness CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)); governance
   ([`LICENSE`](LICENSE), [`CONTRIBUTING`](CONTRIBUTING.md), [`GOVERNANCE`](GOVERNANCE.md),
   [`CLA`](CLA.md), [`TRADEMARKS`](TRADEMARKS.md), …) + release pinning ([`RELEASING`](RELEASING.md),
-  [`CHANGELOG`](CHANGELOG.md)). Remaining: the TT gate green on GitHub. **O-B resolved → SKY130/TTSKY26c (D-009).**
+  [`CHANGELOG`](CHANGELOG.md)); TT gate green on GitHub. **O-B resolved → SKY130/TTSKY26c (D-009).**
 
 **40 unit tests green** (incl. ingest against real spm data + the iterate loop, antenna→clean
 and congestion→clean convergence). See the first silicon target in
