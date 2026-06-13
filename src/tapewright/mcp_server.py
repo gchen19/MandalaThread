@@ -7,7 +7,8 @@ missing (``pip install 'tapewright[mcp]'``).
 
 Tool surface (house style mirrors SilkRoute/DriftPin):
   introspection — ``get_metrics``, ``get_violations``, ``classify_run``,
-                  ``parse_verification``, ``mutate_config``, ``version``
+                  ``parse_verification``, ``mutate_config``, ``report``,
+                  ``version``
   orchestration — ``harden``, ``iterate_flow``
 """
 
@@ -98,6 +99,18 @@ def build_server():
     def parse_verification(results_xml: str) -> dict:
         """Parse a cocotb JUnit results.xml into structured pass/fail."""
         return parse_junit(results_xml).to_dict()
+
+    @server.tool()
+    def report(
+        run_dir: str,
+        out_dir: Optional[str] = None,
+        latest: bool = False,
+        title: Optional[str] = None,
+    ) -> str:
+        """Render a run into a self-contained Markdown report card; return its path."""
+        from .report import write_report
+
+        return str(write_report(run_dir, out_dir=out_dir, latest=latest, title=title))
 
     @server.tool()
     def harden(

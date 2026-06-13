@@ -1,0 +1,10 @@
+{
+  "PDK": "sky130A",
+  "CLOCK_PERIOD": 20.0,
+  "FP_CORE_UTIL": 50,
+  "meta": {
+    "version": 1,
+    "flow": null,
+    "librelane_version": "3.0.4"
+  }
+}
