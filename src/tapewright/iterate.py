@@ -1,0 +1,129 @@
+"""The iterate loop (spec §4) — the harness's novel contribution.
+
+    run flow  ->  ingest structured metrics + signoff
+              ->  classify outcome (clean / pattern-known / needs-judgment)
+              ->  if pattern-known: apply a fix recipe (mutate config), re-run
+              ->  if judgment: stop and surface a structured summary to the LLM
+              ->  stop on clean signoff, judgment, flow error, or iteration budget
+
+The loop is deliberately decoupled from execution: it takes a ``run_fn`` that maps
+a config dict to a :class:`~tapewright.flow.RunResult`. In production that is
+``LibreLaneRunner.run``; in tests it is a stub returning canned results. Every
+decision (recipe chosen, config diff) is recorded in the returned history so the
+agent/LLM can audit and resume.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from .config import diff_config, mutate_config
+from .flow import RunResult
+from .models import OutcomeClass, RunMetrics
+from .patterns import classify, match_recipes
+
+RunFn = Callable[[dict[str, Any]], RunResult]
+
+
+@dataclass
+class Iteration:
+    index: int
+    outcome: OutcomeClass
+    decision: str  # recipe name, or "accepted"/"escalate"/"flow_error"/"budget_exhausted"
+    metrics_summary: dict[str, Any] = field(default_factory=dict)
+    config_changes: dict[str, Any] = field(default_factory=dict)
+    config_diff: dict[str, Any] = field(default_factory=dict)
+    rationale: str = ""
+
+
+@dataclass
+class IterateResult:
+    iterations: list[Iteration]
+    final_outcome: OutcomeClass
+    converged: bool
+    final_run: RunResult | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "final_outcome": self.final_outcome.value,
+            "converged": self.converged,
+            "iterations": [vars(it) | {"outcome": it.outcome.value} for it in self.iterations],
+            "final_summary": self.final_run.summary() if self.final_run else None,
+        }
+
+
+def _summary(metrics: RunMetrics) -> dict[str, Any]:
+    return {
+        "wns_ns": metrics.timing.wns_ns,
+        "setup_violations": metrics.timing.setup_violations,
+        "drc": metrics.signoff.drc_violation_count,
+        "lvs_pass": metrics.signoff.lvs_pass,
+        "antenna": metrics.routing.antenna_violations,
+        "instances": metrics.area.instance_count,
+        "utilization_pct": metrics.area.utilization_pct,
+        "signoff_clean": metrics.signoff.clean,
+    }
+
+
+def iterate(
+    run_fn: RunFn,
+    base_config: dict[str, Any],
+    budget: int = 5,
+) -> IterateResult:
+    """Run the closed loop until clean signoff, judgment, error, or budget."""
+    config = dict(base_config)
+    history: list[Iteration] = []
+    last_run: RunResult | None = None
+
+    for i in range(budget):
+        result = run_fn(config)
+        last_run = result
+
+        if not result.success or result.metrics is None:
+            history.append(
+                Iteration(i, OutcomeClass.FLOW_ERROR, "flow_error",
+                          rationale="flow did not complete; see log_tail")
+            )
+            return IterateResult(history, OutcomeClass.FLOW_ERROR, False, result)
+
+        metrics = result.metrics
+        outcome = classify(metrics)
+        summary = _summary(metrics)
+
+        if outcome is OutcomeClass.CLEAN:
+            history.append(Iteration(i, outcome, "accepted", summary))
+            return IterateResult(history, outcome, True, result)
+
+        auto = [r for r in match_recipes(metrics) if r.auto]
+        if not auto:  # NEEDS_JUDGMENT (or only non-auto recipes matched)
+            non_auto = match_recipes(metrics)
+            rationale = (
+                "; ".join(f"{r.name}: {r.rationale}" for r in non_auto)
+                or "no recipe matched; escalate to judgment layer"
+            )
+            history.append(
+                Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "escalate", summary,
+                          rationale=rationale)
+            )
+            return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
+
+        # Pattern-known: apply the first auto recipe and re-run.
+        recipe = auto[0]
+        changes = recipe.propose(metrics)
+        new_config = mutate_config(config, changes)
+        history.append(
+            Iteration(i, OutcomeClass.PATTERN_KNOWN, recipe.name, summary,
+                      config_changes=changes,
+                      config_diff=diff_config(config, new_config),
+                      rationale=recipe.rationale)
+        )
+        if not changes:  # a matched auto recipe with nothing to change -> avoid looping
+            return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
+        config = new_config
+
+    # Budget exhausted without converging.
+    if history:
+        history[-1].decision = "budget_exhausted"
+    final_outcome = history[-1].outcome if history else OutcomeClass.FLOW_ERROR
+    return IterateResult(history, final_outcome, False, last_run)

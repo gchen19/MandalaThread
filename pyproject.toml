@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tapewright"
+version = "0.0.1"
+description = "Agent/MCP harness for the open digital ASIC flow (LibreLane/OpenROAD)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "George C" }]
+keywords = ["asic", "eda", "librelane", "openroad", "mcp", "rtl-to-gdsii", "sky130"]
+dependencies = [
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+# The MCP server surface (only needed to run `tapewright-mcp`).
+mcp = ["mcp>=1.0"]
+# Developer tooling.
+dev = ["pytest>=8"]
+
+[project.scripts]
+tapewright = "tapewright.cli:main"
+tapewright-mcp = "tapewright.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

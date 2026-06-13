@@ -1,0 +1,158 @@
+"""``tapewright`` command-line entrypoint.
+
+Thin CLI over the library. Introspection verbs (``metrics``, ``classify``,
+``verify``) work anywhere from artifacts. Orchestration verbs (``harden``,
+``iterate``) shell out to LibreLane and so need ``--librelane-repo`` (and usually
+``--pdk-root``) unless TapeWright itself runs inside the LibreLane Nix env
+(``--no-nix``).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__, ingest
+from .config import load_config
+from .patterns import classify, match_recipes
+from .verify import parse_junit
+
+
+def _print(obj) -> None:
+    print(json.dumps(obj, indent=2, default=str))
+
+
+def cmd_version(args: argparse.Namespace) -> int:
+    print(__version__)
+    return 0
+
+
+def cmd_metrics(args: argparse.Namespace) -> int:
+    run_dir = ingest.find_latest_run(args.run_dir) if args.latest else Path(args.run_dir)
+    rm = ingest.ingest_run(run_dir)
+    _print(rm.to_dict() if args.full else _brief(rm))
+    return 0
+
+
+def cmd_classify(args: argparse.Namespace) -> int:
+    run_dir = ingest.find_latest_run(args.run_dir) if args.latest else Path(args.run_dir)
+    rm = ingest.ingest_run(run_dir)
+    _print(
+        {
+            "outcome": classify(rm).value,
+            "matched_recipes": [
+                {"name": r.name, "auto": r.auto, "proposes": r.propose(rm),
+                 "rationale": r.rationale}
+                for r in match_recipes(rm)
+            ],
+            "summary": _brief(rm),
+        }
+    )
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    results = parse_junit(args.results_xml)
+    _print(results.to_dict())
+    return 0 if results.passed else 1
+
+
+def cmd_harden(args: argparse.Namespace) -> int:
+    from .flow import LibreLaneRunner
+
+    runner = _runner(args)
+    result = runner.harden()
+    _print(result.summary())
+    return 0 if result.success else 1
+
+
+def cmd_iterate(args: argparse.Namespace) -> int:
+    from .flow import LibreLaneRunner
+    from .iterate import iterate
+
+    runner = _runner(args)
+    result = iterate(runner.run, load_config(args.config), budget=args.budget)
+    _print(result.to_dict())
+    return 0 if result.converged else 1
+
+
+def _runner(args: argparse.Namespace):
+    from .flow import LibreLaneRunner
+
+    return LibreLaneRunner(
+        base_config_path=args.config,
+        librelane_repo=getattr(args, "librelane_repo", None),
+        pdk_root=getattr(args, "pdk_root", None),
+        use_nix=not getattr(args, "no_nix", False),
+    )
+
+
+def _brief(rm) -> dict:
+    return {
+        "pdk": rm.provenance.pdk,
+        "librelane_version": rm.provenance.librelane_version,
+        "wns_ns": rm.timing.wns_ns,
+        "setup_violations": rm.timing.setup_violations,
+        "instances": rm.area.instance_count,
+        "utilization_pct": rm.area.utilization_pct,
+        "wirelength_um": rm.routing.wirelength_um,
+        "drc": rm.signoff.drc_violation_count,
+        "lvs_pass": rm.signoff.lvs_pass,
+        "antenna": rm.routing.antenna_violations,
+        "signoff_clean": rm.signoff.clean,
+        "power_w": rm.power.total_w,
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="tapewright", description=__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("version", help="print version").set_defaults(func=cmd_version)
+
+    def _run_dir_args(sp):
+        sp.add_argument("run_dir", help="a RUN_* dir, or a design dir with --latest")
+        sp.add_argument("--latest", action="store_true",
+                        help="resolve newest RUN_* under run_dir")
+
+    m = sub.add_parser("metrics", help="ingest a run's metrics")
+    _run_dir_args(m)
+    m.add_argument("--full", action="store_true", help="dump the full typed model")
+    m.set_defaults(func=cmd_metrics)
+
+    c = sub.add_parser("classify", help="classify a run + suggest fixes")
+    _run_dir_args(c)
+    c.set_defaults(func=cmd_classify)
+
+    v = sub.add_parser("verify", help="parse a cocotb JUnit results.xml")
+    v.add_argument("results_xml")
+    v.set_defaults(func=cmd_verify)
+
+    def _flow_args(sp):
+        sp.add_argument("config", help="LibreLane config (.yaml/.json)")
+        sp.add_argument("--librelane-repo", help="LibreLane checkout (for nix-shell)")
+        sp.add_argument("--pdk-root", help="PDK root (e.g. ~/.ciel)")
+        sp.add_argument("--no-nix", action="store_true",
+                        help="call librelane directly (already inside the env)")
+
+    h = sub.add_parser("harden", help="run the full flow once")
+    _flow_args(h)
+    h.set_defaults(func=cmd_harden)
+
+    it = sub.add_parser("iterate", help="run the closed iterate loop")
+    _flow_args(it)
+    it.add_argument("--budget", type=int, default=5)
+    it.set_defaults(func=cmd_iterate)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

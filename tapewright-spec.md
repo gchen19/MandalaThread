@@ -1,9 +1,10 @@
-# Anneal — Agent Harness for the Open Digital ASIC Flow
+# TapeWright — Agent Harness for the Open Digital ASIC Flow
 
-> **Working name: `Anneal`** *(provisional — fits the Hephaestus naming convention: an
-> imperative that layers a forge process and a real semiconductor fab step, rewarding
-> domain knowledge. Alternates to consider: `Quench`, `Reflow`, `Sandcast`. Decide before
-> the first external contributor / trademark filing.)*
+> **Project name: `TapeWright`** *(decided 2026-06-13; supersedes the working name "Anneal".
+> A "wright" is a skilled maker — cf. shipwright, wheelwright — and "tape" is the tapeout: the
+> artisan who drives a design to silicon. Fits the Hephaestus maker theme alongside SilkRoute
+> and DriftPin. Earlier fab-step alternates (Anneal, Quench, Reflow, Sandcast) are retired.
+> See `docs/decisions.md` O-A.)*
 
 This document is the implementation brief for a Claude Code agent. It is scoped, phased,
 and has explicit acceptance criteria. Build in the order given. Do not skip ahead to the
@@ -13,16 +14,16 @@ first target before the plugin and report layers exist.
 
 ## 1. What this is
 
-`Anneal` is a thin agent/MCP layer over the open-source digital RTL-to-GDSII flow. It is
+`TapeWright` is a thin agent/MCP layer over the open-source digital RTL-to-GDSII flow. It is
 the third project in the **Hephaestus** ecosystem, alongside:
 
 - **SilkRoute** — KiCad MCP server (PCB/EDA design automation)
 - **DriftPin** — FreeCAD MCP server (mechanical CAD automation)
-- **Anneal** — this project (digital silicon flow automation)
+- **TapeWright** — this project (digital silicon flow automation)
 
 The defining difference from SilkRoute and DriftPin: those wrap GUI-coupled kernels and
 expose primitive operations as tools. **The digital ASIC flow is already headless,
-batch-driven, and config-driven.** So Anneal is *not* a from-scratch wrapper of each tool.
+batch-driven, and config-driven.** So TapeWright is *not* a from-scratch wrapper of each tool.
 It sits on top of existing orchestration and adds two things the raw flow lacks:
 
 1. A structured, agent-readable view of the flow's dense report output.
@@ -30,7 +31,7 @@ It sits on top of existing orchestration and adds two things the raw flow lacks:
 
 ### Core principle: do not reinvent the engines
 
-The deterministic engines are solved and excellent. Anneal's defensible value is judgment
+The deterministic engines are solved and excellent. TapeWright's defensible value is judgment
 and interpretation, not tool invocation. Two existing layers must be built **on**, not
 replaced:
 
@@ -45,11 +46,26 @@ JSON, OpenROAD Python API) you should be using instead.
 
 ### Three-layer decomposition (shared across Hephaestus)
 
-| Layer | Responsibility | Anneal mapping |
+| Layer | Responsibility | TapeWright mapping |
 |---|---|---|
 | Deterministic | Mathematically clean subproblems | synthesis, P&R, signoff — orchestrate, gate, never re-implement |
 | Pattern | Recognized sub-problems / known fixes | violation-class → fix-recipe table (antenna → diode, setup slack → constraint/upsize) |
 | Judgment | Taste-laden, open-ended | floorplan aspect ratio, constraint authoring, PPA tradeoff selection — LLM reserved here |
+
+### Related work / differentiation
+
+Prior art exists; TapeWright's novelty is being **LibreLane-3.x-native** with a structured
+ingest + iterate loop, not a generic tool wrapper.
+
+- **MCP4EDA** (`github.com/NellyW8/MCP4EDA`) — closest existing thing: an MCP server over
+  Yosys/Icarus/KLayout/**OpenLane**. Research-grade and OpenLane-based; TapeWright differs by
+  targeting LibreLane's `State`/metrics JSON and OpenROAD METRICS 2.1 natively.
+- **ORFS-agent** (arXiv:2506.08332) — an LLM agent that *tunes* the flow's parameter space
+  (~2.7% PPA gain, ~40% fewer iterations). Read before designing the §4 iterate loop.
+- **AutoEDA** (arXiv:2508.01012) — MCP-based RTL→GDSII task decomposition; no public code.
+
+See `docs/ecosystem-assessment.md` for the full 2026 ecosystem assessment this brief is
+reconciled against, and `docs/decisions.md` for decisions recorded so far.
 
 ---
 
@@ -70,6 +86,8 @@ Engines (all libre, redistributable — matters for the CLA strategy):
 - Timing: **OpenSTA** (inside OpenROAD)
 - Orchestration: **LibreLane**
 - Open PDKs: **SKY130**, **IHP SG13G2**, **GF180MCU**
+- PDK install/version management: **ciel** (FOSSi; successor to volare — do not hand-install PDKs)
+- Reproducible toolchain: **nix-eda** (FOSSi Nix flake; the aarch64 substrate)
 
 Verification / HIL (mixed libre + gratis vendor — wrap, do not ship vendor tools):
 
@@ -87,18 +105,21 @@ Harness implementation:
 - License: **Apache 2.0 + CLA**. Add `LICENSE`, `CLA`, `GOVERNANCE.md`, and trademark
   usage policy before any external contributor.
 
-**Environment risk to surface early:** LibreLane/OpenROAD are typically run via Nix or
-Docker. The intended CI runner is an Apple Silicon (M4) Mac mini. **Verify ARM support for
-the full toolchain before committing the CI path** — some images/builds are x86-only.
-If ARM is not clean, document the x86 fallback (e.g. an x86 builder, or Rosetta/QEMU) and
-flag it; do not silently produce a flow that only works on one architecture.
+**Environment note (development is on Linux x86-64):** Primary development runs on a **Linux
+x86-64 workstation** — the best-supported LibreLane path, with strong FOSSi binary-cache
+coverage, so toolchain bring-up is low-risk (Nix recommended; Docker alternative). An
+Apple-Silicon (M4) Mac is a *possible future CI runner*, not the dev machine: LibreLane does
+support aarch64 via Nix/Docker, but the only residual check (the aarch64-darwin cache hit rate,
+with a Docker/x86 fallback) is **deferred until/if an M4 is used for CI** — it is off the dev
+critical path. Do not build raw OpenROAD from source on macOS; use the `nix-eda`-pinned build.
+*(See `docs/decisions.md` D-001; setup in `docs/m0-setup.md`.)*
 
 ---
 
 ## 3. The plugin model (build this first)
 
 LibreLane is a Python infrastructure for assembling ASIC flows out of composable units.
-**Anneal extends the flow by authoring LibreLane components, not by replacing the runner.**
+**TapeWright extends the flow by authoring LibreLane components, not by replacing the runner.**
 
 ### Mental model (verify exact API against the installed LibreLane version)
 
@@ -117,7 +138,7 @@ LibreLane is a Python infrastructure for assembling ASIC flows out of composable
 > version in the repo. Record the confirmed API in `docs/librelane-api-notes.md` so this
 > spec's mental model is grounded in the real version.
 
-### What Anneal's plugin layer must provide
+### What TapeWright's plugin layer must provide
 
 1. **A flow wrapper** — a callable that runs a (possibly customized) LibreLane flow on a
    target design headlessly and returns a structured result handle (run dir, final State,
@@ -129,8 +150,8 @@ LibreLane is a Python infrastructure for assembling ASIC flows out of composable
    the iterate loop (§4) can change one parameter and re-run programmatically. No
    hand-edited config files in the loop.
 
-**Acceptance for §3:** Anneal can run the Classic flow on a known example design end to
-end, and can run that same flow with one Anneal-authored custom Step inserted, both via a
+**Acceptance for §3:** TapeWright can run the Classic flow on a known example design end to
+end, and can run that same flow with one TapeWright-authored custom Step inserted, both via a
 single Python entrypoint, with the run result returned as a structured object.
 
 ---
@@ -138,7 +159,7 @@ single Python entrypoint, with the run result returned as a structured object.
 ## 4. The OpenROAD work — structured report surface (build second)
 
 This is where the agent earns its place. OpenROAD and the signoff tools emit large, dense
-output. Anneal turns that into typed, queryable data and feeds the pattern + judgment
+output. TapeWright turns that into typed, queryable data and feeds the pattern + judgment
 layers.
 
 ### Ingest from the structured surface, not the logs
@@ -189,7 +210,7 @@ Seed the **pattern layer** with a small fix-recipe table, e.g.:
 
 Keep recipes conservative and auditable; escalate anything ambiguous to the judgment layer.
 
-**Acceptance for §4:** Given a completed run, Anneal returns the full typed metrics + signoff
+**Acceptance for §4:** Given a completed run, TapeWright returns the full typed metrics + signoff
 model from the structured surfaces (no log scraping for anything the aggregate provides),
 and can programmatically mutate one config parameter and re-run from a classified outcome.
 
@@ -214,8 +235,17 @@ Tools return **structured objects**, not prose. The agent reasons over them.
 
 ## 6. First target — end-to-end proof (build last, this is the milestone)
 
-Goal: prove Anneal drives a real design from RTL to a manufacturable layout, ingests the
+Goal: prove TapeWright drives a real design from RTL to a manufacturable layout, ingests the
 reports, and closes at least one iterate loop — on a Tiny-Tapeout-sized block.
+
+**Acceptance oracle — reach the milestone in CI, fabricate optionally.** Tiny Tapeout's
+`tt-gds-action` already runs the full harden → DRC → LVS → gate-level cocotb →
+logic-equivalence (eqy) suite in CI, for free, without submitting to a shuttle. A green run
+exercises the *exact* checks a real shuttle uses — so the entire "definition of done" below is
+achievable in CI/sim with no fabrication. Treat a green `tt-gds-action` run as the M4
+acceptance gate; treat physical fabrication as an **optional scheduled capstone** (lowest
+risk: Tiny Tapeout SKY130, deadline ~2026-09-07 — re-confirm on the live app), not a blocker.
+*(See `docs/decisions.md` D-004.)*
 
 ### Target selection
 
@@ -233,11 +263,11 @@ it is explicitly out of scope (§7).
 
 ### Definition of done (all must hold)
 
-1. Anneal runs the full flow **headlessly** on the target via a single entrypoint and
+1. TapeWright runs the full flow **headlessly** on the target via a single entrypoint and
    produces a GDSII.
-2. Anneal ingests metrics + signoff into the §4 typed model **from the structured
+2. TapeWright ingests metrics + signoff into the §4 typed model **from the structured
    surfaces** (LibreLane metrics / OpenROAD API / parsed signoff), not by log scraping.
-3. Anneal demonstrates **one closed-loop iteration**: detect a violation or suboptimal
+3. TapeWright demonstrates **one closed-loop iteration**: detect a violation or suboptimal
    metric, mutate config, re-run, and show the metric improve — with the decision and diff
    recorded in the run history.
 4. Final GDSII **passes DRC** (Magic + KLayout) and **LVS** (Netgen), with antenna checks
@@ -246,7 +276,7 @@ it is explicitly out of scope (§7).
 6. The whole thing is **reproducible**: checked-in RTL, config, and a documented command;
    green on the CI runner (per the §2 ARM caveat).
 
-A demo design that fits a TT tile and passes signoff under Anneal's own orchestration +
+A demo design that fits a TT tile and passes signoff under TapeWright's own orchestration +
 one proven iterate loop = harness validated end to end.
 
 ---
@@ -254,7 +284,7 @@ one proven iterate loop = harness validated end to end.
 ## 7. Non-goals / scope boundaries
 
 - **No advanced nodes.** Target 130–180nm open PDKs. Not chasing 5nm.
-- **No analog / RF auto-place-and-route.** No open tool does this. Anneal may *assist*
+- **No analog / RF auto-place-and-route.** No open tool does this. TapeWright may *assist*
   analog/RF later (sim sweeps, DRC, layout checks) but never claims to automate it.
 - **No re-implementation of engines.** Orchestrate and interpret only.
 - **No shipping of gratis vendor tools.** Wrap Vivado/Quartus for FPGA/HIL; never
@@ -266,8 +296,13 @@ one proven iterate loop = harness validated end to end.
 
 ## 8. Build order (milestones)
 
-- **M0 — Environment.** LibreLane + PDK installed and verified; ARM-vs-x86 CI path decided
-  and documented; `docs/librelane-api-notes.md` started.
+- **M0 — Environment.** LibreLane + PDK installed and verified (via Nix + ciel); aarch64 CI
+  path confirmed and documented; `docs/librelane-api-notes.md` started. **Runbook:
+  `docs/m0-setup.md`.**
+- **M0.5 — Verification on-ramp.** cocotb + Verilator structured pass/fail loop (JUnit
+  `results.xml` ingested as typed results; slang `--ast-json` as the compile gate). The
+  tightest, cheapest, fully-structured agent loop — build before P&R. (See
+  `docs/ecosystem-assessment.md` §4 P1.)
 - **M1 — Plugin layer (§3).** Flow wrapper + custom-Step scaffold + structured run result.
 - **M2 — Report surface (§4).** Typed metrics/signoff model from structured surfaces;
   config-mutation + re-run; seed pattern recipe table.
@@ -283,6 +318,10 @@ one proven iterate loop = harness validated end to end.
 - Target PDK for the first tapeout (SKY130 via ChipFoundry vs. IHP SG13G2) — driven by
   current shuttle availability and cost.
 - Exact LibreLane Step/State/Variable API for the pinned version (§3 agent task).
-- ARM (M4) support status for the full toolchain, and the fallback if not clean (§2).
-- Where Edalize/FuseSoC enters (FPGA/HIL leg) vs. staying LibreLane-only for the digital
-  flow milestone.
+- ~~ARM (M4) support status for the full toolchain, and the fallback if not clean (§2).~~
+  **Resolved (`docs/decisions.md` D-001):** LibreLane supports aarch64 via Nix/Docker;
+  residual check is the Nix cache hit rate. x86 builder kept only as fallback.
+- ~~Where Edalize/FuseSoC enters (FPGA/HIL leg) vs. staying LibreLane-only for the digital
+  flow milestone.~~ **Resolved (`docs/decisions.md` D-002):** LibreLane-native for the digital
+  flow (its `State` JSON is the surface); Edalize/FuseSoC only for the sim/FPGA leg. There is
+  no LibreLane Edalize backend, and Edalize abstracts invocation, not result parsing.

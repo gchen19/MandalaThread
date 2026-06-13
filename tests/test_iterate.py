@@ -1,0 +1,69 @@
+from tapewright.flow import RunResult
+from tapewright.iterate import iterate
+from tapewright.models import Area, RunMetrics, Signoff, Timing
+from tapewright.models import OutcomeClass
+
+
+def _clean() -> RunMetrics:
+    return RunMetrics(
+        timing=Timing(wns_ns=0.0),
+        signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
+        area=Area(instance_count=1226),
+    )
+
+
+def _antenna() -> RunMetrics:
+    m = _clean()
+    m.signoff.antenna_pass = False
+    m.routing.antenna_violations = 2
+    return m
+
+
+def _ok(metrics) -> RunResult:
+    return RunResult(success=True, returncode=0, metrics=metrics)
+
+
+def test_loop_converges_after_applying_recipe():
+    def run_fn(config):
+        # Once diode insertion is enabled, the antenna violation is gone.
+        return _ok(_clean()) if config.get("RUN_HEURISTIC_DIODE_INSERTION") else _ok(_antenna())
+
+    result = iterate(run_fn, base_config={"DESIGN_NAME": "x"}, budget=5)
+
+    assert result.converged is True
+    assert result.final_outcome is OutcomeClass.CLEAN
+    assert len(result.iterations) == 2
+    first = result.iterations[0]
+    assert first.decision == "antenna_diode_insertion"
+    assert first.config_changes == {"RUN_HEURISTIC_DIODE_INSERTION": True}
+    assert result.iterations[1].decision == "accepted"
+
+
+def test_loop_stops_on_flow_error():
+    def run_fn(config):
+        return RunResult(success=False, returncode=1, metrics=None, log_tail="boom")
+
+    result = iterate(run_fn, base_config={}, budget=3)
+    assert result.converged is False
+    assert result.final_outcome is OutcomeClass.FLOW_ERROR
+    assert result.iterations[0].decision == "flow_error"
+
+
+def test_loop_escalates_on_judgment():
+    def run_fn(config):
+        m = _clean()
+        m.timing.wns_ns = -3.0  # large setup gap -> non-auto recipe only
+        m.timing.clock_period_ns = 10.0
+        return _ok(m)
+
+    result = iterate(run_fn, base_config={}, budget=3)
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert result.iterations[-1].decision == "escalate"
+    assert "setup_relax_clock" in result.iterations[-1].rationale
+
+
+def test_clean_first_run_accepts_immediately():
+    result = iterate(lambda c: _ok(_clean()), base_config={}, budget=3)
+    assert result.converged is True
+    assert len(result.iterations) == 1
+    assert result.iterations[0].decision == "accepted"

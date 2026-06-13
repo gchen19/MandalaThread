@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# LibreLane / flow run artifacts (never commit run dirs or GDS)
+runs/
+*.gds
+*.def
+*.lef.bak
+
+# Local PDK / tool state
+.ciel/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
