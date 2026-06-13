@@ -67,11 +67,14 @@ class LibreLaneRunner:
     extra_args: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        self.base_config_path = Path(self.base_config_path)
+        # Resolve to absolute paths: the flow subprocess runs with cwd set to the
+        # LibreLane checkout, so a relative config path would resolve there, not
+        # in the design dir where we write it.
+        self.base_config_path = Path(self.base_config_path).expanduser().resolve()
         if self.librelane_repo:
-            self.librelane_repo = Path(self.librelane_repo)
+            self.librelane_repo = Path(self.librelane_repo).expanduser().resolve()
         if self.pdk_root:
-            self.pdk_root = Path(self.pdk_root)
+            self.pdk_root = Path(self.pdk_root).expanduser().resolve()
 
     @property
     def design_dir(self) -> Path:
@@ -90,7 +93,7 @@ class LibreLaneRunner:
 
     def run(self, config: dict[str, Any], tag: str = "tw") -> RunResult:
         """Write a complete config and run the flow."""
-        cfg_path = self.design_dir / f"config.{tag}.json"
+        cfg_path = self.design_dir / f"config.tapewright.{tag}.json"
         write_config(config, cfg_path)
         cwd = self.librelane_repo if self.use_nix else self.design_dir
         proc = subprocess.run(

@@ -296,28 +296,37 @@ one proven iterate loop = harness validated end to end.
 
 ## 8. Build order (milestones)
 
-- **M0 — Environment.** LibreLane + PDK installed and verified (via Nix + ciel); aarch64 CI
-  path confirmed and documented; `docs/librelane-api-notes.md` started. **Runbook:
-  `docs/m0-setup.md`.**
-- **M0.5 — Verification on-ramp.** cocotb + Verilator structured pass/fail loop (JUnit
-  `results.xml` ingested as typed results; slang `--ast-json` as the compile gate). The
-  tightest, cheapest, fully-structured agent loop — build before P&R. (See
-  `docs/ecosystem-assessment.md` §4 P1.)
-- **M1 — Plugin layer (§3).** Flow wrapper + custom-Step scaffold + structured run result.
-- **M2 — Report surface (§4).** Typed metrics/signoff model from structured surfaces;
-  config-mutation + re-run; seed pattern recipe table.
-- **M3 — MCP surface (§5).** Orchestration + introspection verbs; `iterate` loop tool.
-- **M4 — First target (§6).** Smoke test → TT-tile design → full definition-of-done.
-- **M5 — Harden.** CI green, reproducible, docs + governance/CLA in place.
+> **Status (2026-06-13):** M0–M3 done; M4 first-target hardened locally & clean. See
+> `docs/decisions.md` D-008 and `designs/tt_um_tapewright_pwm/README.md`.
+
+- ✅ **M0 — Environment.** LibreLane 3.0.4 + sky130A installed via Nix + ciel; `--smoke-test`
+  passes; `spm` runs to clean GDSII. API verified in `docs/librelane-api-notes.md`. Runbook:
+  `docs/m0-setup.md`.
+- ✅ **M0.5 — Verification on-ramp.** `tapewright.verify` parses cocotb JUnit `results.xml`
+  into typed pass/fail (unit-tested). A cocotb testbench ships with the TT design. *(slang
+  `--ast-json` compile gate: not yet wired.)*
+- ✅ **M1 — Plugin layer (§3).** `tapewright.flow` wrapper returns a structured `RunResult`;
+  custom Step (`tapewright.steps`) subclasses `librelane.steps.Step` in the env; config-as-data.
+- ✅ **M2 — Report surface (§4).** Typed model ingested from the real `metrics.json`
+  (METRICS 2.1); pattern recipe table + classifier; config-mutation + re-run via the loop.
+- ✅ **M3 — MCP surface (§5).** `tapewright.mcp_server` (8 tools) + the `tapewright` CLI;
+  `iterate` loop drives live LibreLane (proven on the TT tile: ingested → classified clean →
+  accepted).
+- ◑ **M4 — First target (§6).** ✅ smoke test (`spm`); ✅ TT-tile design hardened to clean
+  signoff, fits a 1×1 tile, via one headless entrypoint. Remaining: `tt-gds-action` CI gate +
+  a live multi-iteration convergence demo (loop logic is unit-tested).
+- ☐ **M5 — Harden.** CI green, reproducible, docs + governance/CLA in place.
 
 ---
 
 ## 9. Open questions (resolve as you go; record decisions in `docs/decisions.md`)
 
-- Final project name (see header).
+- ~~Final project name (see header).~~ **Resolved → TapeWright** (`docs/decisions.md` D-007).
 - Target PDK for the first tapeout (SKY130 via ChipFoundry vs. IHP SG13G2) — driven by
-  current shuttle availability and cost.
-- Exact LibreLane Step/State/Variable API for the pinned version (§3 agent task).
+  current shuttle availability and cost. *(O-B; local M4 used SKY130A.)*
+- ~~Exact LibreLane Step/State/Variable API for the pinned version (§3 agent task).~~
+  **Resolved (`docs/decisions.md` D-008 / O-C):** verified against 3.0.4 in
+  `docs/librelane-api-notes.md`.
 - ~~ARM (M4) support status for the full toolchain, and the fallback if not clean (§2).~~
   **Resolved (`docs/decisions.md` D-001):** LibreLane supports aarch64 via Nix/Docker;
   residual check is the Nix cache hit rate. x86 builder kept only as fallback.

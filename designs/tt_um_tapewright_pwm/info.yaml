@@ -1,0 +1,19 @@
+# Tiny Tapeout project metadata. Submission-shaped (matches the TT info.yaml
+# schema); not yet bound to a specific shuttle. The real submission gate is a
+# green tt-gds-action run (decision D-004).
+project:
+  title: "TapeWright PWM"
+  author: "George C"
+  discord: ""
+  description: "8-bit PWM peripheral — first TapeWright-driven Tiny Tapeout tile"
+  language: "Verilog"
+  clock_hz: 50000000
+  tiles: "1x1"
+  top_module: "tt_um_tapewright_pwm"
+  source_files:
+    - "tt_um_tapewright_pwm.v"
+
+pinout:
+  ui: ["duty[0]", "duty[1]", "duty[2]", "duty[3]", "duty[4]", "duty[5]", "duty[6]", "duty[7]"]
+  uo: ["pwm_out", "counter[1]", "counter[2]", "counter[3]", "counter[4]", "counter[5]", "counter[6]", "counter[7]"]
+  uio: ["", "", "", "", "", "", "", ""]
