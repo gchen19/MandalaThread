@@ -32,28 +32,33 @@ cd ~/librelane && nix-shell --run 'librelane --version'   # -> 3.0.4
 If a flow ever can't find `nix-shell`, prepend:
 `. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh`.
 
-## Next actions (priority order)
+## The only remaining step — run the TT gate on GitHub (closes M4 **and** M5)
 
-1. **Run the real TT gate on GitHub (the one remaining M4/M5 step — needs your GitHub).**
-   The harness is now **fully staged** — no more adaptation needed:
-   - `designs/tt_um_tapewright_pwm/info.yaml` reshaped to `yaml_version: 6` (flat pinout).
-   - Gate-level cocotb harness staged in `tt-submission/test/` (`tb.v`, `test.py`, `Makefile`),
-     ported from the RTL test and compile-checked with iverilog (toplevel `tb`).
-   - `tt-submission/gds.yaml` pinned `tt-gds-action@ttsky26c` / `sky130A`.
-   To run it: create a repo **from** `TinyTapeout/ttsky-verilog-template` (gives the `tt`
-   submodule), copy the files per `tt-submission/README.md`'s mapping, drop in `gds.yaml`,
-   push → `gds`+`precheck`+`gl_test`+`viewer` run. TTSKY26c deadline **2026-09-07** (D-009;
-   re-confirm on tinytapeout.com ~2 weeks out).
-2. ~~**Resolve O-B**~~ **Done → SKY130 via Tiny Tapeout `TTSKY26c`** (D-009 in
-   [`docs/decisions.md`](docs/decisions.md)); GF180/wafer.space is the fallback.
-3. ~~**Congestion fix→clean demo**~~ **Done** — `designs/congestion_demo/` (dense MAC) drives
-   `congestion_lower_util` live (util 87.8→81.6→75.3%, then escalates the setup gap to
-   judgment). Convergence locked in by `tests/test_iterate.py::test_congestion_loop_converges_by_lowering_util`.
-   See `designs/congestion_demo/README.md` for why a *fully*-closing live demo is flow-limited.
-4. ~~**M5 harden — governance + release pinning**~~ **Done** — `LICENSE`, `NOTICE`,
-   `CONTRIBUTING.md`, `GOVERNANCE.md`, `CLA.md`, `TRADEMARKS.md`, `CODE_OF_CONDUCT.md`,
-   `SECURITY.md`, `CHANGELOG.md`, `RELEASING.md`; `pyproject.toml` URLs/classifiers/license-files.
-   **M5's only remaining item is the green TT gate on GitHub (action #1).**
+Everything else for M4/M5 is done and on `main` (see "Done" below). This is the
+**sole remaining action**, and it's the one part that needs your GitHub — the
+harness is **fully staged**, no more adaptation needed:
+
+- `designs/tt_um_tapewright_pwm/info.yaml` reshaped to `yaml_version: 6` (flat pinout).
+- Gate-level cocotb harness staged in `tt-submission/test/` (`tb.v`, `test.py`, `Makefile`),
+  ported from the RTL test and compile-checked with iverilog (toplevel `tb`).
+- `tt-submission/gds.yaml` pinned `tt-gds-action@ttsky26c` / `sky130A`.
+
+To run it: create a repo **from** `TinyTapeout/ttsky-verilog-template` (gives the `tt`
+submodule), copy the files per `tt-submission/README.md`'s mapping, drop in `gds.yaml`,
+push → `gds`+`precheck`+`gl_test`+`viewer` run. TTSKY26c deadline **2026-09-07** (D-009;
+re-confirm on tinytapeout.com ~2 weeks out). A green run closes both M4 and M5.
+
+## Done (already on `main`)
+
+- ✅ **O-B resolved → SKY130 via Tiny Tapeout `TTSKY26c`** (D-009 in
+  [`docs/decisions.md`](docs/decisions.md)); GF180/wafer.space is the fallback.
+- ✅ **Congestion fix→clean demo** — `designs/congestion_demo/` (dense MAC) drives
+  `congestion_lower_util` live (util 87.8→81.6→75.3%, then escalates the setup gap to
+  judgment). Convergence locked in by `tests/test_iterate.py::test_congestion_loop_converges_by_lowering_util`.
+  See `designs/congestion_demo/README.md` for why a *fully*-closing live demo is flow-limited.
+- ✅ **M5 governance + release pinning** — `LICENSE`, `NOTICE`, `CONTRIBUTING.md`,
+  `GOVERNANCE.md`, `CLA.md`, `TRADEMARKS.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`,
+  `CHANGELOG.md`, `RELEASING.md`; `pyproject.toml` URLs/classifiers/license-files.
 
 ## Map
 
