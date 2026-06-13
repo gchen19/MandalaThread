@@ -15,19 +15,22 @@ full brief and [`docs/`](docs/) for the ecosystem assessment, decisions, and set
 
 ## Status (2026-06-13)
 
-Bootstrapped on Linux x86-64. **M0 is done and the core is built and tested:**
+Bootstrapped on Linux x86-64; **M0–M3 done, M4 first target hardened clean.**
 
-- ✅ LibreLane **3.0.4** installed via Nix (FOSSi cache); `--smoke-test` passes; the
-  `spm` example runs end-to-end to a clean-signoff GDSII.
-- ✅ Typed report model + ingest from the **real** LibreLane `metrics.json`
-  (METRICS 2.1), verified against an spm run.
-- ✅ Pattern recipe table + the iterate loop (classify → fix → re-run).
-- ✅ Flow wrapper, custom-Step proof (subclasses `librelane.steps.Step`), MCP
-  server, and a CLI.
-- ✅ 33 unit tests green (incl. real-spm-data ingest).
+- ✅ **M0** — LibreLane **3.0.4** + SKY130A via Nix/ciel; `--smoke-test` passes; `spm`
+  runs end-to-end to clean signoff. API verified in [`docs/librelane-api-notes.md`](docs/librelane-api-notes.md).
+- ✅ **M0.5** — cocotb JUnit → typed pass/fail; the TT design's testbench **passes** on Verilator.
+- ✅ **M1** — flow wrapper → structured `RunResult`; custom Step subclasses `librelane.steps.Step`.
+- ✅ **M2** — typed model ingested from the **real** `metrics.json` (METRICS 2.1); pattern recipes + classifier.
+- ✅ **M3** — MCP server (8 tools) + CLI; `iterate` loop drives **live** LibreLane.
+- ◑ **M4** — first TT tile (`tt_um_tapewright_pwm`) hardened to **clean signoff** (DRC/LVS/
+  antenna 0), **fits a 1×1 tile**, via one headless entrypoint. Live closed loop on an induced
+  setup violation (detect → resizer recipe → re-run → 6→3 violations → escalate to judgment).
+  `tt-gds-action@ttsky26c` gate captured in [`designs/tt_um_tapewright_pwm/tt-submission/`](designs/tt_um_tapewright_pwm/tt-submission/).
+- ◑ **M5** — harness CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)); governance/CLA + the TT gate green on GitHub remaining.
 
-Not yet: a Tiny-Tapeout-tile target run and a `tt-gds-action` acceptance gate
-(spec §6 / M4). The introspection + iterate machinery is in place to drive it.
+**39 unit tests green** (incl. ingest against real spm data + the iterate loop). See the
+first silicon target in [`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/).
 
 ## Architecture
 
@@ -40,6 +43,7 @@ Not yet: a Tiny-Tapeout-tile target run and a `tt-gds-action` acceptance gate
 | `tapewright.iterate` | The closed loop: run → classify → fix → re-run → stop |
 | `tapewright.flow` | LibreLane flow wrapper → structured `RunResult` (nix-shell or in-env) |
 | `tapewright.verify` | cocotb JUnit `results.xml` → typed pass/fail (M0.5 on-ramp) |
+| `tapewright.tiles` | Tiny Tapeout tile-fit checks (spec §6 DoD #5) |
 | `tapewright.steps` | Custom LibreLane Steps (the §3.2 plugin proof) |
 | `tapewright.mcp_server` | MCP tool surface (introspection + orchestration) |
 | `tapewright.cli` | `tapewright` command-line entrypoint |
