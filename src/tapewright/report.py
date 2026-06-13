@@ -226,6 +226,7 @@ def write_report(
     latest: bool = False,
     title: Optional[str] = None,
     librelane_version: Optional[str] = None,
+    metrics: Optional[RunMetrics] = None,
 ) -> Path:
     """Ingest ``run_dir`` and write a Markdown report card; return its path.
 
@@ -233,9 +234,14 @@ def write_report(
     layout render is referenced in place. With ``out_dir`` a *self-contained*
     bundle is written (``report.md`` + a copied ``render.png``) so it can be
     committed or moved freely (e.g. into ``docs/demos/``).
+
+    Pass ``metrics`` to reuse an already-ingested :class:`RunMetrics` (e.g. the
+    flow runner does this to avoid re-reading ``metrics.json``).
     """
     run_dir = ingest.find_latest_run(run_dir) if latest else Path(run_dir)
-    rm = ingest.ingest_run(run_dir, librelane_version=librelane_version)
+    rm = metrics if metrics is not None else ingest.ingest_run(
+        run_dir, librelane_version=librelane_version
+    )
     title = title or run_dir.name
     render = find_render(run_dir)
 
