@@ -30,7 +30,10 @@ def test_small_setup_violation_proposes_resizer():
     rm.timing.wns_ns = -0.2  # small negative
     recipe = next(r for r in match_recipes(rm) if r.name == "setup_slack_resizer")
     assert recipe.auto is True
-    assert recipe.propose(rm) == {"RUN_POST_GRT_RESIZER_TIMING": True}
+    assert recipe.propose(rm) == {
+        "RUN_POST_GRT_RESIZER_TIMING": True,
+        "RUN_POST_GRT_DESIGN_REPAIR": True,
+    }
     assert classify(rm) is OutcomeClass.PATTERN_KNOWN
 
 

@@ -12,7 +12,7 @@ from cocotb.triggers import ClockCycles, RisingEdge
 
 @cocotb.test()
 async def test_pwm_duty(dut):
-    cocotb.start_soon(Clock(dut.clk, 10, units="ns").start())
+    cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
     dut.ena.value = 1
     dut.ui_in.value = 0

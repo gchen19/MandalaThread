@@ -112,14 +112,23 @@ def iterate(
         recipe = auto[0]
         changes = recipe.propose(metrics)
         new_config = mutate_config(config, changes)
+        diff = diff_config(config, new_config)
+        no_change = not (diff["added"] or diff["removed"] or diff["changed"])
+        if no_change:
+            # Recipe is already applied but the issue persists -> don't loop on an
+            # identical config; escalate to the judgment layer.
+            history.append(
+                Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "escalate", summary,
+                          config_changes=changes, config_diff=diff,
+                          rationale=f"{recipe.name} already applied but issue "
+                                    f"persists. {recipe.rationale}")
+            )
+            return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
         history.append(
             Iteration(i, OutcomeClass.PATTERN_KNOWN, recipe.name, summary,
-                      config_changes=changes,
-                      config_diff=diff_config(config, new_config),
+                      config_changes=changes, config_diff=diff,
                       rationale=recipe.rationale)
         )
-        if not changes:  # a matched auto recipe with nothing to change -> avoid looping
-            return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
         config = new_config
 
     # Budget exhausted without converging.

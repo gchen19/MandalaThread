@@ -89,7 +89,8 @@ def _enable_diode_insertion(m: RunMetrics) -> dict[str, Any]:
 
 
 def _enable_postgrt_resizer(m: RunMetrics) -> dict[str, Any]:
-    return {"RUN_POST_GRT_RESIZER_TIMING": True}
+    # Add the post-global-route timing-repair passes (off by default in Classic).
+    return {"RUN_POST_GRT_RESIZER_TIMING": True, "RUN_POST_GRT_DESIGN_REPAIR": True}
 
 
 def _relax_clock(m: RunMetrics) -> dict[str, Any]:
@@ -127,7 +128,7 @@ RECIPES: list[FixRecipe] = [
         propose=_enable_postgrt_resizer,
         rationale="A small setup gap is usually closeable by the post-global-route "
         "resizer/timing-repair pass without touching the clock target.",
-        config_vars=["RUN_POST_GRT_RESIZER_TIMING"],
+        config_vars=["RUN_POST_GRT_RESIZER_TIMING", "RUN_POST_GRT_DESIGN_REPAIR"],
     ),
     FixRecipe(
         name="setup_relax_clock",

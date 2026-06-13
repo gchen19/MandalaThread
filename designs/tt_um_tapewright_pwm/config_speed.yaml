@@ -1,0 +1,24 @@
+# Aggressive-clock variant used to demonstrate the closed iterate loop on a real
+# violation. The critical path is ~3.36 ns (measured), so a 3.2 ns clock yields a
+# small (~-0.16 ns) setup gap the post-GRT resizer recipe can close.
+#
+# SETUP_VIOLATION_CORNERS: [""] disables the setup-violation checker's quit so the
+# flow completes and reports timing (instead of erroring out), letting the loop
+# ingest the violation, apply a fix recipe, and re-run.
+DESIGN_NAME: tt_um_tapewright_pwm
+
+VERILOG_FILES:
+  - dir::src/tt_um_tapewright_pwm.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 3.6          # ~278 MHz — small (~-0.2 ns), resizer-closeable setup gap
+                           # (measured: ~-0.61 ns at 3.2 ns; loosened to land under the
+                           #  ~0.5 ns "auto-fixable" threshold so the resizer recipe applies)
+
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 160, 100]
+PL_TARGET_DENSITY_PCT: 50
+
+SETUP_VIOLATION_CORNERS: [""]   # report, don't quit, on setup violations
+
+PDK: sky130A

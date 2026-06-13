@@ -34,18 +34,40 @@ This satisfies spec §6 definition-of-done #1 (headless single entrypoint → GD
 ## Testbench
 
 `test/test_pwm.py` is a cocotb testbench (exact, phase-independent duty check).
-Run it in a sim env that has **both** cocotb and verilator (cocotb is not bundled
-in the LibreLane nix-shell):
+**Verified passing** on Verilator (`tapewright verify` → `passed: true`, 1/1: duty
+0/1/64/128/200/255 all correct). cocotb is not bundled in the LibreLane nix-shell,
+so run it in a sim env that has both cocotb and verilator:
 
 ```bash
-make -C designs/tt_um_tapewright_pwm/test SIM=verilator
-tapewright verify designs/tt_um_tapewright_pwm/test/results.xml
+# inside the LibreLane nix-shell (has verilator), with cocotb available:
+python3 -m venv --system-site-packages /tmp/ttcocotb && /tmp/ttcocotb/bin/pip install cocotb
+cd designs/tt_um_tapewright_pwm/test && PATH=/tmp/ttcocotb/bin:$PATH make SIM=verilator
+tapewright verify results.xml
 ```
 
-## Remaining for a real tapeout
+## Closed iterate loop, live (DoD #3)
 
-- Run under the actual Tiny Tapeout wrapper/PDN via `tt-gds-action` (the real
-  acceptance gate, D-004) and, if desired, submit to a SKY130 shuttle.
-- A live multi-iteration convergence demo (DoD #3) — the loop logic is unit-tested
-  (antenna→fix→clean); this design hardens clean first try, so a forced,
-  resizer-closeable violation is needed to show improvement live.
+`config_speed.yaml` tightens the clock to 3.6 ns to induce a real setup violation
+(`SETUP_VIOLATION_CORNERS: [""]` lets the flow report it instead of quitting), then:
+
+```bash
+tapewright iterate designs/tt_um_tapewright_pwm/config_speed.yaml \
+  --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 3
+```
+
+| iter | WNS (ns) | setup violations | decision |
+|---|---|---|---|
+| 0 | −0.292 | 6 | `setup_slack_resizer` → enable post-GRT resizer + design repair |
+| 1 | −0.282 | **3** | `escalate` (recipe applied, gap persists → judgment) |
+
+The loop detected a real violation, applied a fix recipe, re-ran the full flow, and
+the metric **improved (6 → 3 violations)** — then correctly escalated to the judgment
+layer rather than looping, because the post-GRT resizer's gain is marginal for this
+logic depth (an honest EDA outcome, not a harness bug). Full fix→clean convergence is
+covered by unit tests (`tests/test_iterate.py`, antenna→diode→clean).
+
+## Tiny Tapeout submission gate
+
+`tt-submission/` holds the real `tt-gds-action@ttsky26c` workflow (harden + DRC + LVS
++ precheck + gate-level) and a runbook for submitting this design to the SKY130
+shuttle. That CI run is the faithful acceptance oracle (D-004).

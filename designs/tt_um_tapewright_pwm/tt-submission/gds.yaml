@@ -1,0 +1,48 @@
+# Tiny Tapeout submission workflow — goes in .github/workflows/gds.yaml of a
+# TT-template-derived repo for this design. This is the real acceptance gate
+# (decision D-004): tt-gds-action hardens to GDS and runs DRC/LVS, precheck, and
+# gate-level simulation in CI — the exact checks a shuttle uses — for free,
+# without submitting. Tag @ttsky26c targets the SKY130 shuttle TTSKY26c
+# (SkyWater via ChipFoundry; submission deadline ~2026-09-07 — re-confirm live).
+name: gds
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  gds:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Build GDS
+        uses: TinyTapeout/tt-gds-action@ttsky26c
+        with:
+          pdk: sky130A
+
+  precheck:
+    needs: gds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: TinyTapeout/tt-gds-action/precheck@ttsky26c
+
+  gl_test:
+    needs: gds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Gate-level test
+        uses: TinyTapeout/tt-gds-action/gl_test@ttsky26c
+
+  viewer:
+    needs: gds
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: TinyTapeout/tt-gds-action/viewer@ttsky26c

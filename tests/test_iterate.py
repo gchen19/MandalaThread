@@ -62,6 +62,19 @@ def test_loop_escalates_on_judgment():
     assert "setup_relax_clock" in result.iterations[-1].rationale
 
 
+def test_loop_escalates_when_recipe_makes_no_change():
+    # Antenna persists even after the recipe is applied: the second pass produces
+    # no new config change, so the loop escalates instead of re-running forever.
+    def run_fn(config):
+        return _ok(_antenna())
+
+    result = iterate(run_fn, base_config={}, budget=5)
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert result.iterations[0].decision == "antenna_diode_insertion"
+    assert result.iterations[-1].decision == "escalate"
+    assert len(result.iterations) == 2
+
+
 def test_clean_first_run_accepts_immediately():
     result = iterate(lambda c: _ok(_clean()), base_config={}, budget=3)
     assert result.converged is True

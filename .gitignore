@@ -21,6 +21,13 @@ config.tapewright.*.json
 # Local PDK / tool state
 .ciel/
 
+# cocotb / verilator sim artifacts
+sim_build/
+results.xml
+*.vcd
+*.fst
+dump.*
+
 # Editor / OS
 .vscode/
 .idea/

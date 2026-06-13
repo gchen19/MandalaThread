@@ -313,9 +313,14 @@ one proven iterate loop = harness validated end to end.
   `iterate` loop drives live LibreLane (proven on the TT tile: ingested → classified clean →
   accepted).
 - ◑ **M4 — First target (§6).** ✅ smoke test (`spm`); ✅ TT-tile design hardened to clean
-  signoff, fits a 1×1 tile, via one headless entrypoint. Remaining: `tt-gds-action` CI gate +
-  a live multi-iteration convergence demo (loop logic is unit-tested).
-- ☐ **M5 — Harden.** CI green, reproducible, docs + governance/CLA in place.
+  signoff, fits a 1×1 tile, via one headless entrypoint; ✅ cocotb testbench passes on real
+  RTL (`tapewright verify`); ✅ live closed loop on an induced setup violation (detect → apply
+  resizer recipe → re-run → 6→3 violations → escalate to judgment); ✅ `tt-gds-action@ttsky26c`
+  gate captured in `designs/tt_um_tapewright_pwm/tt-submission/`. Remaining: run the TT gate
+  on GitHub against a template-derived repo; optionally a fix→clean convergence on a
+  congestion-prone design (the antenna→clean convergence is unit-tested).
+- ◑ **M5 — Harden.** ✅ harness CI (`.github/workflows/ci.yml` runs pytest). Remaining:
+  reproducible release pinning, governance/CLA, TT gate green on GitHub.
 
 ---
 
