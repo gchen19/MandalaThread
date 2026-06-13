@@ -1,0 +1,51 @@
+name: harden
+
+# Full LibreLane hardening flow. Manual-trigger only: it runs the real OpenROAD
+# flow (~3 min) on the self-hosted TapeWright runner, which has LibreLane 3.0.4
+# and the SKY130A PDK installed locally. GitHub-hosted runners cannot run this.
+on:
+  workflow_dispatch:
+    inputs:
+      design:
+        description: "Design config to harden"
+        default: designs/tt_um_tapewright_pwm/config.yaml
+        type: string
+
+concurrency:
+  group: harden
+  cancel-in-progress: false
+
+jobs:
+  harden:
+    name: harden ${{ inputs.design }}
+    runs-on: [self-hosted, tapewright]
+    timeout-minutes: 30
+    env:
+      LIBRELANE_REPO: /home/user/librelane
+      PDK_ROOT: /home/user/.ciel
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create venv + install
+        run: |
+          python3.12 -m venv .venv
+          . .venv/bin/activate
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,mcp]"
+      - name: Harden ${{ inputs.design }}
+        run: |
+          if ! command -v nix-shell >/dev/null 2>&1; then
+            . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+          fi
+          . .venv/bin/activate
+          tapewright harden "${{ inputs.design }}" \
+            --librelane-repo "$LIBRELANE_REPO" \
+            --pdk-root "$PDK_ROOT"
+      - name: Upload run reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harden-reports
+          path: |
+            designs/**/runs/**/*.json
+            designs/**/runs/**/*.rpt
+          if-no-files-found: ignore

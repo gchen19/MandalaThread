@@ -5,17 +5,43 @@ on:
   pull_request:
   workflow_dispatch:
 
+# All CI/CD is directed to the self-hosted TapeWright runner (local-runner),
+# which has the LibreLane 3.0.4 / OpenROAD toolchain and SKY130A PDK installed locally.
+# The runner reuses its workspace between jobs, so serialize per-ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    name: harness unit tests
+    runs-on: [self-hosted, tapewright]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install TapeWright
+      - uses: actions/checkout@v5
+      - name: Create venv + install (system Python 3.12)
         run: |
+          python3.12 -m venv .venv
+          . .venv/bin/activate
           python -m pip install --upgrade pip
           pip install -e ".[dev,mcp]"
       - name: Run tests
-        run: pytest -q
+        run: |
+          . .venv/bin/activate
+          pytest -q
+
+  toolchain:
+    name: librelane + pdk smoke
+    runs-on: [self-hosted, tapewright]
+    env:
+      LIBRELANE_REPO: /home/user/librelane
+      PDK_ROOT: /home/user/.ciel
+    steps:
+      - uses: actions/checkout@v5
+      - name: LibreLane version + SKY130A PDK present
+        run: |
+          # nix-shell is on the runner's service PATH; source the daemon profile as a fallback.
+          if ! command -v nix-shell >/dev/null 2>&1; then
+            . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+          fi
+          ( cd "$LIBRELANE_REPO" && nix-shell --run 'librelane --version' )
+          test -d "$PDK_ROOT/ciel/sky130/versions" && echo "SKY130A PDK present under $PDK_ROOT"
