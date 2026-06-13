@@ -296,8 +296,9 @@ one proven iterate loop = harness validated end to end.
 
 ## 8. Build order (milestones)
 
-> **Status (2026-06-13):** M0–M3 done; M4 first-target hardened locally & clean. See
-> `docs/decisions.md` D-008 and `designs/tt_um_tapewright_pwm/README.md`.
+> **Status (2026-06-13):** M0–M3 done; M4 first-target hardened locally & clean, GL harness
+> staged; M5 governance + release pinning done. O-B resolved (D-009). Only the green TT gate on
+> GitHub remains. See `docs/decisions.md` D-008/D-009 and `designs/tt_um_tapewright_pwm/README.md`.
 
 - ✅ **M0 — Environment.** LibreLane 3.0.4 + sky130A installed via Nix + ciel; `--smoke-test`
   passes; `spm` runs to clean GDSII. API verified in `docs/librelane-api-notes.md`. Runbook:
@@ -316,19 +317,23 @@ one proven iterate loop = harness validated end to end.
   signoff, fits a 1×1 tile, via one headless entrypoint; ✅ cocotb testbench passes on real
   RTL (`tapewright verify`); ✅ live closed loop on an induced setup violation (detect → apply
   resizer recipe → re-run → 6→3 violations → escalate to judgment); ✅ `tt-gds-action@ttsky26c`
-  gate captured in `designs/tt_um_tapewright_pwm/tt-submission/`. Remaining: run the TT gate
-  on GitHub against a template-derived repo; optionally a fix→clean convergence on a
-  congestion-prone design (the antenna→clean convergence is unit-tested).
-- ◑ **M5 — Harden.** ✅ harness CI (`.github/workflows/ci.yml` runs pytest). Remaining:
-  reproducible release pinning, governance/CLA, TT gate green on GitHub.
+  gate captured in `designs/tt_um_tapewright_pwm/tt-submission/`; ✅ GL cocotb harness staged
+  (`tt-submission/test/{tb.v,test.py,Makefile}`, info.yaml reshaped to `yaml_version: 6`); ✅
+  live `congestion_lower_util` demo on a dense MAC (`designs/congestion_demo/`, util
+  87.8→75.3%, escalates the setup gap), with congestion→clean convergence unit-tested.
+  **Remaining:** run the TT gate on GitHub against a template-derived repo.
+- ◑ **M5 — Harden.** ✅ harness CI (`.github/workflows/ci.yml` runs pytest); ✅ governance
+  (`LICENSE`/`CLA`/`GOVERNANCE`/`TRADEMARKS`/`CODE_OF_CONDUCT`/`SECURITY`/`CONTRIBUTING`/`NOTICE`);
+  ✅ reproducible release pinning (`RELEASING.md` + `CHANGELOG.md` + pyproject metadata).
+  **Remaining:** the TT gate green on GitHub (shared with M4).
 
 ---
 
 ## 9. Open questions (resolve as you go; record decisions in `docs/decisions.md`)
 
 - ~~Final project name (see header).~~ **Resolved → TapeWright** (`docs/decisions.md` D-007).
-- Target PDK for the first tapeout (SKY130 via ChipFoundry vs. IHP SG13G2) — driven by
-  current shuttle availability and cost. *(O-B; local M4 used SKY130A.)*
+- ~~Target PDK for the first tapeout (SKY130 via ChipFoundry vs. IHP SG13G2).~~ **Resolved →
+  SKY130 via Tiny Tapeout `TTSKY26c`, deadline 2026-09-07** (`docs/decisions.md` D-009).
 - ~~Exact LibreLane Step/State/Variable API for the pinned version (§3 agent task).~~
   **Resolved (`docs/decisions.md` D-008 / O-C):** verified against 3.0.4 in
   `docs/librelane-api-notes.md`.
