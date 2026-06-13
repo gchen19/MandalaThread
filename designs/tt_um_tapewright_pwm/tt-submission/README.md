@@ -25,21 +25,43 @@ ChipFoundry; submission deadline **~2026-09-07** — re-confirm on tinytapeout.c
 
 1. Create a repo from the template **`TinyTapeout/ttsky-verilog-template`**
    (provides the `tt` submodule = `tt-support-tools`, and `.github/workflows/`).
-2. Copy this design in:
-   - `src/tt_um_tapewright_pwm.v`  (from `../src/`)
-   - `info.yaml`                   (from `../info.yaml`)
-   - `docs/info.md`               (from `../docs/info.md`)
-   - `test/`                       (adapt — see note below)
+   The repo **must** be created from the template so the `tt` submodule is present
+   — copying files into a bare repo fails the `gds` job (which checks out with
+   `submodules: recursive`).
+2. Copy this design in (everything is now staged in the correct shape):
+   - `src/tt_um_tapewright_pwm.v`  ← `../src/tt_um_tapewright_pwm.v`
+   - `info.yaml`                   ← `../info.yaml`  (already `yaml_version: 6`, flat pinout)
+   - `docs/info.md`               ← `../docs/info.md`
+   - `test/tb.v`                   ← `test/tb.v`      (this folder)
+   - `test/test.py`                ← `test/test.py`   (this folder)
+   - `test/Makefile`               ← `test/Makefile`  (this folder)
+   - Delete the template's example stubs (`src/project.v`, the template `test/*`).
+   - Do **not** add `test/gate_level_netlist.v` — the action injects it.
 3. Replace the template's `.github/workflows/gds.yaml` with **this folder's
    `gds.yaml`** (already pinned to `@ttsky26c` / `sky130A`).
 4. Push. The four jobs above run automatically.
 5. When green, commit the design in the Tiny Tapeout web app for the shuttle.
 
-## Remaining adaptation
+## What's staged here (gate-level harness — done)
 
-- **`gl_test`** expects a Tiny-Tapeout-style gate-level testbench (`tb.v` + a
-  `test.py` driving the `tt_um_*` wrapper through the TT harness). The local
-  `../test/test_pwm.py` is an RTL-level cocotb test (passes — see the design
-  README); port it to the TT gate-level harness for the `gl_test` job.
-- Confirm `@ttsky26c` is still the open shuttle tag at submission time; bump if a
-  newer shuttle is current.
+The `gl_test` job runs a Tiny-Tapeout gate-level cocotb sim on **Icarus**: it
+copies the hardened netlist to `test/gate_level_netlist.v`, then runs
+`GATES=yes make` with toplevel `tb` and test module `test`. The ported harness is
+staged in [`test/`](test/):
+
+- **`test/tb.v`** — the `tb` wrapper; instantiates `tt_um_tapewright_pwm` and wires
+  `VPWR`/`VGND` under `` `ifdef GL_TEST ``.
+- **`test/test.py`** — the duty-cycle cocotb test (`test_project`), ported from the
+  repo's RTL test `../test/test_pwm.py` to drive the TT pins via `tb`. Same logic;
+  runs identically against RTL and the gate-level netlist.
+- **`test/Makefile`** — Icarus-based, with the RTL and `GATES=yes` paths.
+
+The repo's local `../test/{test_pwm.py,Makefile}` stays as the Verilator-based
+harness for the TapeWright dev loop; only this `test/` folder goes to the TT repo.
+
+## Remaining at submission time
+
+- Confirm `@ttsky26c` is still the open shuttle tag (deadline ~2026-09-07 — see
+  O-B / D-009 in `docs/decisions.md`); bump the tag if a newer shuttle is current.
+- Optionally set `project.discord` in `info.yaml` (precheck warns on empty, does
+  not fail).

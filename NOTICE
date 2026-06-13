@@ -1,0 +1,15 @@
+TapeWright
+Copyright 2026 The TapeWright Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+TapeWright is an agent/MCP harness that *orchestrates* the open-source digital
+ASIC flow. It does not bundle, redistribute, or modify the underlying engines —
+Yosys, OpenROAD, Magic, KLayout, Netgen, OpenSTA — nor the LibreLane flow,
+Tiny Tapeout tooling, or the open PDKs (SKY130, IHP SG13G2, GF180MCU). Those are
+installed and pinned separately (via nix-eda and ciel) and remain under their own
+respective licenses and copyrights.
+
+Portions of this project's documentation reference third-party projects and
+trademarks (e.g. "Tiny Tapeout", "SkyWater", "LibreLane") solely to describe
+interoperability and origin; see TRADEMARKS.md.

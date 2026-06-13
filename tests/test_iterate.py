@@ -39,6 +39,45 @@ def test_loop_converges_after_applying_recipe():
     assert result.iterations[1].decision == "accepted"
 
 
+def _congested(util_pct: float, drc: int, fp_core_util: int) -> RunMetrics:
+    """A completed run with routing DRCs (congestion), setup met, otherwise clean."""
+    m = _clean()
+    m.area.utilization_pct = util_pct
+    m.routing.drc_violations = drc
+    m.signoff.drc_pass = drc == 0
+    m.provenance.config_snapshot = {"FP_CORE_UTIL": fp_core_util}
+    return m
+
+
+def test_congestion_loop_converges_by_lowering_util():
+    # Routing DRCs at high utilisation; the congestion recipe steps FP_CORE_UTIL
+    # down 5 points at a time until the router has room and signoff goes clean.
+    # (Mirrors the live designs/congestion_demo run, where util stepped
+    # 87.8% -> 81.6% -> 75.3%; here the DRCs clear once util drops below 65 so the
+    # loop reaches CLEAN deterministically.)
+    def run_fn(config):
+        util = int(config.get("FP_CORE_UTIL", 70))
+        if util >= 65:
+            return _ok(_congested(util_pct=88.0, drc=12, fp_core_util=util))
+        m = _clean()
+        m.area.utilization_pct = 74.0
+        m.provenance.config_snapshot = {"FP_CORE_UTIL": util}
+        return _ok(m)
+
+    result = iterate(
+        run_fn, base_config={"DESIGN_NAME": "dotprod4", "FP_CORE_UTIL": 70}, budget=5
+    )
+
+    assert result.converged is True
+    assert result.final_outcome is OutcomeClass.CLEAN
+    # 70 -> 65 (still congested) -> 60 (clean) -> accepted.
+    assert result.iterations[0].decision == "congestion_lower_util"
+    assert result.iterations[0].config_changes == {"FP_CORE_UTIL": 65}
+    assert result.iterations[1].decision == "congestion_lower_util"
+    assert result.iterations[1].config_changes == {"FP_CORE_UTIL": 60}
+    assert result.iterations[-1].decision == "accepted"
+
+
 def test_loop_stops_on_flow_error():
     def run_fn(config):
         return RunResult(success=False, returncode=1, metrics=None, log_tail="boom")

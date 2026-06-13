@@ -85,14 +85,40 @@ including ingest verified against the **real** spm `metrics.json`, and the intro
 proven on real run output. The custom Step subclasses `librelane.steps.Step` in the env.
 Remaining for M4: a Tiny-Tapeout-tile target + a `tt-gds-action` gate.
 
+## D-009 — First physical tapeout targets SKY130 via Tiny Tapeout `TTSKY26c`
+**Status:** Accepted (2026-06-13) · resolves O-B · **Affects:** §2, §9, M4 capstone
+
+The optional physical capstone targets **SKY130** through **Tiny Tapeout
+`TTSKY26c`** (ChipFoundry → SkyWater), confirming the prior lean. Submission
+deadline **2026-09-07** (verified on the live chips page; re-confirm ~2 weeks out);
+~$150 (first-100 individuals) / $300 standard, all-in incl. packaged ASIC + demo
+board. Rationale: it is the only candidate that is simultaneously **open, turnkey,
+and cheap right now**, and SKY130A is exactly the PDK TapeWright already hardens
+clean on (D-008, the `tt_um_tapewright_pwm` tile) — **zero PDK-migration risk**,
+and the `tt-gds-action@ttsky26c` acceptance oracle (D-004) is already staged.
+
+Alternatives considered and rejected for the *first digital* run:
+- **IHP SG13G2** — TT-IHP has **no open window** (last `TTIHP26a` closed 2026-03-23);
+  the direct IHP open-source MPW is heavyweight (€2,800/mm², 90 mm² pooled minimum,
+  bare die) and least documented in the digital LibreLane flow. Its strength is
+  BiCMOS/analog/RF (out of scope, spec §7). Revisit if TapeWright extends to analog.
+- **GF180MCU** — viable and *faster to deliver* (~Oct–Nov 2026 via wafer.space's
+  TT GF shuttles; officially LibreLane-supported) but offers no advantage over
+  SKY130 for a digital block and would mean re-validating on an unfamiliar PDK.
+  **Kept as the fallback** if speed-to-silicon ever outweighs reusing the proven path.
+
+Re-confirm at submission: exact `TTSKY26c` close date + tile price on the live TT
+calculator; that `@ttsky26c` is still the current shuttle tag. *(Evidence: TT chips
+list / FAQ / calculator; IHP MPW schedule; wafer.space GF180 runs; OpenLane2 PDK
+docs. spec §2/§9.)*
+
 ---
 
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).
-- **O-B — Target PDK for the physical capstone.** SKY130 (via ChipFoundry / TT SKY shuttle)
-  vs. IHP SG13G2 vs. GF180 — driven by shuttle availability and cost at the time. Default
-  lean: SKY130 via Tiny Tapeout for the first physical run. *(spec §9)*
+- ~~**O-B — Target PDK for the physical capstone.**~~ **Resolved (2026-06-13) → SKY130 via
+  Tiny Tapeout `TTSKY26c`** (deadline 2026-09-07; GF180 as fallback). See D-009.
 - ~~**O-C — Exact LibreLane Step/State/Variable API.**~~ **Resolved (2026-06-13):** verified
   against the installed **3.0.4** and recorded in `docs/librelane-api-notes.md`
   (`librelane.steps.Step` + `Step.factory.register()`, `flows.Flow`, `state.State`/`DesignFormat`,

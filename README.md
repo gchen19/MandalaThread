@@ -25,12 +25,18 @@ Bootstrapped on Linux x86-64; **M0–M3 done, M4 first target hardened clean.**
 - ✅ **M3** — MCP server (8 tools) + CLI; `iterate` loop drives **live** LibreLane.
 - ◑ **M4** — first TT tile (`tt_um_tapewright_pwm`) hardened to **clean signoff** (DRC/LVS/
   antenna 0), **fits a 1×1 tile**, via one headless entrypoint. Live closed loop on an induced
-  setup violation (detect → resizer recipe → re-run → 6→3 violations → escalate to judgment).
-  `tt-gds-action@ttsky26c` gate captured in [`designs/tt_um_tapewright_pwm/tt-submission/`](designs/tt_um_tapewright_pwm/tt-submission/).
-- ◑ **M5** — harness CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)); governance/CLA + the TT gate green on GitHub remaining.
+  setup violation, and a live `congestion_lower_util` demo on a dense MAC
+  ([`designs/congestion_demo/`](designs/congestion_demo/)). Gate-level cocotb harness staged for
+  `tt-gds-action@ttsky26c` in [`designs/tt_um_tapewright_pwm/tt-submission/`](designs/tt_um_tapewright_pwm/tt-submission/).
+  Remaining: run the gate on GitHub.
+- ◑ **M5** — harness CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)); ✅ governance
+  ([`LICENSE`](LICENSE), [`CONTRIBUTING`](CONTRIBUTING.md), [`GOVERNANCE`](GOVERNANCE.md),
+  [`CLA`](CLA.md), [`TRADEMARKS`](TRADEMARKS.md), …) + release pinning ([`RELEASING`](RELEASING.md),
+  [`CHANGELOG`](CHANGELOG.md)). Remaining: the TT gate green on GitHub. **O-B resolved → SKY130/TTSKY26c (D-009).**
 
-**39 unit tests green** (incl. ingest against real spm data + the iterate loop). See the
-first silicon target in [`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/).
+**40 unit tests green** (incl. ingest against real spm data + the iterate loop, antenna→clean
+and congestion→clean convergence). See the first silicon target in
+[`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/).
 
 ## Architecture
 
@@ -107,6 +113,15 @@ Recipes are seeded and auditable (antenna → diode insertion; small setup slack
 post-GRT resizer; congestion → lower `FP_CORE_UTIL`; large setup slack / near-zero
 cells → escalate). Every decision and config diff is recorded in the run history.
 
-## License
+## Contributing & governance
 
-Apache-2.0 (see [`tapewright-spec.md`](tapewright-spec.md) §2 for the CLA/governance plan).
+- **License:** [Apache-2.0](LICENSE) (see [`NOTICE`](NOTICE)).
+- **Contributing:** [`CONTRIBUTING.md`](CONTRIBUTING.md) — dev setup, DCO sign-off,
+  and the [`CLA`](CLA.md) required before merge.
+- **Governance:** [`GOVERNANCE.md`](GOVERNANCE.md) — roles, decisions (ADRs in
+  [`docs/decisions.md`](docs/decisions.md)), and scope guardrails.
+- **Conduct:** [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) (Contributor Covenant 2.1).
+- **Security:** [`SECURITY.md`](SECURITY.md) — report privately, not via issues.
+- **Trademarks:** [`TRADEMARKS.md`](TRADEMARKS.md) — the code is Apache-2.0; the
+  "TapeWright" name has a usage policy.
+- **Releases:** [`RELEASING.md`](RELEASING.md) + [`CHANGELOG.md`](CHANGELOG.md).

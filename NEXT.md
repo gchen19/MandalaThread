@@ -2,7 +2,9 @@
 
 **State (2026-06-13):** M0–M3 done; M4 first TT tile (`tt_um_tapewright_pwm`) hardened to
 **clean signoff** and fits a 1×1 tile; cocotb passes; live iterate loop demonstrated; harness
-CI green on GitHub. Branch `main`, pushed to `gchen19/TapeWright`, **39 tests green**, tree
+CI green on GitHub. **M5 governance + release pinning done** (LICENSE/CLA/GOVERNANCE/etc.);
+**O-B resolved → SKY130/TTSKY26c (D-009)**; **TT gate-level harness staged**; **congestion
+iterate demo added**. Branch `main`, pushed to `gchen19/TapeWright`, **40 tests green**, tree
 clean. Full detail: [`README.md`](README.md), [`tapewright-spec.md`](tapewright-spec.md) §8.
 
 ## Resume the environment (installed; persists across sessions/reboots)
@@ -32,28 +34,37 @@ If a flow ever can't find `nix-shell`, prepend:
 
 ## Next actions (priority order)
 
-1. **Run the real TT gate on GitHub (closes M4).** Create a repo from
-   `TinyTapeout/ttsky-verilog-template` (gives the `tt` submodule), drop in the design
-   (`designs/tt_um_tapewright_pwm/{src,info.yaml,docs}`; adapt `test/` to the TT gate-level
-   harness), and use `designs/tt_um_tapewright_pwm/tt-submission/gds.yaml` (already pinned
-   `tt-gds-action@ttsky26c`, `sky130A`). Push → `gds`+`precheck`+`gl_test`+`viewer` run.
-   Shuttle TTSKY26c deadline ~2026-09-07 — re-confirm on tinytapeout.com.
-2. **Resolve O-B** — target PDK for a physical tapeout (SKY130/IHP/GF180). See
-   [`docs/decisions.md`](docs/decisions.md).
-3. **Optional: a fix→clean convergence demo** on a congestion-prone design. The setup-resizer
-   loop *improves* but doesn't fully close for shallow logic; the antenna→clean convergence is
-   unit-tested (`tests/test_iterate.py`).
-4. **M5 harden** — governance (`LICENSE`, `CLA`, `GOVERNANCE.md`, trademark policy), release
-   version pinning.
+1. **Run the real TT gate on GitHub (the one remaining M4/M5 step — needs your GitHub).**
+   The harness is now **fully staged** — no more adaptation needed:
+   - `designs/tt_um_tapewright_pwm/info.yaml` reshaped to `yaml_version: 6` (flat pinout).
+   - Gate-level cocotb harness staged in `tt-submission/test/` (`tb.v`, `test.py`, `Makefile`),
+     ported from the RTL test and compile-checked with iverilog (toplevel `tb`).
+   - `tt-submission/gds.yaml` pinned `tt-gds-action@ttsky26c` / `sky130A`.
+   To run it: create a repo **from** `TinyTapeout/ttsky-verilog-template` (gives the `tt`
+   submodule), copy the files per `tt-submission/README.md`'s mapping, drop in `gds.yaml`,
+   push → `gds`+`precheck`+`gl_test`+`viewer` run. TTSKY26c deadline **2026-09-07** (D-009;
+   re-confirm on tinytapeout.com ~2 weeks out).
+2. ~~**Resolve O-B**~~ **Done → SKY130 via Tiny Tapeout `TTSKY26c`** (D-009 in
+   [`docs/decisions.md`](docs/decisions.md)); GF180/wafer.space is the fallback.
+3. ~~**Congestion fix→clean demo**~~ **Done** — `designs/congestion_demo/` (dense MAC) drives
+   `congestion_lower_util` live (util 87.8→81.6→75.3%, then escalates the setup gap to
+   judgment). Convergence locked in by `tests/test_iterate.py::test_congestion_loop_converges_by_lowering_util`.
+   See `designs/congestion_demo/README.md` for why a *fully*-closing live demo is flow-limited.
+4. ~~**M5 harden — governance + release pinning**~~ **Done** — `LICENSE`, `NOTICE`,
+   `CONTRIBUTING.md`, `GOVERNANCE.md`, `CLA.md`, `TRADEMARKS.md`, `CODE_OF_CONDUCT.md`,
+   `SECURITY.md`, `CHANGELOG.md`, `RELEASING.md`; `pyproject.toml` URLs/classifiers/license-files.
+   **M5's only remaining item is the green TT gate on GitHub (action #1).**
 
 ## Map
 
 | Where | What |
 |---|---|
 | `tapewright-spec.md` | implementation brief + milestone status (§8) |
-| `docs/decisions.md` | D-001..D-008 (accepted) + open decisions (O-B) |
+| `docs/decisions.md` | D-001..D-009 (accepted); O-A/O-B/O-C resolved |
 | `docs/librelane-api-notes.md` | verified LibreLane 3.0.4 API + metric keys |
 | `docs/ecosystem-assessment.md` | 2026 ecosystem research (what to build on / skip) |
 | `docs/m0-setup.md` | environment setup runbook |
 | `src/tapewright/` | the package (models, ingest, config, patterns, iterate, flow, verify, steps, mcp_server, cli, tiles) |
-| `designs/tt_um_tapewright_pwm/` | first silicon target (+ `tt-submission/` gate) |
+| `designs/tt_um_tapewright_pwm/` | first silicon target (+ `tt-submission/` gate, now with staged GL harness) |
+| `designs/congestion_demo/` | dense MAC for the live congestion iterate demo (action #3) |
+| governance | `LICENSE`, `NOTICE`, `CONTRIBUTING.md`, `GOVERNANCE.md`, `CLA.md`, `TRADEMARKS.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, `RELEASING.md` |

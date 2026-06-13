@@ -1,0 +1,29 @@
+# Congestion-prone config used to demonstrate the closed iterate loop's
+# `congestion_lower_util` recipe (NEXT.md action #3).
+#
+# Relative floorplan sizing driven by FP_CORE_UTIL: packing the dense multiplier
+# array at a high utilization induces routing congestion / DRC pressure. The
+# iterate loop's congestion recipe lowers FP_CORE_UTIL by 5% per step until the
+# router is happy (util < 80% and DRC clean) or the budget is exhausted.
+DESIGN_NAME: dotprod4
+
+VERILOG_FILES:
+  - dir::src/dotprod4.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 10          # 100 MHz — relaxed so timing isn't the binding constraint;
+                          # we want routing congestion to be the violation under test.
+
+# Relative sizing so FP_CORE_UTIL is the lever the recipe mutates.
+#
+# Achieved placement utilization runs ~1.19x the FP_CORE_UTIL target for this
+# design (post-synth cell area exceeds the pre-synth estimate). Measured ceilings:
+#   target 90 -> 106% achieved -> global-placement abort (GPL-0301)
+#   target 80 ->  95% achieved -> detailed-placement abort (DPL-0036)
+# So we start at 70 (~83% achieved): placement legalizes and the router runs, but
+# the design is dense enough to emit routing DRCs the loop can ingest, then relax
+# 5 points at a time (70 -> 65 -> 60 ...) until the router is clean.
+FP_SIZING: relative
+FP_CORE_UTIL: 70          # ~83% achieved: placeable + routable, but congestion-prone.
+
+PDK: sky130A
