@@ -154,3 +154,22 @@ def test_classify_flow_error_falls_back_to_log_tail(tmp_path):
     rd.mkdir(parents=True)  # no error.log
     fe = classify_flow_error(rd, log_tail="terminate called: std::bad_alloc")
     assert fe.kind is FlowErrorKind.OOM
+
+
+def test_run_appends_history(tmp_path, monkeypatch):
+    """A run appends a record to the design's history (P1c)."""
+    from tapewright import history
+
+    (tmp_path / "config.yaml").write_text("DESIGN_NAME: x\n")
+    _make_run_dir(tmp_path)
+    monkeypatch.setattr(flow.subprocess, "run", lambda *a, **k: _fake_proc(0))
+
+    LibreLaneRunner(
+        base_config_path=tmp_path / "config.yaml", use_nix=False
+    ).run({"DESIGN_NAME": "x"})
+
+    recs = history.load_history(tmp_path)
+    assert len(recs) == 1
+    assert recs[0]["success"] is True
+    assert recs[0]["metrics"]["signoff_clean"] is True
+    assert recs[0]["config_hash"] is not None

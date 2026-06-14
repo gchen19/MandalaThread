@@ -116,6 +116,7 @@ class LibreLaneRunner:
     librelane_version: Optional[str] = None
     extra_args: list[str] = field(default_factory=list)
     auto_report: bool = True  # emit a Markdown report card per run
+    auto_history: bool = True  # append a record to the design's run history (P1c)
 
     def __post_init__(self) -> None:
         # Resolve to absolute paths: the flow subprocess runs with cwd set to the
@@ -165,6 +166,7 @@ class LibreLaneRunner:
         report_path = self._emit_report(run_dir, metrics)
         tail = (proc.stdout or "")[-2000:] + (proc.stderr or "")[-2000:]
         flow_error = None if ok else classify_flow_error(run_dir, tail)
+        self._record_history(run_dir, config, metrics, ok, flow_error, report_path)
         return RunResult(
             success=ok,
             returncode=proc.returncode,
@@ -190,6 +192,22 @@ class LibreLaneRunner:
             )
         except Exception:  # a report is a nicety; do not let it break the flow
             return None
+
+    def _record_history(self, run_dir, config, metrics, success, flow_error, report_path):
+        """Best-effort: append a run record to the design history. Never fails a run."""
+        if not self.auto_history:
+            return
+        try:
+            from . import history
+
+            history.append_run(
+                self.design_dir, run_dir=run_dir, config=config, metrics=metrics,
+                success=success,
+                flow_error=flow_error.kind.value if flow_error else None,
+                report_path=report_path,
+            )
+        except Exception:  # history is a nicety; do not let it break the flow
+            pass
 
     def harden(
         self, overrides: Optional[dict[str, Any]] = None, tag: str = "tw"
