@@ -17,12 +17,15 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from . import ingest
 from .models import OutcomeClass, RunMetrics
 from .patterns import classify, match_recipes
 from .tiles import fits_tt_tile, tile_utilisation
+
+if TYPE_CHECKING:  # avoid a runtime import cycle (flow lazy-imports this module)
+    from .iterate import IterateResult
 
 # Verdict banner per outcome: (emoji, headline).
 _VERDICT = {
@@ -262,3 +265,164 @@ def write_report(
 
     target.write_text(render_card(rm, run_dir, render_rel, title))
     return target
+
+
+# ---------------------------------------------------------------------------
+# Trajectory card: render an iterate-loop run (the convergence story) as one
+# card. Pairs with the per-run cards above — this is the index, those are the
+# detail. Takes the IterateResult duck-typed to avoid a runtime import cycle.
+# ---------------------------------------------------------------------------
+_ITER_STATE = {
+    OutcomeClass.CLEAN: "✅ clean",
+    OutcomeClass.PATTERN_KNOWN: "◑ fixable",
+    OutcomeClass.NEEDS_JUDGMENT: "◑ judgment",
+    OutcomeClass.FLOW_ERROR: "❌ error",
+}
+
+
+def _rel(path_str: str, base_dir: Optional[Path]) -> str:
+    if base_dir is None:
+        return path_str
+    try:
+        return Path(path_str).relative_to(base_dir).as_posix()
+    except ValueError:
+        return path_str
+
+
+def _traj_verdict(result: "IterateResult") -> tuple[str, str]:
+    n = len(result.iterations)
+    if result.converged:
+        return ("✅", f"CONVERGED in {n} iteration{'s' if n != 1 else ''}")
+    fo = result.final_outcome
+    if fo is OutcomeClass.NEEDS_JUDGMENT:
+        return ("◑", "ESCALATED — needs judgment")
+    if fo is OutcomeClass.FLOW_ERROR:
+        return ("❌", "FLOW ERROR")
+    return ("◑", f"BUDGET EXHAUSTED after {n} iterations")
+
+
+def _metric_trend(first: dict, last: dict) -> str:
+    """One-line headline of what improved (prefer WNS, else DRC, else util)."""
+    a, b = first.get("wns_ns"), last.get("wns_ns")
+    if a is not None and b is not None and a != b:
+        return f"WNS {a:+.3f} → {b:+.3f} ns"
+    a, b = first.get("drc"), last.get("drc")
+    if a is not None and b is not None and a != b:
+        return f"DRC {a} → {b}"
+    a, b = first.get("utilization_pct"), last.get("utilization_pct")
+    if a is not None and b is not None and a != b:
+        return f"utilisation {a:.1f}% → {b:.1f}%"
+    return ""
+
+
+def _trajectory_table(result: "IterateResult") -> str:
+    out = [
+        "| Iter | State | WNS (ns) | setup viol | DRC | util % | Decision |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for it in result.iterations:
+        s = it.metrics_summary
+        state = _ITER_STATE.get(it.outcome, it.outcome.value)
+        out.append(
+            f"| {it.index + 1} | {state} | {_ns(s.get('wns_ns'), signed=True)} | "
+            f"{_count(s.get('setup_violations'))} | {_count(s.get('drc'))} | "
+            f"{_pct(s.get('utilization_pct'))} | `{it.decision}` |"
+        )
+    return "\n".join(out)
+
+
+def _decisions_section(result: "IterateResult") -> str:
+    lines = []
+    for it in result.iterations:
+        n = it.index + 1
+        if it.config_changes:
+            lines.append(
+                f"- **Iteration {n} — `{it.decision}`:** {it.rationale} "
+                f"_Applied:_ {_proposes(it.config_changes)}"
+            )
+        elif it.decision in ("escalate", "flow_error") and it.rationale:
+            lines.append(f"- **Iteration {n} — {it.decision}:** {it.rationale}")
+    return "\n".join(lines) if lines else "_No config changes were needed._"
+
+
+def _verdict_line(result: "IterateResult") -> str:
+    n = len(result.iterations)
+    if result.converged:
+        return f"✅ Converged to clean signoff at iteration {n}."
+    fo = result.final_outcome
+    if fo is OutcomeClass.NEEDS_JUDGMENT:
+        reason = result.iterations[-1].rationale if result.iterations else ""
+        return f"◑ Escalated to the judgment layer. {reason}".rstrip()
+    if fo is OutcomeClass.FLOW_ERROR:
+        return "❌ The flow did not complete; see the run's `log_tail`."
+    return f"◑ Budget exhausted after {n} iterations without converging."
+
+
+def _detail_links(result: "IterateResult", base_dir: Optional[Path]) -> str:
+    links = [
+        f"- Iteration {it.index + 1}: [report card]({_rel(it.report_path, base_dir)})"
+        for it in result.iterations
+        if it.report_path
+    ]
+    return "\n".join(links)
+
+
+def render_trajectory(
+    result: "IterateResult",
+    title: str,
+    *,
+    note: Optional[str] = None,
+    base_dir: Optional[Path] = None,
+) -> str:
+    """Render an :class:`~tapewright.iterate.IterateResult` as a convergence card."""
+    emoji, headline = _traj_verdict(result)
+    first = result.iterations[0].metrics_summary if result.iterations else {}
+    last = result.iterations[-1].metrics_summary if result.iterations else {}
+    trend = _metric_trend(first, last)
+
+    parts = [f"# {emoji} {headline} — {title}", ""]
+    if note:
+        parts += [f"*{note}*", ""]
+    parts += [
+        f"{len(result.iterations)} iteration(s)" + (f" · {trend}" if trend else ""),
+        "",
+        "## Trajectory",
+        "",
+        _trajectory_table(result),
+        "",
+        "## Decisions",
+        "",
+        _decisions_section(result),
+        "",
+        "## Verdict",
+        "",
+        _verdict_line(result),
+        "",
+    ]
+    detail = _detail_links(result, base_dir)
+    if detail:
+        parts += ["## Per-iteration detail", "", detail, ""]
+    parts += [
+        "---",
+        "*Generated by `tapewright report` from the iterate-loop history.*",
+        "",
+    ]
+    return "\n".join(parts)
+
+
+def write_trajectory(
+    result: "IterateResult",
+    out_path: str | Path,
+    *,
+    title: Optional[str] = None,
+    note: Optional[str] = None,
+) -> Path:
+    """Write a trajectory card to ``out_path``; return it. Links are relativised."""
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(
+        render_trajectory(
+            result, title or out_path.stem, note=note, base_dir=out_path.parent
+        )
+    )
+    return out_path

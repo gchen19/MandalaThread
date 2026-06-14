@@ -145,7 +145,13 @@ def build_server():
             base_config_path=config, librelane_repo=librelane_repo,
             pdk_root=pdk_root, use_nix=use_nix,
         )
-        return iterate(runner.run, load_config(config), budget=budget).to_dict()
+        result = iterate(runner.run, load_config(config), budget=budget)
+        from .report import write_trajectory
+
+        card = write_trajectory(
+            result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
+        )
+        return result.to_dict() | {"trajectory_card": str(card)}
 
     return server
 

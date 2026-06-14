@@ -79,12 +79,15 @@ def cmd_harden(args: argparse.Namespace) -> int:
 
 
 def cmd_iterate(args: argparse.Namespace) -> int:
-    from .flow import LibreLaneRunner
+    from . import report
     from .iterate import iterate
 
     runner = _runner(args)
     result = iterate(runner.run, load_config(args.config), budget=args.budget)
-    _print(result.to_dict())
+    card = report.write_trajectory(
+        result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
+    )
+    _print(result.to_dict() | {"trajectory_card": str(card)})
     return 0 if result.converged else 1
 
 

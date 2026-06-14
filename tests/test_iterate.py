@@ -119,3 +119,17 @@ def test_clean_first_run_accepts_immediately():
     assert result.converged is True
     assert len(result.iterations) == 1
     assert result.iterations[0].decision == "accepted"
+
+
+def test_iteration_captures_run_dir_and_report_path(tmp_path):
+    rd = tmp_path / "runs" / "RUN_x"
+    rp = rd / "report.md"
+
+    def run_fn(config):
+        return RunResult(
+            success=True, returncode=0, metrics=_clean(), run_dir=rd, report_path=rp
+        )
+
+    it = iterate(run_fn, base_config={}, budget=1).iterations[0]
+    assert it.run_dir == str(rd)
+    assert it.report_path == str(rp)
