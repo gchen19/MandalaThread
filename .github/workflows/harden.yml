@@ -33,8 +33,16 @@ jobs:
           pip install -e ".[dev,mcp]"
       - name: Harden ${{ inputs.design }}
         run: |
+          # The harden flow runs the real OpenROAD toolchain via nix-shell, so nix
+          # must be reachable. Source the daemon profile if it exists; fail with a
+          # clear message (not a cryptic "No such file") when nix is unavailable.
+          nix_profile=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+          if ! command -v nix-shell >/dev/null 2>&1 && [ -f "$nix_profile" ]; then
+            . "$nix_profile"
+          fi
           if ! command -v nix-shell >/dev/null 2>&1; then
-            . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+            echo "::error::nix-shell not reachable on this runner; the harden flow needs nix (see ops notes on host-nix availability)."
+            exit 1
           fi
           . .venv/bin/activate
           tapewright harden "${{ inputs.design }}" \

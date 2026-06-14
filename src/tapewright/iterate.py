@@ -21,7 +21,7 @@ from typing import Any, Callable, Optional
 from .config import diff_config, mutate_config
 from .flow import RunResult
 from .models import OutcomeClass, RunMetrics
-from .patterns import classify, match_recipes
+from .patterns import classify, match_flow_error_recipe, match_recipes
 
 RunFn = Callable[[dict[str, Any]], RunResult]
 
@@ -85,9 +85,37 @@ def iterate(
         rp = str(result.report_path) if result.report_path else None
 
         if not result.success or result.metrics is None:
+            fe = result.flow_error
+            recipe = match_flow_error_recipe(fe.kind) if fe is not None else None
+            if recipe is not None:
+                # Recoverable abort (e.g. placement overflow): apply the fix and
+                # retry instead of giving up — no metrics yet, so propose from config.
+                changes = recipe.propose(config)
+                new_config = mutate_config(config, changes)
+                diff = diff_config(config, new_config)
+                no_change = not (diff["added"] or diff["removed"] or diff["changed"])
+                if no_change:
+                    history.append(
+                        Iteration(i, OutcomeClass.FLOW_ERROR, "escalate",
+                                  config_changes=changes, config_diff=diff,
+                                  rationale=f"flow error '{fe.kind.value}' but "
+                                  f"{recipe.name} changes nothing; escalate. {fe.detail}",
+                                  run_dir=rd, report_path=rp)
+                    )
+                    return IterateResult(history, OutcomeClass.FLOW_ERROR, False, result)
+                history.append(
+                    Iteration(i, OutcomeClass.FLOW_ERROR, recipe.name,
+                              config_changes=changes, config_diff=diff,
+                              rationale=f"flow error '{fe.kind.value}' ({fe.detail}); "
+                              f"{recipe.rationale}",
+                              run_dir=rd, report_path=rp)
+                )
+                config = new_config
+                continue
+            detail = f" [{fe.kind.value}] {fe.detail}" if fe is not None else ""
             history.append(
                 Iteration(i, OutcomeClass.FLOW_ERROR, "flow_error",
-                          rationale="flow did not complete; see log_tail",
+                          rationale=f"flow did not complete; see log_tail.{detail}",
                           run_dir=rd, report_path=rp)
             )
             return IterateResult(history, OutcomeClass.FLOW_ERROR, False, result)
