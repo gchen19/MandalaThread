@@ -33,3 +33,6 @@ dump.*
 .idea/
 *.swp
 .DS_Store
+
+# Per-design run history (tapewright history/diff)
+.tapewright/

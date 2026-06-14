@@ -20,6 +20,7 @@ from typing import Any, Callable, Optional
 
 from .config import diff_config, mutate_config
 from .flow import RunResult
+from .guard import check_regression
 from .models import OutcomeClass, RunMetrics
 from .patterns import classify, match_flow_error_recipe, match_recipes
 
@@ -77,6 +78,11 @@ def iterate(
     config = dict(base_config)
     history: list[Iteration] = []
     last_run: RunResult | None = None
+    # Regression guard (P1c): the run + config from just before the last applied
+    # fix, so we can check the fix didn't make a guarded metric worse.
+    pre_fix_metrics: RunMetrics | None = None
+    pre_fix_config: dict[str, Any] | None = None
+    pre_fix_decision = ""
 
     for i in range(budget):
         result = run_fn(config)
@@ -121,8 +127,23 @@ def iterate(
             return IterateResult(history, OutcomeClass.FLOW_ERROR, False, result)
 
         metrics = result.metrics
-        outcome = classify(metrics)
         summary = _summary(metrics)
+
+        # Regression guard: did the last applied fix make a guarded metric worse?
+        if pre_fix_metrics is not None:
+            regressions = check_regression(pre_fix_metrics, metrics)
+            if regressions:
+                history.append(
+                    Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "revert", summary,
+                              config_diff=diff_config(config, pre_fix_config),
+                              rationale=f"'{pre_fix_decision}' regressed "
+                              f"{', '.join(regressions)}; reverted to the prior config "
+                              f"and escalated to judgment.",
+                              run_dir=rd, report_path=rp)
+                )
+                return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
+
+        outcome = classify(metrics)
 
         if outcome is OutcomeClass.CLEAN:
             history.append(
@@ -165,6 +186,8 @@ def iterate(
                       config_changes=changes, config_diff=diff,
                       rationale=recipe.rationale, run_dir=rd, report_path=rp)
         )
+        # Snapshot for the next iteration's regression guard.
+        pre_fix_metrics, pre_fix_config, pre_fix_decision = metrics, config, recipe.name
         config = new_config
 
     # Budget exhausted without converging.

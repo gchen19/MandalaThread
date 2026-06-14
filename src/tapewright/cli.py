@@ -63,6 +63,20 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_diff(args: argparse.Namespace) -> int:
+    from . import history
+
+    _print(history.diff_runs(args.run_a, args.run_b))
+    return 0
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    from . import history
+
+    _print(history.load_history(args.design))
+    return 0
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     results = parse_junit(args.results_xml)
     _print(results.to_dict())
@@ -146,6 +160,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rep.add_argument("--title", help="card title (defaults to the run id)")
     rep.set_defaults(func=cmd_report)
+
+    df = sub.add_parser("diff", help="compare metrics between two run directories")
+    df.add_argument("run_a", help="baseline RUN_* dir")
+    df.add_argument("run_b", help="comparison RUN_* dir")
+    df.set_defaults(func=cmd_diff)
+
+    hist = sub.add_parser("history", help="show a design's recorded run history")
+    hist.add_argument("design", help="design dir (holds .tapewright/history.jsonl)")
+    hist.set_defaults(func=cmd_history)
 
     v = sub.add_parser("verify", help="parse a cocotb JUnit results.xml")
     v.add_argument("results_xml")

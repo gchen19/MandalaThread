@@ -78,6 +78,23 @@ def test_congestion_loop_converges_by_lowering_util():
     assert result.iterations[-1].decision == "accepted"
 
 
+def test_regression_guard_reverts_when_fix_worsens_timing():
+    # iter0 is congested (DRC) -> congestion recipe lowers util; the re-run comes
+    # back with WORSE timing. The guard reverts + escalates instead of marching on.
+    m0 = _congested(util_pct=88.0, drc=12, fp_core_util=70)  # wns 0.0
+    m1 = _congested(util_pct=83.0, drc=12, fp_core_util=65)
+    m1.timing.wns_ns = -1.0  # the fix regressed setup timing
+    runs = iter([m0, m1])
+
+    result = iterate(lambda c: _ok(next(runs)), base_config={"FP_CORE_UTIL": 70}, budget=5)
+
+    assert result.converged is False
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert result.iterations[0].decision == "congestion_lower_util"
+    assert result.iterations[-1].decision == "revert"
+    assert "WNS +0.000 → -1.000 ns" in result.iterations[-1].rationale
+
+
 def test_loop_stops_on_flow_error():
     def run_fn(config):
         return RunResult(success=False, returncode=1, metrics=None, log_tail="boom")
