@@ -1,29 +1,27 @@
-# Congestion-prone config used to demonstrate the closed iterate loop's
-# `congestion_lower_util` recipe (NEXT.md action #3).
+# Placement-overflow recovery demo for the closed iterate loop (roadmap P1b).
 #
-# Relative floorplan sizing driven by FP_CORE_UTIL: packing the dense multiplier
-# array at a high utilization induces routing congestion / DRC pressure. The
-# iterate loop's congestion recipe lowers FP_CORE_UTIL by 5% per step until the
-# router is happy (util < 80% and DRC clean) or the budget is exhausted.
+# FP_CORE_UTIL is set deliberately too high. At 90 the dense multiplier array
+# overflows the core and OpenROAD global placement HARD-ABORTS (GPL-0301,
+# achieved util > 100%) — that's a flow *error* (no metrics), not a violation.
+# The loop now classifies it (FlowErrorKind.PLACEMENT_OVERFLOW) and applies the
+# `placement_overflow_relax_util` recipe (lower FP_CORE_UTIL by 10) and retries:
+#
+#   90 -> abort (GPL-0301) -> 80 -> abort (DPL-0036) -> 70 -> places, routes,
+#   meets timing at the 20 ns clock, signs off CLEAN.
+#
+# Before P1b this aborted on iteration 0 and the loop gave up.
 DESIGN_NAME: dotprod4
 
 VERILOG_FILES:
   - dir::src/dotprod4.v
 
 CLOCK_PORT: clk
-CLOCK_PERIOD: 10          # 100 MHz — relaxed so timing isn't the binding constraint;
-                          # we want routing congestion to be the violation under test.
+CLOCK_PERIOD: 20          # 50 MHz — relaxed so the recovered (lower-util) run meets
+                          # setup (the dense MAC's critical path is ~15 ns). Timing is
+                          # not the binding constraint here; placement overflow is.
 
-# Relative sizing so FP_CORE_UTIL is the lever the recipe mutates.
-#
-# Achieved placement utilization runs ~1.19x the FP_CORE_UTIL target for this
-# design (post-synth cell area exceeds the pre-synth estimate). Measured ceilings:
-#   target 90 -> 106% achieved -> global-placement abort (GPL-0301)
-#   target 80 ->  95% achieved -> detailed-placement abort (DPL-0036)
-# So we start at 70 (~83% achieved): placement legalizes and the router runs, but
-# the design is dense enough to emit routing DRCs the loop can ingest, then relax
-# 5 points at a time (70 -> 65 -> 60 ...) until the router is clean.
 FP_SIZING: relative
-FP_CORE_UTIL: 70          # ~83% achieved: placeable + routable, but congestion-prone.
+FP_CORE_UTIL: 90          # intentionally overflowing — the loop relaxes it 10 at a time
+                          # (90 -> 80 -> 70) until placement fits and signoff is clean.
 
 PDK: sky130A

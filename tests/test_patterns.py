@@ -1,5 +1,10 @@
-from tapewright.models import Area, Provenance, RunMetrics, Signoff, Timing
-from tapewright.patterns import OutcomeClass, classify, match_recipes
+from tapewright.models import Area, FlowErrorKind, Provenance, RunMetrics, Signoff, Timing
+from tapewright.patterns import (
+    OutcomeClass,
+    classify,
+    match_flow_error_recipe,
+    match_recipes,
+)
 
 
 def _clean_run() -> RunMetrics:
@@ -66,3 +71,19 @@ def test_near_zero_cells_flags_for_review():
     recipe = next(r for r in match_recipes(rm) if r.name == "near_zero_cells")
     assert recipe.auto is False
     assert recipe.propose(rm) == {}
+
+
+def test_placement_overflow_flow_error_recipe_lowers_util():
+    recipe = match_flow_error_recipe(FlowErrorKind.PLACEMENT_OVERFLOW)
+    assert recipe is not None and recipe.name == "placement_overflow_relax_util"
+    assert recipe.propose({"FP_CORE_UTIL": 90}) == {"FP_CORE_UTIL": 80}  # step 10
+    assert recipe.propose({"FP_CORE_UTIL": 8}) == {"FP_CORE_UTIL": 5}  # clamps at floor
+
+
+def test_route_congestion_flow_error_has_recipe():
+    assert match_flow_error_recipe(FlowErrorKind.ROUTE_CONGESTION) is not None
+
+
+def test_unrecoverable_flow_errors_have_no_recipe():
+    for kind in (FlowErrorKind.TOOL_CRASH, FlowErrorKind.OOM, FlowErrorKind.UNKNOWN):
+        assert match_flow_error_recipe(kind) is None

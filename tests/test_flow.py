@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from tapewright import flow
-from tapewright.flow import LibreLaneRunner, RunResult
+from tapewright.flow import LibreLaneRunner, RunResult, classify_flow_error
+from tapewright.models import FlowErrorKind
 
 FIXTURES = Path(__file__).parent / "fixtures" / "report"
 
@@ -108,3 +109,48 @@ def test_failed_run_emits_no_report(tmp_path, monkeypatch):
 
     assert not result.success
     assert result.report_path is None  # no metrics ingested on a failed flow
+
+
+# --- flow-error classification (P1b) ---------------------------------------
+def _err_run_dir(tmp_path: Path, text: str, steps=()) -> Path:
+    rd = tmp_path / "runs" / "RUN_err"
+    rd.mkdir(parents=True)
+    (rd / "error.log").write_text(text)
+    for d in steps:
+        (rd / d).mkdir()
+    return rd
+
+
+def test_classify_flow_error_placement_overflow(tmp_path):
+    rd = _err_run_dir(
+        tmp_path, "[GPL-0301] Utilization 106.585 % exceeds 100%.\n",
+        steps=["12-openroad-floorplan", "13-openroad-globalplacement"],
+    )
+    fe = classify_flow_error(rd)
+    assert fe.kind is FlowErrorKind.PLACEMENT_OVERFLOW
+    assert "GPL-0301" in fe.detail
+    assert fe.step == "13-openroad-globalplacement"  # newest step dir
+
+
+def test_classify_flow_error_detailed_placement(tmp_path):
+    rd = _err_run_dir(tmp_path, "[DPL-0036] Detailed placement failed.\n")
+    assert classify_flow_error(rd).kind is FlowErrorKind.PLACEMENT_OVERFLOW
+
+
+def test_classify_flow_error_route_congestion(tmp_path):
+    rd = _err_run_dir(tmp_path, "[ERROR DRT-0033] Failed to detailed route.\n")
+    assert classify_flow_error(rd).kind is FlowErrorKind.ROUTE_CONGESTION
+
+
+def test_classify_flow_error_unknown(tmp_path):
+    rd = _err_run_dir(tmp_path, "an unrecognised failure\n")
+    fe = classify_flow_error(rd)
+    assert fe.kind is FlowErrorKind.UNKNOWN
+    assert fe.detail == "an unrecognised failure"
+
+
+def test_classify_flow_error_falls_back_to_log_tail(tmp_path):
+    rd = tmp_path / "runs" / "RUN_z"
+    rd.mkdir(parents=True)  # no error.log
+    fe = classify_flow_error(rd, log_tail="terminate called: std::bad_alloc")
+    assert fe.kind is FlowErrorKind.OOM

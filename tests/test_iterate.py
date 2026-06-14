@@ -1,7 +1,7 @@
 from tapewright.flow import RunResult
 from tapewright.iterate import iterate
 from tapewright.models import Area, RunMetrics, Signoff, Timing
-from tapewright.models import OutcomeClass
+from tapewright.models import FlowError, FlowErrorKind, OutcomeClass
 
 
 def _clean() -> RunMetrics:
@@ -86,6 +86,56 @@ def test_loop_stops_on_flow_error():
     assert result.converged is False
     assert result.final_outcome is OutcomeClass.FLOW_ERROR
     assert result.iterations[0].decision == "flow_error"
+
+
+def _abort(kind: FlowErrorKind) -> RunResult:
+    return RunResult(
+        success=False, returncode=2, metrics=None,
+        flow_error=FlowError(kind=kind, step="13-openroad-globalplacement", detail=str(kind.value)),
+    )
+
+
+def test_flow_error_placement_overflow_recovers():
+    # A placement-overflow abort is recoverable: lower FP_CORE_UTIL (step 10) and
+    # retry until placement fits and the run completes clean. Mirrors the live
+    # congestion_demo (FP_CORE_UTIL 90 -> 80 -> 70 -> clean).
+    def run_fn(config):
+        util = int(config.get("FP_CORE_UTIL", 90))
+        if util > 75:  # still overflows -> placement aborts (no metrics)
+            return _abort(FlowErrorKind.PLACEMENT_OVERFLOW)
+        return _ok(_clean())  # now it fits and signs off clean
+
+    result = iterate(run_fn, base_config={"FP_CORE_UTIL": 90}, budget=5)
+
+    assert result.converged is True
+    assert result.final_outcome is OutcomeClass.CLEAN
+    # 90 (abort) -> 80 (abort) -> 70 (clean) -> accepted
+    assert result.iterations[0].decision == "placement_overflow_relax_util"
+    assert result.iterations[0].config_changes == {"FP_CORE_UTIL": 80}
+    assert result.iterations[0].outcome is OutcomeClass.FLOW_ERROR
+    assert result.iterations[1].config_changes == {"FP_CORE_UTIL": 70}
+    assert result.iterations[-1].decision == "accepted"
+
+
+def test_flow_error_unrecoverable_escalates():
+    # A tool crash has no recipe -> stop, don't retry blindly.
+    result = iterate(lambda c: _abort(FlowErrorKind.TOOL_CRASH), base_config={}, budget=3)
+    assert result.converged is False
+    assert result.final_outcome is OutcomeClass.FLOW_ERROR
+    assert result.iterations[0].decision == "flow_error"
+    assert "tool_crash" in result.iterations[0].rationale
+    assert len(result.iterations) == 1
+
+
+def test_flow_error_recipe_no_change_escalates():
+    # Already at the floor (FP_CORE_UTIL=5): the fix can't lower it further -> escalate.
+    result = iterate(
+        lambda c: _abort(FlowErrorKind.PLACEMENT_OVERFLOW),
+        base_config={"FP_CORE_UTIL": 5}, budget=5,
+    )
+    assert result.final_outcome is OutcomeClass.FLOW_ERROR
+    assert result.iterations[-1].decision == "escalate"
+    assert len(result.iterations) == 1
 
 
 def test_loop_escalates_on_judgment():

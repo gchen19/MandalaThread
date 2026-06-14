@@ -25,7 +25,53 @@ from typing import Any, Optional
 
 from . import ingest
 from .config import load_config, mutate_config, write_config
-from .models import RunMetrics
+from .models import FlowError, FlowErrorKind, RunMetrics
+
+# Signatures matched against a failed run's error.log (most specific first). These
+# are the terminal-error markers LibreLane/OpenROAD emit, so matching is reliable —
+# we only scan the run's error.log plus the captured stderr tail, not the full log.
+_FLOW_ERROR_SIGNS: tuple[tuple[FlowErrorKind, tuple[str, ...]], ...] = (
+    (FlowErrorKind.PLACEMENT_OVERFLOW,
+     ("GPL-0301", "GPL-0302", "DPL-0036", "exceeds 100%", "Detailed placement failed")),
+    (FlowErrorKind.ROUTE_CONGESTION,
+     ("GRT-", "DRT-", "congestion", "Routing congestion", "overflow")),
+    (FlowErrorKind.OOM,
+     ("out of memory", "Out of memory", "std::bad_alloc", "MemoryError", "Killed")),
+    (FlowErrorKind.TOOL_CRASH,
+     ("Segmentation fault", "core dumped", "Traceback (most recent call last)",
+      "Stack dump", "Fatal")),
+)
+
+
+def classify_flow_error(
+    run_dir: Optional[Path], log_tail: str = ""
+) -> FlowError:
+    """Classify why a flow aborted, from its ``error.log`` (+ the stderr tail).
+
+    Returns ``FlowError(UNKNOWN, ...)`` when nothing matches — the loop then
+    escalates rather than retrying blindly.
+    """
+    text = ""
+    step: Optional[str] = None
+    if run_dir is not None:
+        run_dir = Path(run_dir)
+        elog = run_dir / "error.log"
+        if elog.exists():
+            text = elog.read_text(errors="replace")
+        steps = sorted(p.name for p in run_dir.glob("[0-9]*-*") if p.is_dir())
+        step = steps[-1] if steps else None  # the flow stops at the failing step
+    haystack = f"{text}\n{log_tail}"
+    for kind, signs in _FLOW_ERROR_SIGNS:
+        for sign in signs:
+            if sign in haystack:
+                line = next(
+                    (ln.strip() for ln in haystack.splitlines() if sign in ln), sign
+                )
+                return FlowError(kind=kind, step=step, detail=line[:200])
+    tail_line = next(
+        (ln.strip() for ln in reversed(text.splitlines()) if ln.strip()), ""
+    )
+    return FlowError(kind=FlowErrorKind.UNKNOWN, step=step, detail=tail_line[:200])
 
 
 @dataclass
@@ -39,6 +85,7 @@ class RunResult:
     config_path: Optional[Path] = None
     log_tail: str = ""
     report_path: Optional[Path] = None
+    flow_error: Optional[FlowError] = None  # set only when the flow aborted
 
     def summary(self) -> dict[str, Any]:
         m = self.metrics
@@ -47,6 +94,7 @@ class RunResult:
             "returncode": self.returncode,
             "run_dir": str(self.run_dir) if self.run_dir else None,
             "report_path": str(self.report_path) if self.report_path else None,
+            "flow_error": self.flow_error.kind.value if self.flow_error else None,
             "wns_ns": m.timing.wns_ns if m else None,
             "drc": m.signoff.drc_violation_count if m else None,
             "lvs_pass": m.signoff.lvs_pass if m else None,
@@ -116,6 +164,7 @@ class LibreLaneRunner:
             pass
         report_path = self._emit_report(run_dir, metrics)
         tail = (proc.stdout or "")[-2000:] + (proc.stderr or "")[-2000:]
+        flow_error = None if ok else classify_flow_error(run_dir, tail)
         return RunResult(
             success=ok,
             returncode=proc.returncode,
@@ -124,6 +173,7 @@ class LibreLaneRunner:
             config_path=cfg_path,
             log_tail=tail,
             report_path=report_path,
+            flow_error=flow_error,
         )
 
     def _emit_report(

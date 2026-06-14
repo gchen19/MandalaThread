@@ -15,9 +15,9 @@ new PDK/flow.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
-from .models import OutcomeClass, RunMetrics
+from .models import FlowErrorKind, OutcomeClass, RunMetrics
 
 # A "small" setup violation we believe a resizer pass can close, vs. a large gap
 # that needs a human/LLM decision on the clock target or architecture (ns).
@@ -182,3 +182,63 @@ def classify(metrics: RunMetrics) -> OutcomeClass:
     if any(r.auto for r in matched):
         return OutcomeClass.PATTERN_KNOWN
     return OutcomeClass.NEEDS_JUDGMENT
+
+
+# --- flow-error recipes ----------------------------------------------------
+# A flow *abort* produces no metrics, so these recipes are keyed on the parsed
+# :class:`~tapewright.models.FlowErrorKind` and propose a mutation from the live
+# *config* (not metrics). Recoverable aborts get an auto recipe + retry; the rest
+# have no entry and the loop escalates to judgment.
+
+# An abort overflowed the core, so step utilisation down harder than the in-signoff
+# congestion recipe (5) — a placement that won't even start needs real room.
+FLOW_ERROR_UTIL_STEP = 10
+
+
+def _relax_util_after_abort(config: dict[str, Any]) -> dict[str, Any]:
+    current = config.get("FP_CORE_UTIL", 50)
+    try:
+        lowered = max(5, int(current) - FLOW_ERROR_UTIL_STEP)
+    except (TypeError, ValueError):
+        return {}
+    return {"FP_CORE_UTIL": lowered}
+
+
+@dataclass
+class FlowErrorRecipe:
+    name: str
+    kind: FlowErrorKind
+    propose: Callable[[dict[str, Any]], dict[str, Any]]  # takes the live config
+    rationale: str
+    config_vars: list[str] = field(default_factory=list)
+    auto: bool = True  # False => classification only; escalate to judgment
+
+
+FLOW_ERROR_RECIPES: dict[FlowErrorKind, FlowErrorRecipe] = {
+    FlowErrorKind.PLACEMENT_OVERFLOW: FlowErrorRecipe(
+        name="placement_overflow_relax_util",
+        kind=FlowErrorKind.PLACEMENT_OVERFLOW,
+        propose=_relax_util_after_abort,
+        rationale="Placement aborted because the design overflows the core area; "
+        "lower FP_CORE_UTIL to give it room, then retry.",
+        config_vars=["FP_CORE_UTIL"],
+    ),
+    FlowErrorKind.ROUTE_CONGESTION: FlowErrorRecipe(
+        name="route_congestion_relax_util",
+        kind=FlowErrorKind.ROUTE_CONGESTION,
+        propose=_relax_util_after_abort,
+        rationale="Routing failed to converge (congestion); lower FP_CORE_UTIL to "
+        "spread cells and ease routing, then retry.",
+        config_vars=["FP_CORE_UTIL"],
+    ),
+}
+
+
+def match_flow_error_recipe(kind: FlowErrorKind) -> Optional[FlowErrorRecipe]:
+    """The auto recipe for a recoverable flow-error kind, or ``None`` (escalate).
+
+    ``OOM`` / ``TOOL_CRASH`` / ``UNKNOWN`` have no recipe — retrying with a config
+    tweak won't help, so the loop surfaces them to judgment instead of looping.
+    """
+    recipe = FLOW_ERROR_RECIPES.get(kind)
+    return recipe if recipe is not None and recipe.auto else None

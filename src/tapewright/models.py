@@ -26,6 +26,27 @@ class OutcomeClass(str, Enum):
     FLOW_ERROR = "flow_error"  # the flow itself did not complete
 
 
+class FlowErrorKind(str, Enum):
+    """Why a flow *aborted* (no metrics produced) — distinct from a completed run
+    with violations. Some kinds are recoverable by a config change + retry; the
+    mapping lives in :mod:`tapewright.patterns` (``FLOW_ERROR_RECIPES``)."""
+
+    PLACEMENT_OVERFLOW = "placement_overflow"  # cells exceed the core area (GPL/DPL abort)
+    ROUTE_CONGESTION = "route_congestion"  # global/detailed routing couldn't converge
+    OOM = "oom"  # out of memory / killed
+    TOOL_CRASH = "tool_crash"  # segfault / unhandled exception in an engine
+    UNKNOWN = "unknown"  # flow failed but the cause wasn't recognised
+
+
+@dataclass
+class FlowError:
+    """A typed classification of a flow abort, parsed from the run's ``error.log``."""
+
+    kind: FlowErrorKind = FlowErrorKind.UNKNOWN
+    step: Optional[str] = None  # the step dir that aborted, best-effort
+    detail: str = ""  # the matched error line (for the report/log)
+
+
 @dataclass
 class Timing:
     """Static-timing summary. Slacks in nanoseconds; negative == violation."""
