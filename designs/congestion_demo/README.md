@@ -1,56 +1,52 @@
-# congestion_demo — exercising the `congestion_lower_util` recipe live
+# congestion_demo — placement-overflow recovery (roadmap P1b)
 
-This is **not** a Tiny Tapeout target. It is a deliberately routing-dense design
+This is **not** a Tiny Tapeout target. It's a deliberately routing-dense design
 (`src/dotprod4.v`: four parallel 8×8 multipliers → adder tree → accumulator,
-registered I/O) used to drive the closed iterate loop's congestion recipe on a
-real, congestion-prone design — NEXT.md action #3.
+registered I/O) used to exercise the closed iterate loop's **flow-error recovery**:
+when the floorplan is packed too tight, OpenROAD placement *hard-aborts* (it produces
+no metrics), and the loop now classifies that abort and relaxes utilisation until the
+design fits — rather than giving up.
 
 ## Run it
 
 ```bash
 .venv/bin/tapewright iterate designs/congestion_demo/config.yaml \
-  --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 6
+  --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5
 ```
 
-## What the live run shows (2026-06-13, LibreLane 3.0.4 / SKY130A)
+## What it demonstrates
 
-Starting at `FP_CORE_UTIL: 70`, the loop engaged `congestion_lower_util` and
-stepped utilisation down on each pass:
+`config.yaml` starts at `FP_CORE_UTIL: 90`, which **overflows the core** for this dense
+array. The loop recovers via the `placement_overflow_relax_util` recipe (lower
+`FP_CORE_UTIL` by 10, then retry):
 
-| Iter | Achieved util | DRC | wns (ns) | Decision |
-|---|---|---|---|---|
-| 0 | 87.8% | 0 | −5.26 | `congestion_lower_util` → FP_CORE_UTIL 70→65 |
-| 1 | 81.6% | 0 | −4.77 | `congestion_lower_util` → FP_CORE_UTIL 65→60 |
-| 2 | 75.3% | 0 | −4.50 | **escalate** (large setup gap → judgment) |
+| Iter | FP_CORE_UTIL | Flow result | Loop decision |
+|---|---|---|---|
+| 0 | 90 | abort — `GPL-0301` (global placement, achieved util > 100%) | `placement_overflow_relax_util` → 80 |
+| 1 | 80 | abort — `DPL-0036` (detailed placement) | `placement_overflow_relax_util` → 70 |
+| 2 | 70 | places (~83% achieved util), routes, meets the 20 ns clock | **accepted — CLEAN** |
 
-The congestion heuristic (util ≥ 80%) fired and the recipe relaxed utilisation
-twice (87.8% → 81.6% → 75.3%) before the remaining **large setup gap** — this MAC
-is too deep for the 10 ns clock — was correctly handed to judgment (relaxing the
-clock is a PPA tradeoff, `auto=False`). This is the expected "improves but doesn't
-fully close" behaviour noted in NEXT.md: the recipe does its job; the residual
-issue is a deliberate human/LLM decision.
+(Abort codes and the util ceilings are the ones observed on this machine, 2026-06-13,
+LibreLane 3.0.4 / SKY130A; achieved placement util runs ≈ 1.19× the `FP_CORE_UTIL`
+target, and OpenROAD aborts once it reaches 100%.)
 
-## Why a *fully*-closing live congestion→clean demo is finicky
+Before P1b, iteration 0's abort collapsed to a generic `FLOW_ERROR` with empty metrics
+and the loop **stopped**. Now `flow.classify_flow_error` parses the run's `error.log`
+into a typed `FlowErrorKind.PLACEMENT_OVERFLOW`, and `iterate` applies the recovery
+recipe and retries.
 
-Two flow realities, both confirmed here, make a live `converged=True` purely from
-congestion hard to stage on a small design:
+## How the pieces fit
 
-1. **`classify()` short-circuits to CLEAN.** It returns CLEAN as soon as signoff
-   is clean **and** setup is met — *before* it ever looks at utilisation. So high
-   utilisation **alone** (clean DRC, met setup) is already CLEAN; the congestion
-   recipe only engages as a *secondary* remediation alongside a routing-DRC or
-   timing fault. See `src/tapewright/patterns.py::classify`.
-2. **The placeable-but-DRC-dirty window is thin.** Achieved util ≈ 1.19 × the
-   `FP_CORE_UTIL` target for this design, and OpenROAD aborts before emitting
-   ingestible routing DRCs at high util:
-   - target 90 → 106% achieved → global-placement abort (`GPL-0301`)
-   - target 80 → 95% achieved → detailed-placement abort (`DPL-0036`)
-   - target 70 → 88% achieved → places & **routes clean** (DRC 0)
-   The router simply copes at every util that placement survives, so `drc > 0`
-   never appears in the legal range for this design.
+- `tapewright.models.FlowError` / `FlowErrorKind` — the abort taxonomy.
+- `tapewright.flow.classify_flow_error` — parses `error.log` (+ stderr tail) → `FlowError`.
+- `tapewright.patterns.FLOW_ERROR_RECIPES` / `match_flow_error_recipe` — maps recoverable
+  kinds to a config fix (`placement_overflow` / `route_congestion` → lower `FP_CORE_UTIL`;
+  `oom` / `tool_crash` / `unknown` → no recipe, escalate).
+- `tapewright.iterate` — applies the recipe to the live config and retries on a recoverable
+  abort; escalates otherwise.
 
-Because the *deterministic* convergence (DRCs present → lower util → clean) is the
-behaviour worth guaranteeing, it is locked in as a unit test —
-`tests/test_iterate.py::test_congestion_loop_converges_by_lowering_util` — exactly
-as the antenna→clean path is. The live run above demonstrates the recipe engaging
-on real silicon-flow output.
+The recovery + escalation behaviour is locked in deterministically by unit tests
+(`tests/test_iterate.py::test_flow_error_*`, `tests/test_flow.py::test_classify_flow_error_*`,
+`tests/test_patterns.py`). It complements the in-signoff congestion recipe
+(`congestion_lower_util`), which handles routing DRCs on runs that *do* complete
+(`tests/test_iterate.py::test_congestion_loop_converges_by_lowering_util`).
