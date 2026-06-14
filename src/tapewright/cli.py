@@ -95,9 +95,13 @@ def cmd_harden(args: argparse.Namespace) -> int:
 def cmd_iterate(args: argparse.Namespace) -> int:
     from . import report
     from .iterate import iterate
+    from .judgment import heuristic_judge
 
     runner = _runner(args)
-    result = iterate(runner.run, load_config(args.config), budget=args.budget)
+    judge = heuristic_judge if getattr(args, "judge", "none") == "heuristic" else None
+    result = iterate(
+        runner.run, load_config(args.config), budget=args.budget, judge=judge
+    )
     card = report.write_trajectory(
         result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
     )
@@ -188,6 +192,8 @@ def build_parser() -> argparse.ArgumentParser:
     it = sub.add_parser("iterate", help="run the closed iterate loop")
     _flow_args(it)
     it.add_argument("--budget", type=int, default=5)
+    it.add_argument("--judge", choices=["none", "heuristic"], default="none",
+                    help="judgment layer for escalations (heuristic = headless fallback)")
     it.set_defaults(func=cmd_iterate)
 
     return p

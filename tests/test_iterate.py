@@ -1,5 +1,6 @@
 from tapewright.flow import RunResult
 from tapewright.iterate import iterate
+from tapewright.judgment import heuristic_judge
 from tapewright.models import Area, RunMetrics, Signoff, Timing
 from tapewright.models import FlowError, FlowErrorKind, OutcomeClass
 
@@ -179,6 +180,49 @@ def test_loop_escalates_when_recipe_makes_no_change():
     assert result.iterations[0].decision == "antenna_diode_insertion"
     assert result.iterations[-1].decision == "escalate"
     assert len(result.iterations) == 2
+
+
+def test_judgment_layer_closes_large_setup_gap():
+    # Large setup gap -> no auto recipe -> the judge relaxes the clock -> clean.
+    def run_fn(config):
+        period = float(config.get("CLOCK_PERIOD", 10.0))
+        m = _clean()
+        if period < 11.0:  # clock still too tight
+            m.timing.wns_ns = -2.0
+            m.timing.clock_period_ns = period
+            m.provenance.config_snapshot = {"CLOCK_PERIOD": period}
+        return _ok(m)
+
+    result = iterate(
+        run_fn, base_config={"CLOCK_PERIOD": 10.0}, budget=5, judge=heuristic_judge
+    )
+
+    assert result.converged is True
+    assert result.iterations[0].decision == "judgment"
+    assert result.iterations[0].config_changes == {"CLOCK_PERIOD": 11.0}
+    assert result.iterations[-1].decision == "accepted"
+
+
+def test_no_judge_still_escalates():
+    def run_fn(config):
+        m = _clean()
+        m.timing.wns_ns = -2.0
+        m.timing.clock_period_ns = 10.0
+        return _ok(m)
+
+    result = iterate(run_fn, base_config={"CLOCK_PERIOD": 10.0}, budget=3)  # no judge
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert result.iterations[-1].decision == "escalate"
+
+
+def test_judgment_declines_then_escalates():
+    # near-zero cells: the judge has nothing actionable to propose -> escalate.
+    result = iterate(
+        lambda c: _ok(RunMetrics(area=Area(instance_count=1))),
+        base_config={}, budget=3, judge=heuristic_judge,
+    )
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert result.iterations[-1].decision == "escalate"
 
 
 def test_clean_first_run_accepts_immediately():

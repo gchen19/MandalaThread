@@ -8,7 +8,7 @@ missing (``pip install 'tapewright[mcp]'``).
 Tool surface (house style mirrors SilkRoute/DriftPin):
   introspection — ``get_metrics``, ``get_violations``, ``classify_run``,
                   ``parse_verification``, ``mutate_config``, ``report``,
-                  ``version``
+                  ``propose_judgment``, ``version``
   orchestration — ``harden``, ``iterate_flow``
 """
 
@@ -135,23 +135,46 @@ def build_server():
         pdk_root: Optional[str] = None,
         budget: int = 5,
         use_nix: bool = True,
+        judge: Optional[str] = None,
     ) -> dict:
-        """Run the closed iterate loop; return history + final outcome."""
+        """Run the closed iterate loop; return history + final outcome.
+
+        ``judge='heuristic'`` enables the headless judgment fallback for
+        escalations; the default surfaces escalations for the agent to judge.
+        """
         from .flow import LibreLaneRunner
         from .iterate import iterate
+        from .judgment import heuristic_judge
         from .config import load_config
 
         runner = LibreLaneRunner(
             base_config_path=config, librelane_repo=librelane_repo,
             pdk_root=pdk_root, use_nix=use_nix,
         )
-        result = iterate(runner.run, load_config(config), budget=budget)
+        j = heuristic_judge if judge == "heuristic" else None
+        result = iterate(runner.run, load_config(config), budget=budget, judge=j)
         from .report import write_trajectory
 
         card = write_trajectory(
             result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
         )
         return result.to_dict() | {"trajectory_card": str(card)}
+
+    @server.tool()
+    def propose_judgment(run_dir: str, latest: bool = False) -> dict:
+        """Structured judgment context for a run — its metrics, the candidate
+        non-auto recipes (with proposed config changes), and the config — for an
+        LLM (the judge) to reason over and propose a bounded change to re-run.
+        """
+        from .judgment import build_context
+
+        rm = ingest.ingest_run(_resolve(run_dir, latest))
+        ctx = build_context(
+            reason=f"classify={classify(rm).value}",
+            metrics=rm, summary=_brief(rm),
+            config=rm.provenance.config_snapshot, history=[],
+        )
+        return ctx.to_dict()
 
     return server
 

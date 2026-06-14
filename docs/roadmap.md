@@ -21,8 +21,8 @@
 
 | Phase | Theme | Status |
 |---|---|---|
-| **P1** | Trustworthy, observable loop | ◑ in progress — report card on `feat/report-card` (reviewed; 59 tests green) |
-| **P2** | The judgment layer (LLM-in-the-loop) | ☐ planned |
+| **P1** | Trustworthy, observable loop | ✅ done — report cards (#6), flow-error recovery (#9), regression guard + run history (#10) |
+| **P2** | The judgment layer (LLM-in-the-loop) | ✅ done — `judgment.py`: judge hook + heuristic fallback + MCP `propose_judgment` |
 | **P3** | Optimize, not just close (PPA + verification) | ☐ planned |
 | **P4** | Breadth & productization | ☐ planned |
 
