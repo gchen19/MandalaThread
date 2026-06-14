@@ -38,6 +38,7 @@ class RunResult:
     metrics: Optional[RunMetrics] = None
     config_path: Optional[Path] = None
     log_tail: str = ""
+    report_path: Optional[Path] = None
 
     def summary(self) -> dict[str, Any]:
         m = self.metrics
@@ -45,6 +46,7 @@ class RunResult:
             "success": self.success,
             "returncode": self.returncode,
             "run_dir": str(self.run_dir) if self.run_dir else None,
+            "report_path": str(self.report_path) if self.report_path else None,
             "wns_ns": m.timing.wns_ns if m else None,
             "drc": m.signoff.drc_violation_count if m else None,
             "lvs_pass": m.signoff.lvs_pass if m else None,
@@ -65,6 +67,7 @@ class LibreLaneRunner:
     use_nix: bool = True
     librelane_version: Optional[str] = None
     extra_args: list[str] = field(default_factory=list)
+    auto_report: bool = True  # emit a Markdown report card per run
 
     def __post_init__(self) -> None:
         # Resolve to absolute paths: the flow subprocess runs with cwd set to the
@@ -111,6 +114,7 @@ class LibreLaneRunner:
                 metrics = ingest.ingest_run(run_dir, self.librelane_version)
         except FileNotFoundError:
             pass
+        report_path = self._emit_report(run_dir, metrics)
         tail = (proc.stdout or "")[-2000:] + (proc.stderr or "")[-2000:]
         return RunResult(
             success=ok,
@@ -119,7 +123,23 @@ class LibreLaneRunner:
             metrics=metrics,
             config_path=cfg_path,
             log_tail=tail,
+            report_path=report_path,
         )
+
+    def _emit_report(
+        self, run_dir: Optional[Path], metrics: Optional[RunMetrics]
+    ) -> Optional[Path]:
+        """Best-effort: write a report card into the run dir. Never fails a run."""
+        if not (self.auto_report and run_dir is not None and metrics is not None):
+            return None
+        try:
+            from . import report
+
+            return report.write_report(
+                run_dir, librelane_version=self.librelane_version, metrics=metrics
+            )
+        except Exception:  # a report is a nicety; do not let it break the flow
+            return None
 
     def harden(
         self, overrides: Optional[dict[str, Any]] = None, tag: str = "tw"

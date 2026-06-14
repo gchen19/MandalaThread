@@ -1,0 +1,22 @@
+{
+  "timing__setup__wns": 0.0,
+  "timing__setup__tns": 0.0,
+  "timing__setup_vio__count": 0,
+  "timing__hold_vio__count": 0,
+  "design__die__area": 16000.0,
+  "design__core__area": 14400.0,
+  "design__instance__area": 1584.0,
+  "design__instance__utilization": 0.0991,
+  "design__instance__count": 3080,
+  "route__wirelength__estimated": 1857.0,
+  "route__drc_errors": 0,
+  "route__antenna_violation__count": 0,
+  "magic__drc_error__count": 0,
+  "klayout__drc_error__count": 0,
+  "design__lvs_error__count": 0,
+  "antenna__violating__nets": 0,
+  "power__total": 6.6e-05,
+  "power__internal__total": 5.1e-05,
+  "power__switching__total": 1.5e-05,
+  "power__leakage__total": 8.0e-09
+}

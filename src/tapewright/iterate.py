@@ -16,7 +16,7 @@ agent/LLM can audit and resume.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from .config import diff_config, mutate_config
 from .flow import RunResult
@@ -35,6 +35,8 @@ class Iteration:
     config_changes: dict[str, Any] = field(default_factory=dict)
     config_diff: dict[str, Any] = field(default_factory=dict)
     rationale: str = ""
+    run_dir: Optional[str] = None  # this iteration's LibreLane run dir
+    report_path: Optional[str] = None  # its per-run report card, if emitted
 
 
 @dataclass
@@ -79,11 +81,14 @@ def iterate(
     for i in range(budget):
         result = run_fn(config)
         last_run = result
+        rd = str(result.run_dir) if result.run_dir else None
+        rp = str(result.report_path) if result.report_path else None
 
         if not result.success or result.metrics is None:
             history.append(
                 Iteration(i, OutcomeClass.FLOW_ERROR, "flow_error",
-                          rationale="flow did not complete; see log_tail")
+                          rationale="flow did not complete; see log_tail",
+                          run_dir=rd, report_path=rp)
             )
             return IterateResult(history, OutcomeClass.FLOW_ERROR, False, result)
 
@@ -92,7 +97,9 @@ def iterate(
         summary = _summary(metrics)
 
         if outcome is OutcomeClass.CLEAN:
-            history.append(Iteration(i, outcome, "accepted", summary))
+            history.append(
+                Iteration(i, outcome, "accepted", summary, run_dir=rd, report_path=rp)
+            )
             return IterateResult(history, outcome, True, result)
 
         auto = [r for r in match_recipes(metrics) if r.auto]
@@ -104,7 +111,7 @@ def iterate(
             )
             history.append(
                 Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "escalate", summary,
-                          rationale=rationale)
+                          rationale=rationale, run_dir=rd, report_path=rp)
             )
             return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
 
@@ -121,13 +128,14 @@ def iterate(
                 Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "escalate", summary,
                           config_changes=changes, config_diff=diff,
                           rationale=f"{recipe.name} already applied but issue "
-                                    f"persists. {recipe.rationale}")
+                                    f"persists. {recipe.rationale}",
+                          run_dir=rd, report_path=rp)
             )
             return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
         history.append(
             Iteration(i, OutcomeClass.PATTERN_KNOWN, recipe.name, summary,
                       config_changes=changes, config_diff=diff,
-                      rationale=recipe.rationale)
+                      rationale=recipe.rationale, run_dir=rd, report_path=rp)
         )
         config = new_config
 

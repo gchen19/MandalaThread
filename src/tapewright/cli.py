@@ -53,6 +53,16 @@ def cmd_classify(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_report(args: argparse.Namespace) -> int:
+    from . import report
+
+    path = report.write_report(
+        args.run_dir, out_dir=args.out, latest=args.latest, title=args.title
+    )
+    print(str(path))
+    return 0
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     results = parse_junit(args.results_xml)
     _print(results.to_dict())
@@ -69,12 +79,15 @@ def cmd_harden(args: argparse.Namespace) -> int:
 
 
 def cmd_iterate(args: argparse.Namespace) -> int:
-    from .flow import LibreLaneRunner
+    from . import report
     from .iterate import iterate
 
     runner = _runner(args)
     result = iterate(runner.run, load_config(args.config), budget=args.budget)
-    _print(result.to_dict())
+    card = report.write_trajectory(
+        result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
+    )
+    _print(result.to_dict() | {"trajectory_card": str(card)})
     return 0 if result.converged else 1
 
 
@@ -125,6 +138,14 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("classify", help="classify a run + suggest fixes")
     _run_dir_args(c)
     c.set_defaults(func=cmd_classify)
+
+    rep = sub.add_parser("report", help="render a run into a Markdown report card")
+    _run_dir_args(rep)
+    rep.add_argument(
+        "--out", help="write a self-contained bundle (report.md + render.png) here"
+    )
+    rep.add_argument("--title", help="card title (defaults to the run id)")
+    rep.set_defaults(func=cmd_report)
 
     v = sub.add_parser("verify", help="parse a cocotb JUnit results.xml")
     v.add_argument("results_xml")

@@ -7,7 +7,8 @@ missing (``pip install 'tapewright[mcp]'``).
 
 Tool surface (house style mirrors SilkRoute/DriftPin):
   introspection — ``get_metrics``, ``get_violations``, ``classify_run``,
-                  ``parse_verification``, ``mutate_config``, ``version``
+                  ``parse_verification``, ``mutate_config``, ``report``,
+                  ``version``
   orchestration — ``harden``, ``iterate_flow``
 """
 
@@ -100,6 +101,18 @@ def build_server():
         return parse_junit(results_xml).to_dict()
 
     @server.tool()
+    def report(
+        run_dir: str,
+        out_dir: Optional[str] = None,
+        latest: bool = False,
+        title: Optional[str] = None,
+    ) -> str:
+        """Render a run into a self-contained Markdown report card; return its path."""
+        from .report import write_report
+
+        return str(write_report(run_dir, out_dir=out_dir, latest=latest, title=title))
+
+    @server.tool()
     def harden(
         config: str,
         librelane_repo: Optional[str] = None,
@@ -132,7 +145,13 @@ def build_server():
             base_config_path=config, librelane_repo=librelane_repo,
             pdk_root=pdk_root, use_nix=use_nix,
         )
-        return iterate(runner.run, load_config(config), budget=budget).to_dict()
+        result = iterate(runner.run, load_config(config), budget=budget)
+        from .report import write_trajectory
+
+        card = write_trajectory(
+            result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
+        )
+        return result.to_dict() | {"trajectory_card": str(card)}
 
     return server
 
