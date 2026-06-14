@@ -21,6 +21,7 @@ from typing import Any, Callable, Optional
 from .config import diff_config, mutate_config
 from .flow import RunResult
 from .guard import check_regression
+from .judgment import JudgeFn, build_context
 from .models import OutcomeClass, RunMetrics
 from .patterns import classify, match_flow_error_recipe, match_recipes
 
@@ -73,8 +74,14 @@ def iterate(
     run_fn: RunFn,
     base_config: dict[str, Any],
     budget: int = 5,
+    judge: Optional[JudgeFn] = None,
 ) -> IterateResult:
-    """Run the closed loop until clean signoff, judgment, error, or budget."""
+    """Run the closed loop until clean signoff, judgment, error, or budget.
+
+    ``judge`` (P2): consulted when no *auto* recipe matches. If it proposes a
+    config change the loop applies it (guarded like a recipe) and continues;
+    otherwise — or with no judge — the loop escalates as before.
+    """
     config = dict(base_config)
     history: list[Iteration] = []
     last_run: RunResult | None = None
@@ -158,6 +165,31 @@ def iterate(
                 "; ".join(f"{r.name}: {r.rationale}" for r in non_auto)
                 or "no recipe matched; escalate to judgment layer"
             )
+            # P2: consult the judgment layer before giving up. If it proposes a
+            # real config change, apply it (guarded like a recipe) and continue.
+            if judge is not None:
+                serialized = [
+                    {"index": it.index, "decision": it.decision,
+                     "outcome": it.outcome.value, "rationale": it.rationale}
+                    for it in history
+                ]
+                ctx = build_context(rationale, metrics, summary, config, serialized)
+                proposal = judge(ctx)
+                if proposal:
+                    new_config = mutate_config(config, proposal)
+                    diff = diff_config(config, new_config)
+                    if diff["added"] or diff["removed"] or diff["changed"]:
+                        applied = ", ".join(f"{k}={v}" for k, v in proposal.items())
+                        history.append(
+                            Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "judgment", summary,
+                                      config_changes=proposal, config_diff=diff,
+                                      rationale=f"judgment layer applied {applied} ({rationale})",
+                                      run_dir=rd, report_path=rp)
+                        )
+                        pre_fix_metrics, pre_fix_config, pre_fix_decision = (
+                            metrics, config, "judgment")
+                        config = new_config
+                        continue
             history.append(
                 Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "escalate", summary,
                           rationale=rationale, run_dir=rd, report_path=rp)
