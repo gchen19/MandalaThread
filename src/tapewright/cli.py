@@ -109,6 +109,32 @@ def cmd_iterate(args: argparse.Namespace) -> int:
     return 0 if result.converged else 1
 
 
+def _num(s: str):
+    for cast in (int, float):
+        try:
+            return cast(s)
+        except ValueError:
+            continue
+    return s
+
+
+def _parse_sweeps(items) -> dict:
+    sweeps: dict = {}
+    for item in items or []:
+        key, _, vals = item.partition("=")
+        sweeps[key] = [_num(v) for v in vals.split(",") if v]
+    return sweeps
+
+
+def cmd_optimize(args: argparse.Namespace) -> int:
+    from .optimize import optimize
+
+    runner = _runner(args)
+    result = optimize(runner.run, load_config(args.config), _parse_sweeps(args.sweep))
+    _print(result.to_dict())
+    return 0
+
+
 def _runner(args: argparse.Namespace):
     from .flow import LibreLaneRunner
 
@@ -195,6 +221,12 @@ def build_parser() -> argparse.ArgumentParser:
     it.add_argument("--judge", choices=["none", "heuristic"], default="none",
                     help="judgment layer for escalations (heuristic = headless fallback)")
     it.set_defaults(func=cmd_iterate)
+
+    opt = sub.add_parser("optimize", help="sweep params for PPA; report the Pareto frontier")
+    _flow_args(opt)
+    opt.add_argument("--sweep", action="append", metavar="KEY=v1,v2",
+                     help="knob to sweep (repeatable), e.g. --sweep FP_CORE_UTIL=50,60,70")
+    opt.set_defaults(func=cmd_optimize)
 
     return p
 

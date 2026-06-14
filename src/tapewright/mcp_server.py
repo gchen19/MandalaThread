@@ -9,7 +9,7 @@ Tool surface (house style mirrors SilkRoute/DriftPin):
   introspection — ``get_metrics``, ``get_violations``, ``classify_run``,
                   ``parse_verification``, ``mutate_config``, ``report``,
                   ``propose_judgment``, ``version``
-  orchestration — ``harden``, ``iterate_flow``
+  orchestration — ``harden``, ``iterate_flow``, ``optimize_flow``
 """
 
 from __future__ import annotations
@@ -175,6 +175,29 @@ def build_server():
             config=rm.provenance.config_snapshot, history=[],
         )
         return ctx.to_dict()
+
+    @server.tool()
+    def optimize_flow(
+        config: str,
+        sweeps: dict,
+        librelane_repo: Optional[str] = None,
+        pdk_root: Optional[str] = None,
+        use_nix: bool = True,
+    ) -> dict:
+        """Sweep params for PPA; return the Pareto frontier of clean configs.
+
+        ``sweeps`` maps a config knob to a list of values, e.g.
+        ``{"FP_CORE_UTIL": [50, 60, 70]}``.
+        """
+        from .flow import LibreLaneRunner
+        from .optimize import optimize
+        from .config import load_config
+
+        runner = LibreLaneRunner(
+            base_config_path=config, librelane_repo=librelane_repo,
+            pdk_root=pdk_root, use_nix=use_nix,
+        )
+        return optimize(runner.run, load_config(config), sweeps).to_dict()
 
     return server
 
