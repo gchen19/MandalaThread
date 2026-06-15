@@ -13,16 +13,20 @@ Third project in the Hephaestus ecosystem, alongside **SilkRoute** (KiCad MCP) a
 **DriftPin** (FreeCAD MCP). See [`tapewright-spec.md`](tapewright-spec.md) for the
 full brief and [`docs/`](docs/) for the ecosystem assessment, decisions, and setup.
 
-## Status (2026-06-13)
+## Status (2026-06-15)
 
-Bootstrapped on Linux x86-64; **M0–M5 done** — the TT signoff gate is **green**.
+Bootstrapped on Linux x86-64; **M0–M5 done** and the **post-M5 roadmap (P1–P4) complete** —
+the TT signoff gate is **green** and the loop now self-recovers, judges, optimizes, and spans
+multiple PDKs.
+
+**Foundation — M0–M5 (the digital flow + first silicon):**
 
 - ✅ **M0** — LibreLane **3.0.4** + SKY130A via Nix/ciel; `--smoke-test` passes; `spm`
   runs end-to-end to clean signoff. API verified in [`docs/librelane-api-notes.md`](docs/librelane-api-notes.md).
 - ✅ **M0.5** — cocotb JUnit → typed pass/fail; the TT design's testbench **passes** on Verilator.
 - ✅ **M1** — flow wrapper → structured `RunResult`; custom Step subclasses `librelane.steps.Step`.
 - ✅ **M2** — typed model ingested from the **real** `metrics.json` (METRICS 2.1); pattern recipes + classifier.
-- ✅ **M3** — MCP server (8 tools) + CLI; `iterate` loop drives **live** LibreLane.
+- ✅ **M3** — MCP server + CLI; `iterate` loop drives **live** LibreLane.
 - ✅ **M4** — first TT tile (`tt_um_tapewright_pwm`) hardened to **clean signoff** (DRC/LVS/
   antenna 0), **fits a 1×1 tile**. Live closed loop on an induced setup violation, and a live
   `congestion_lower_util` demo on a dense MAC ([`designs/congestion_demo/`](designs/congestion_demo/)).
@@ -34,9 +38,29 @@ Bootstrapped on Linux x86-64; **M0–M5 done** — the TT signoff gate is **gree
   [`CLA`](CLA.md), [`TRADEMARKS`](TRADEMARKS.md), …) + release pinning ([`RELEASING`](RELEASING.md),
   [`CHANGELOG`](CHANGELOG.md)); TT gate green on GitHub. **O-B resolved → SKY130/TTSKY26c (D-009).**
 
-**40 unit tests green** (incl. ingest against real spm data + the iterate loop, antenna→clean
-and congestion→clean convergence). See the first silicon target in
-[`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/).
+**Post-M5 — the loop gets trustworthy, smart, and broad ([`docs/roadmap.md`](docs/roadmap.md)):**
+
+- ✅ **P1 — trustworthy, observable loop.** Glanceable Markdown **report cards** per run and
+  per trajectory (`report.py`); typed **flow-error recovery** (a placement-overflow abort now
+  relaxes `FP_CORE_UTIL` and retries instead of dying); a **regression guard** that reverts any
+  fix that worsens a guarded metric (`guard.py`); and **persistent run history** (`history.py`)
+  backing `tapewright diff <runA> <runB>`.
+- ✅ **P2 — the judgment layer.** `NEEDS_JUDGMENT` is no longer a dead end: on escalation the
+  loop assembles a structured context pack and asks an LLM (via MCP `propose_judgment`) — or a
+  headless heuristic fallback — for **one bounded, guard-checked config change** (`judgment.py`).
+- ✅ **P3 — optimize, not just close.** Past first-clean, an **optimize mode** sweeps clean
+  configs and tracks a **Pareto frontier** across PPA axes (`optimize.py`); the **verification
+  gate** (cocotb) is wired into `iterate` so a failing testbench is caught before harden.
+- ✅ **P4 — breadth & productization.** `tapewright tt-submit` **scaffolds a Tiny Tapeout
+  submission repo** (`ttsubmit.py`); **multi-PDK as data** (`pdk.py`) adds GF180MCU and IHP
+  SG13G2 profiles with per-PDK recipe-validation caveats (D-010); and a **richer MCP surface**
+  exposes run artifacts as resources plus `compare_runs` and an `explain_violation` prompt.
+
+**121 unit tests green** (ingest against real spm data; antenna→clean, congestion→clean and
+second-PDK convergence; regression guard, judgment, optimize, history, PDK profiles, and the MCP
+surface). See the first silicon target in [`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/),
+the recovery demo in [`designs/congestion_demo/`](designs/congestion_demo/), and the multi-PDK
+breadth demo in [`designs/gf180_demo/`](designs/gf180_demo/).
 
 ## Architecture
 
@@ -51,7 +75,14 @@ and congestion→clean convergence). See the first silicon target in
 | `tapewright.verify` | cocotb JUnit `results.xml` → typed pass/fail (M0.5 on-ramp) |
 | `tapewright.tiles` | Tiny Tapeout tile-fit checks (spec §6 DoD #5) |
 | `tapewright.steps` | Custom LibreLane Steps (the §3.2 plugin proof) |
-| `tapewright.mcp_server` | MCP tool surface (introspection + orchestration) |
+| `tapewright.report` | Render `RunMetrics`/`IterateResult` → glanceable Markdown report cards (P1a) |
+| `tapewright.guard` | Regression guard — revert a fix that worsens a guarded metric (P1c) |
+| `tapewright.history` | Persistent per-run store + typed run-to-run diff (P1c) |
+| `tapewright.judgment` | Judgment layer — LLM/heuristic proposes one bounded config change (P2) |
+| `tapewright.optimize` | PPA optimize mode — sweep clean configs, track a Pareto frontier (P3a) |
+| `tapewright.ttsubmit` | Scaffold a Tiny Tapeout submission repo from a design (P4a) |
+| `tapewright.pdk` | PDK-as-data profiles (sky130 / gf180mcu / ihp-sg13g2) + recipe validation (P4b) |
+| `tapewright.mcp_server` | MCP tool surface (introspection + orchestration + resources/prompts) |
 | `tapewright.cli` | `tapewright` command-line entrypoint |
 
 ## Quickstart
@@ -72,9 +103,16 @@ python3 -m venv .venv
 
 ```bash
 tapewright metrics  /path/to/design --latest   # typed metrics summary
-tapewright classify /path/to/design --latest   # outcome + suggested fix-recipes
+tapewright classify /path/to/design --latest   # outcome + fix-recipes (+ off-PDK caveats)
+tapewright report   /path/to/design --latest   # glanceable Markdown report card
 tapewright verify   results.xml                # cocotb JUnit pass/fail
+tapewright history  /path/to/design            # persisted runs for this design
+tapewright diff     <runA> <runB>              # typed metric delta between two runs
+tapewright pdk                                  # known PDK profiles (sky130/gf180mcu/ihp-sg13g2)
 ```
+
+Full CLI surface: `version · metrics · classify · report · diff · history · verify · harden ·
+iterate · optimize · tt-submit · pdk`.
 
 Example, against the real `spm` run produced during M0:
 
@@ -87,16 +125,24 @@ Example, against the real `spm` run produced during M0:
 **4. Run the flow / iterate loop** (shells out to LibreLane via nix-shell):
 
 ```bash
-tapewright harden  <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright iterate <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5
+tapewright harden   <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+tapewright iterate  <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5
+tapewright optimize <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel --sweep FP_CORE_UTIL
 ```
+
+`iterate` also accepts `--judge heuristic` (P2 judgment fallback) and `--verify-cmd …` (P3b
+verification gate). `optimize` reports a Pareto set across PPA axes once a config is clean.
 
 **5. MCP server** (for Claude Desktop / Cursor / agents):
 
 ```bash
 pip install -e ".[mcp]"
-tapewright-mcp        # exposes get_metrics, get_violations, classify_run,
-                      # mutate_config, parse_verification, harden, iterate_flow
+tapewright-mcp        # tools: version, pdk_profiles, get_metrics, get_violations,
+                      # classify_run, mutate_config, parse_verification, report, harden,
+                      # iterate_flow, optimize_flow, propose_judgment, compare_runs,
+                      # tt_gate_status, tt_gate_trigger
+                      # resources: tapewright://report/{path}, tapewright://gds-preview/{path}
+                      # prompt: explain_violation
 ```
 
 ## How it all works (RTL → green gate)
@@ -109,11 +155,14 @@ LibreLane and reads its structured surfaces.
 RTL + config (YAML)
   → drive LibreLane via nix-shell ──────────────► tapewright.flow  → RunResult
   → ingest metrics.json / resolved.json ────────► tapewright.ingest → typed RunMetrics
-  → classify: clean / pattern-known / judgment ─► tapewright.patterns
-       ├─ clean         → accept
+  → classify: clean / pattern-known / judgment / flow-error ─► tapewright.patterns
+       ├─ clean         → accept (then optionally optimize PPA — tapewright.optimize)
        ├─ pattern-known → apply a conservative fix recipe (mutate config), re-run
-       └─ judgment      → stop, surface a structured summary to the LLM
-  → stop on clean signoff, judgment, flow error, or budget
+       │                    guarded by tapewright.guard (revert if it regresses)
+       ├─ flow-error    → recover if recoverable (e.g. placement-overflow → lower util)
+       └─ judgment      → ask the LLM for one bounded change (tapewright.judgment), else stop
+  → stop on clean signoff, judgment, unrecoverable flow error, or budget
+  → record every decision + config diff to persistent history (tapewright.history)
   → tile-fit check (Tiny Tapeout 1×1) ──────────► tapewright.tiles
 ```
 
@@ -128,11 +177,16 @@ RTL + config (YAML)
 4. **Classify + fix.** `tapewright.patterns.classify` routes a completed run; the
    `tapewright.iterate` loop applies the first matching **conservative, auditable** recipe
    and re-runs. Seeded recipes: antenna → diode insertion; small setup slack → post-GRT
-   resizer; congestion → lower `FP_CORE_UTIL`. PPA tradeoffs (large setup slack, near-zero
-   cells) **escalate** to judgment rather than auto-applying. Every decision and config diff
-   is recorded in the run history.
-5. **Check the tile.** `tapewright.tiles` verifies the result fits a Tiny Tapeout 1×1 tile.
-6. **The acceptance oracle.** The signoff truth is a green **`tt-gds-action`** run — harden →
+   resizer; congestion → lower `FP_CORE_UTIL`. A `tapewright.guard` check **reverts** any fix
+   that worsens a guarded metric, and a recoverable **flow error** (e.g. a placement-overflow
+   abort) is recovered rather than aborting the loop. PPA tradeoffs (large setup slack,
+   near-zero cells) **escalate** to the `tapewright.judgment` layer — an LLM (or headless
+   heuristic) proposes one **bounded, guard-checked** config change rather than auto-applying.
+   Every decision and config diff is recorded in `tapewright.history`.
+5. **Optimize past closure.** Once clean, `tapewright.optimize` can sweep parameters and track
+   a **Pareto frontier** across PPA axes, beating the first-clean run on at least one axis.
+6. **Check the tile.** `tapewright.tiles` verifies the result fits a Tiny Tapeout 1×1 tile.
+7. **The acceptance oracle.** The signoff truth is a green **`tt-gds-action`** run — harden →
    DRC → LVS → gate-level cocotb → viewer, the same suite a real shuttle runs (D-004). It is
    proven for the first target `tt_um_tapewright_pwm`, whose gate runs **green** at
    [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm).
@@ -148,6 +202,20 @@ Docker for LibreLane and a writable `/home/runner/pdk`), while the nix-based `pr
 GitHub-hosted — its single-user nix install can't coexist with a host's root-owned multi-user
 nix, and containerizing it proved fragile. The full runner setup and rationale are in the
 [`my-tt-pwm` README](https://github.com/gchen19/my-tt-pwm).
+
+## Scope & roadmap
+
+TapeWright is **digital RTL→GDSII** by design. The post-M5 phased plan (P1–P4, **complete**)
+is in [`docs/roadmap.md`](docs/roadmap.md); architecture decisions are logged as ADRs in
+[`docs/decisions.md`](docs/decisions.md).
+
+**Mixed-signal / analog / RF.** Out of scope today (spec §7: no analog/RF auto-place-and-route —
+no open tool does it turnkey). But TapeWright's structured-data + closed-loop + judgment
+discipline maps well onto the *automatable* parts of analog — simulation-driven sizing sweeps,
+corner/Monte-Carlo analysis, and DRC/LVS signoff. What an opt-in *assistive* (never
+auto-layout) extension would take — open tools, gaps, a phased path, and PDK choice
+(IHP SG13G2 for RF) — is analyzed in
+[`docs/mixed-signal-analog-rf.md`](docs/mixed-signal-analog-rf.md).
 
 ## Contributing & governance
 
