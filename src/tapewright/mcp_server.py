@@ -8,14 +8,21 @@ missing (``pip install 'tapewright[mcp]'``).
 Tool surface (house style mirrors SilkRoute/DriftPin):
   introspection — ``get_metrics``, ``get_violations``, ``classify_run``,
                   ``parse_verification``, ``mutate_config``, ``report``,
-                  ``propose_judgment``, ``pdk_profiles``, ``version``
+                  ``compare_runs``, ``propose_judgment``, ``pdk_profiles``, ``version``
   orchestration — ``harden``, ``iterate_flow``, ``optimize_flow``
+  TT gate       — ``tt_gate_status``, ``tt_gate_trigger`` (best-effort, via ``gh``)
+  resources     — ``tapewright://report/{path}`` (report card),
+                  ``tapewright://gds-preview/{path}`` (layout PNG)
+  prompts       — ``explain_violation``
 """
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import unquote
 
 from . import __version__, ingest
 from .config import mutate_config as _mutate_config
@@ -25,6 +32,102 @@ from .verify import parse_junit
 
 def _resolve(run_dir: str, latest: bool) -> Path:
     return ingest.find_latest_run(run_dir) if latest else Path(run_dir)
+
+
+# --- testable helpers (no MCP SDK needed) ----------------------------------
+# Resource URIs carry a run-dir path; slashes are percent-encoded so they fit a
+# single URI-template segment (``tapewright://report/designs%2Fd%2Fruns%2FRUN_x``).
+def _resource_path(encoded: str) -> Path:
+    return Path(unquote(encoded))
+
+
+def build_violation_explanation(
+    run_dir: str, latest: bool = False, kind: Optional[str] = None
+) -> str:
+    """Assemble the ``explain_violation`` prompt text for a run (roadmap P4c).
+
+    A structured brief — outcome, the offending metrics/violations, and what the
+    pattern layer already proposes — that asks the model to explain the *root
+    cause* and suggest a single bounded fix. Pure (no MCP types) so it is unit
+    testable; the MCP ``@prompt`` is a thin wrapper.
+    """
+    rm = ingest.ingest_run(_resolve(run_dir, latest))
+    viols = [v for v in rm.signoff.violations if kind is None or v.kind == kind]
+    recipes = match_recipes(rm)
+    lines = [
+        "You are TapeWright's judgment layer reviewing a LibreLane signoff result.",
+        f"Run: {rm.provenance.run_dir or run_dir}",
+        f"PDK: {rm.provenance.pdk or '—'} · outcome: {classify(rm).value}",
+        "",
+        "Key metrics:",
+        f"- WNS: {rm.timing.wns_ns} ns (setup {'met' if rm.timing.setup_met else 'VIOLATED'})",
+        f"- DRC: {rm.signoff.drc_violation_count} · LVS pass: {rm.signoff.lvs_pass} "
+        f"· antenna: {rm.routing.antenna_violations}",
+        f"- utilisation: {rm.area.utilization_pct}% · instances: {rm.area.instance_count}",
+        "",
+    ]
+    if viols:
+        lines.append("Violations:")
+        for v in viols:
+            loc = f" @ {v.location}" if v.location else ""
+            src = f" [{v.source}]" if v.source else ""
+            lines.append(f"- {v.kind}{src}: {v.rule or '—'} ×{v.count}{loc}")
+    else:
+        kind_note = f" of kind '{kind}'" if kind else ""
+        lines.append(f"No signoff violations{kind_note} were recorded for this run.")
+    lines.append("")
+    if recipes:
+        lines.append("The pattern layer already matches these recipes:")
+        for r in recipes:
+            tag = "auto" if r.auto else "escalate"
+            lines.append(f"- {r.name} ({tag}): {r.rationale}")
+    else:
+        lines.append("No fix-recipe matched — this needs judgment.")
+    lines += [
+        "",
+        "Explain the most likely root cause, then propose ONE bounded config change "
+        "(a single LibreLane variable + value) to try next, with a one-sentence "
+        "rationale. If no config change is appropriate (e.g. an RTL/design bug), say so.",
+    ]
+    return "\n".join(lines)
+
+
+def gh_run_list_argv(repo: str, workflow: Optional[str] = None, limit: int = 5) -> list[str]:
+    """``gh`` argv to list recent CI runs for a repo (read-only). Pure/testable."""
+    argv = [
+        "gh", "run", "list", "--repo", repo, "--limit", str(limit),
+        "--json", "databaseId,workflowName,headBranch,status,conclusion,createdAt,url",
+    ]
+    if workflow:
+        argv += ["--workflow", workflow]
+    return argv
+
+
+def gh_dispatch_argv(repo: str, workflow: str, ref: str = "main") -> list[str]:
+    """``gh`` argv to trigger a ``workflow_dispatch`` run. Pure/testable."""
+    return ["gh", "workflow", "run", workflow, "--repo", repo, "--ref", ref]
+
+
+def _run_gh(argv: list[str], parse_json: bool = False) -> dict[str, Any]:
+    """Run a ``gh`` command best-effort; return a structured result (never raises)."""
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+    except FileNotFoundError:
+        return {"ok": False, "error": "the GitHub CLI ('gh') is not installed/on PATH"}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "gh timed out"}
+    out: dict[str, Any] = {"ok": proc.returncode == 0, "returncode": proc.returncode}
+    if proc.returncode != 0:
+        out["error"] = (proc.stderr or proc.stdout or "").strip()[:500]
+        return out
+    if parse_json:
+        try:
+            out["runs"] = json.loads(proc.stdout or "[]")
+        except json.JSONDecodeError:
+            out["stdout"] = (proc.stdout or "").strip()
+    else:
+        out["stdout"] = (proc.stdout or "").strip()
+    return out
 
 
 def _brief(rm) -> dict[str, Any]:
@@ -229,6 +332,60 @@ def build_server():
             pdk_root=pdk_root, use_nix=use_nix,
         )
         return optimize(runner.run, load_config(config), sweeps).to_dict()
+
+    # --- run artifacts as resources (roadmap P4c) --------------------------
+    # The run-dir path is percent-encoded into a single URI segment, e.g.
+    #   tapewright://report/designs%2Fd%2Fruns%2FRUN_x
+    @server.resource(
+        "tapewright://report/{path}",
+        name="report-card",
+        description="A run's Markdown report card (percent-encode the run-dir path).",
+        mime_type="text/markdown",
+    )
+    def report_resource(path: str) -> str:
+        from .report import report_card_markdown
+
+        return report_card_markdown(_resource_path(path))
+
+    @server.resource(
+        "tapewright://gds-preview/{path}",
+        name="gds-preview",
+        description="A run's layout PNG (the KLayout render); percent-encode the path.",
+        mime_type="image/png",
+    )
+    def gds_preview_resource(path: str) -> bytes:
+        from .report import find_render
+
+        render = find_render(_resource_path(path))
+        if render is None:
+            raise ValueError(f"no layout render found under {_resource_path(path)}")
+        return render.read_bytes()
+
+    @server.tool()
+    def compare_runs(run_a: str, run_b: str) -> dict:
+        """Typed metric delta between two run dirs (run_a → run_b): WNS, DRC,
+        utilisation, area, power, … with a 'better' direction per metric."""
+        from .history import diff_runs
+
+        return diff_runs(run_a, run_b)
+
+    @server.tool()
+    def tt_gate_status(repo: str, workflow: Optional[str] = None, limit: int = 5) -> dict:
+        """Recent CI runs for a Tiny Tapeout gate repo (read-only, via ``gh``),
+        e.g. repo='gchen19/my-tt-pwm'. Returns a structured error if gh is absent."""
+        return _run_gh(gh_run_list_argv(repo, workflow, limit), parse_json=True)
+
+    @server.tool()
+    def tt_gate_trigger(repo: str, workflow: str = "gds.yaml", ref: str = "main") -> dict:
+        """Trigger a workflow_dispatch run of the TT gate (via ``gh``). Outward-
+        facing: starts CI on ``repo``. Returns a structured error if gh is absent."""
+        return _run_gh(gh_dispatch_argv(repo, workflow, ref))
+
+    @server.prompt()
+    def explain_violation(run_dir: str, latest: bool = False, kind: Optional[str] = None) -> str:
+        """A structured brief asking the model to explain a run's signoff
+        violation(s) and propose one bounded fix. ``kind`` filters drc/lvs/antenna."""
+        return build_violation_explanation(run_dir, latest=latest, kind=kind)
 
     return server
 

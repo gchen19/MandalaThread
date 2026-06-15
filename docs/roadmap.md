@@ -24,7 +24,7 @@
 | **P1** | Trustworthy, observable loop | ✅ done — report cards (#6), flow-error recovery (#9), regression guard + run history (#10) |
 | **P2** | The judgment layer (LLM-in-the-loop) | ✅ done — `judgment.py`: judge hook + heuristic fallback + MCP `propose_judgment` |
 | **P3** | Optimize, not just close (PPA + verification) | ✅ done — 3a PPA optimization (`optimize.py`); 3b verification gate wired into `iterate` |
-| **P4** | Breadth & productization | ◑ in progress — 4a `tt-submit` scaffolder (`ttsubmit.py`) done; 4b multi-PDK (`pdk.py` profiles + per-PDK recipe validation) done; 4c richer MCP next |
+| **P4** | Breadth & productization | ✅ done — 4a `tt-submit` scaffolder (`ttsubmit.py`); 4b multi-PDK (`pdk.py` profiles + per-PDK recipe validation); 4c richer MCP (artifact resources, `compare_runs`, `explain_violation` prompt, TT-gate tools) |
 
 ---
 
@@ -138,12 +138,23 @@ GF180 as the fallback PDK). Done via **PDK-as-data**, no per-PDK code forks (D-0
   show a GF180 design closing through the same loop (deterministic; live runs are
   sandbox-only). Live GF180 close on hardware remains for a future shuttle.
 
-### 4c. Richer MCP surface
-Expose run artifacts as MCP **resources** (GDS preview, report cards), add `compare_runs`, an
-`explain_violation` prompt, and tools to trigger/monitor the TT gate.
+### 4c. Richer MCP surface — ✅ done (`feat/mcp-resources`)
+Expose run artifacts as MCP **resources** and broaden the agent-facing surface (`mcp_server.py`):
+- **Resources** (templates; the run-dir path is percent-encoded into one URI segment):
+  `tapewright://report/{path}` returns a run's Markdown report card (new
+  `report.report_card_markdown`, in-memory — no file write), `tapewright://gds-preview/{path}`
+  returns the layout PNG (`image/png`).
+- **`compare_runs`** tool — typed metric delta between two run dirs (wraps `history.diff_runs`).
+- **`explain_violation`** MCP **prompt** — a structured brief (outcome, offending
+  metrics/violations, recipes already matched) asking the model to explain the root cause and
+  propose one bounded fix; `kind` filters drc/lvs/antenna. Pure builder is unit-tested.
+- **TT-gate tools** — `tt_gate_status` (read-only `gh run list`) and `tt_gate_trigger`
+  (`workflow_dispatch`), best-effort via `gh`; argv builders are pure/tested, missing `gh`
+  returns a structured error instead of crashing.
 
-- **Acceptance:** a second PDK hardens a design clean through the same loop; MCP exposes report
-  cards as resources.
+- **Acceptance (met):** a second PDK closes through the same loop (P4b,
+  `test_second_pdk_converges_through_same_loop`); MCP exposes report cards as resources
+  (`tests/test_mcp_server.py::test_report_resource_renders_markdown`).
 
 ---
 

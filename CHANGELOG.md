@@ -8,6 +8,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 ## [Unreleased]
 
 ### Added
+- **Richer MCP surface (roadmap P4c):** run artifacts as MCP **resources** —
+  `tapewright://report/{path}` (a run's Markdown report card; new
+  `report.report_card_markdown`) and `tapewright://gds-preview/{path}` (the layout
+  PNG, `image/png`); both take a percent-encoded run-dir path. New **`compare_runs`**
+  tool (typed metric delta, wrapping `history.diff_runs`), an **`explain_violation`**
+  MCP prompt (root-cause brief + bounded-fix ask, `kind`-filterable), and best-effort
+  **`tt_gate_status`** / **`tt_gate_trigger`** tools (via `gh`). Covered by
+  `tests/test_mcp_server.py`.
 - **Multi-PDK support (roadmap P4b):** `tapewright.pdk` — a `PdkProfile` registry
   (sky130 / gf180mcu / ihp-sg13g2) capturing the LibreLane `PDK` values per family,
   the std-cell library, the gate-level cell models, and a `validated` flag. Recipes

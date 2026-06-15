@@ -60,6 +60,18 @@ def test_violation_verdict_surfaces_recipe(tmp_path: Path) -> None:
     assert "RUN_POST_GRT_RESIZER_TIMING" in md
 
 
+def test_report_card_markdown_renders_without_writing(tmp_path: Path) -> None:
+    """report_card_markdown() returns the card as a string (no file), for the MCP
+    resource (P4c). It references the render run-relative, like the in-place card."""
+    fixture = FIXTURES / "clean_run"
+    md = report.report_card_markdown(fixture, title=TITLE)
+    assert md.startswith("# ✅ CLEAN SIGNOFF")
+    assert "Signoff scorecard" in md
+    assert "final/render/" in md  # render referenced in place, not copied
+    # it does not write report.md into the run dir
+    assert not (fixture / "report.md").exists()
+
+
 def test_in_place_report_references_existing_render() -> None:
     """Without --out the card lands in the run dir and references the render in place."""
     fixture = FIXTURES / "clean_run"

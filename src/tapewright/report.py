@@ -222,6 +222,22 @@ def render_card(
     )
 
 
+def report_card_markdown(
+    run_dir: str | Path, *, latest: bool = False, title: Optional[str] = None
+) -> str:
+    """Render a run's report card to a Markdown string (no file written).
+
+    The in-memory form of :func:`write_report`'s in-place branch — the layout
+    image is referenced run-relative. Used to expose the card as an MCP resource
+    (roadmap P4c) without touching disk.
+    """
+    run_dir = ingest.find_latest_run(run_dir) if latest else Path(run_dir)
+    rm = ingest.ingest_run(run_dir)
+    render = find_render(run_dir)
+    render_rel = None if render is None else render.relative_to(run_dir).as_posix()
+    return render_card(rm, run_dir, render_rel, title or run_dir.name)
+
+
 def write_report(
     run_dir: str | Path,
     *,
