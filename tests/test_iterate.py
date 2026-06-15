@@ -260,6 +260,35 @@ def test_verify_gate_passes_then_hardens():
     assert result.iterations[-1].decision == "accepted"
 
 
+def test_second_pdk_converges_through_same_loop():
+    # P4b acceptance: a non-sky130 design closes through the *same* loop (the
+    # FP_CORE_UTIL congestion recipe is flow-level, so it applies on gf180mcu too).
+    # The trajectory records the unvalidated-PDK caveat without blocking the fix.
+    def run_fn(config):
+        util = int(config.get("FP_CORE_UTIL", 70))
+        m = _congested(util_pct=88.0, drc=12, fp_core_util=util)
+        m.provenance.pdk = "gf180mcuD"
+        if util < 65:  # router now has room -> clean
+            m = _clean()
+            m.provenance.pdk = "gf180mcuD"
+            m.provenance.config_snapshot = {"FP_CORE_UTIL": util}
+        return _ok(m)
+
+    result = iterate(
+        run_fn,
+        base_config={"DESIGN_NAME": "gf180_demo", "FP_CORE_UTIL": 70, "PDK": "gf180mcuD"},
+        budget=5,
+    )
+
+    assert result.converged is True
+    assert result.final_outcome is OutcomeClass.CLEAN
+    assert result.iterations[0].decision == "congestion_lower_util"
+    # the unvalidated-PDK caveat is surfaced in the recipe's rationale
+    assert "gf180mcu" in result.iterations[0].rationale
+    assert "re-tune" in result.iterations[0].rationale
+    assert result.iterations[-1].decision == "accepted"
+
+
 def test_clean_first_run_accepts_immediately():
     result = iterate(lambda c: _ok(_clean()), base_config={}, budget=3)
     assert result.converged is True

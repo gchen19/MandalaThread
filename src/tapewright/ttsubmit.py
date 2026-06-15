@@ -15,12 +15,13 @@ YAML braces pass through untouched.
 
 from __future__ import annotations
 
-import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
 import yaml
+
+from . import pdk as pdk_profiles
 
 _TB_V = """\
 `default_nettype none
@@ -81,8 +82,7 @@ VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 else
 SIM_BUILD				= sim_build/gl
 COMPILE_ARGS    += -DGL_TEST -DFUNCTIONAL -DUSE_POWER_PINS -DSIM -DUNIT_DELAY=\\#1
-VERILOG_SOURCES += $(PDK_ROOT)/sky130A/libs.ref/sky130_fd_sc_hd/verilog/primitives.v
-VERILOG_SOURCES += $(PDK_ROOT)/sky130A/libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v
+@@GL_SOURCES@@
 VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
 endif
 
@@ -180,9 +180,17 @@ class ScaffoldResult:
     out_dir: Path
     files: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    pdk: Optional[str] = None  # resolved PDK family (P4b), e.g. "sky130"
+    shuttle: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {"out_dir": str(self.out_dir), "files": self.files, "warnings": self.warnings}
+        return {
+            "out_dir": str(self.out_dir),
+            "files": self.files,
+            "warnings": self.warnings,
+            "pdk": self.pdk,
+            "shuttle": self.shuttle,
+        }
 
 
 def validate_info(info: dict[str, Any]) -> list[str]:
@@ -227,6 +235,25 @@ def scaffold(
     sources = project.get("source_files") or [f"{top}.v"]
 
     warnings = validate_info(info)
+
+    # Resolve the PDK to a profile so the gate-level harness uses the right
+    # cell-model Verilog (roadmap P4b). Unknown PDK -> fall back to sky130 lines
+    # but flag it; unvalidated PDK -> proceed but warn the sources are best-effort.
+    profile = pdk_profiles.profile_for(pdk)
+    if profile is None:
+        warnings.append(
+            f"PDK '{pdk}' is unrecognised; gate-level sources fall back to sky130A — "
+            "set --pdk to a known PDK (sky130A/gf180mcuD/ihp-sg13g2) or edit test/Makefile."
+        )
+        profile = pdk_profiles.KNOWN_PDKS[pdk_profiles.DEFAULT_FAMILY]
+    elif not profile.validated:
+        warnings.append(
+            f"PDK '{pdk}' ({profile.family}) is not yet validated by TapeWright; the "
+            f"gate-level sources follow the open_pdks layout but verify them against the "
+            f"TT '{shuttle}' template before relying on gl_test."
+        )
+    gl_sources = pdk_profiles.gl_makefile_lines(profile)
+
     files: list[str] = []
 
     def add(rel: str, text: str) -> None:
@@ -249,7 +276,9 @@ def scaffold(
 
     # Generated harness + workflow.
     add("test/tb.v", _TB_V.replace("@@TOP@@", top))
-    add("test/Makefile", _MAKEFILE.replace("@@SOURCES@@", " ".join(sources)))
+    add("test/Makefile",
+        _MAKEFILE.replace("@@SOURCES@@", " ".join(sources))
+        .replace("@@GL_SOURCES@@", gl_sources))
     existing_test = _find_test(design_dir / "test")
     add("test/test.py", existing_test.read_text() if existing_test else _TEST_STUB)
     add(".github/workflows/gds.yaml",
@@ -257,7 +286,10 @@ def scaffold(
     add("README.md",
         _README.replace("@@TOP@@", top).replace("@@SHUTTLE@@", shuttle).replace("@@PDK@@", pdk))
 
-    return ScaffoldResult(out_dir=out_dir, files=files, warnings=warnings)
+    return ScaffoldResult(
+        out_dir=out_dir, files=files, warnings=warnings,
+        pdk=profile.family, shuttle=shuttle,
+    )
 
 
 def _find_test(test_dir: Path) -> Optional[Path]:

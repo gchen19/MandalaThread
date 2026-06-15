@@ -23,7 +23,12 @@ from .flow import RunResult
 from .guard import check_regression
 from .judgment import JudgeFn, build_context
 from .models import OutcomeClass, RunMetrics
-from .patterns import classify, match_flow_error_recipe, match_recipes
+from .patterns import (
+    classify,
+    match_flow_error_recipe,
+    match_recipes,
+    recipe_pdk_warning,
+)
 from .verify import TestResults
 
 RunFn = Callable[[dict[str, Any]], RunResult]
@@ -237,10 +242,16 @@ def iterate(
                           run_dir=rd, report_path=rp)
             )
             return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
+        # P4b: if this recipe's tuning isn't validated on the run's PDK, apply it
+        # anyway (the variable is flow-level) but record the caveat in the trajectory.
+        rationale = recipe.rationale
+        pdk_warn = recipe_pdk_warning(recipe, metrics.provenance.pdk)
+        if pdk_warn:
+            rationale = f"{rationale} [{pdk_warn}]"
         history.append(
             Iteration(i, OutcomeClass.PATTERN_KNOWN, recipe.name, summary,
                       config_changes=changes, config_diff=diff,
-                      rationale=recipe.rationale, run_dir=rd, report_path=rp)
+                      rationale=rationale, run_dir=rd, report_path=rp)
         )
         # Snapshot for the next iteration's regression guard.
         pre_fix_metrics, pre_fix_config, pre_fix_decision = metrics, config, recipe.name

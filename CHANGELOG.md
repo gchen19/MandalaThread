@@ -8,6 +8,16 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 ## [Unreleased]
 
 ### Added
+- **Multi-PDK support (roadmap P4b):** `tapewright.pdk` — a `PdkProfile` registry
+  (sky130 / gf180mcu / ihp-sg13g2) capturing the LibreLane `PDK` values per family,
+  the std-cell library, the gate-level cell models, and a `validated` flag. Recipes
+  in `patterns.py` now carry `validated_pdks` and surface (never block) a PDK
+  warning when applied off their proven PDK. New `tapewright pdk` CLI verb and
+  `pdk_profiles` MCP tool; `classify` / `classify_run` expose `pdk_warnings`;
+  `tt-submit --pdk` emits the correct gate-level cell models per PDK (was hardcoded
+  sky130). New `designs/gf180_demo/` shows a GF180 design closing through the same
+  loop (`test_second_pdk_converges_through_same_loop`). PDK-as-data recorded as
+  **D-010**.
 - **Project governance (M5):** `LICENSE` (Apache-2.0), `NOTICE`, `CONTRIBUTING.md`
   (DCO + dev setup), `GOVERNANCE.md`, `CLA.md` (individual + entity), `TRADEMARKS.md`,
   `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1 by reference), and `SECURITY.md`.

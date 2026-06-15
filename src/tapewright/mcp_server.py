@@ -8,7 +8,7 @@ missing (``pip install 'tapewright[mcp]'``).
 Tool surface (house style mirrors SilkRoute/DriftPin):
   introspection — ``get_metrics``, ``get_violations``, ``classify_run``,
                   ``parse_verification``, ``mutate_config``, ``report``,
-                  ``propose_judgment``, ``version``
+                  ``propose_judgment``, ``pdk_profiles``, ``version``
   orchestration — ``harden``, ``iterate_flow``, ``optimize_flow``
 """
 
@@ -19,7 +19,7 @@ from typing import Any, Optional
 
 from . import __version__, ingest
 from .config import mutate_config as _mutate_config
-from .patterns import classify, match_recipes
+from .patterns import classify, match_recipes, pdk_recipe_warnings
 from .verify import parse_junit
 
 
@@ -63,6 +63,21 @@ def build_server():
         return __version__
 
     @server.tool()
+    def pdk_profiles(pdk: Optional[str] = None) -> Any:
+        """Known PDK profiles (multi-PDK support). With ``pdk`` set, detail one
+        family/PDK value (e.g. ``gf180mcuD``); otherwise list all."""
+        from dataclasses import asdict
+
+        from . import pdk as pdk_mod
+
+        if pdk:
+            profile = pdk_mod.profile_for(pdk)
+            if profile is None:
+                return {"error": f"unknown PDK '{pdk}'", "known": sorted(pdk_mod.KNOWN_PDKS)}
+            return asdict(profile)
+        return [asdict(p) for p in pdk_mod.KNOWN_PDKS.values()]
+
+    @server.tool()
     def get_metrics(run_dir: str, latest: bool = False, full: bool = False) -> dict:
         """Typed metrics for a run directory (or newest RUN_* with latest=True)."""
         rm = ingest.ingest_run(_resolve(run_dir, latest))
@@ -88,6 +103,7 @@ def build_server():
                  "rationale": r.rationale, "config_vars": r.config_vars}
                 for r in match_recipes(rm)
             ],
+            "pdk_warnings": pdk_recipe_warnings(rm),
         }
 
     @server.tool()

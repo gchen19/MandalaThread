@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__, ingest
 from .config import load_config
-from .patterns import classify, match_recipes
+from .patterns import classify, match_recipes, pdk_recipe_warnings
 from .verify import parse_junit
 
 
@@ -47,6 +47,7 @@ def cmd_classify(args: argparse.Namespace) -> int:
                  "rationale": r.rationale}
                 for r in match_recipes(rm)
             ],
+            "pdk_warnings": pdk_recipe_warnings(rm),
             "summary": _brief(rm),
         }
     )
@@ -150,6 +151,23 @@ def cmd_tt_submit(args: argparse.Namespace) -> int:
 
     result = scaffold(args.design, args.out, shuttle=args.shuttle, pdk=args.pdk)
     _print(result.to_dict())
+    return 0
+
+
+def cmd_pdk(args: argparse.Namespace) -> int:
+    from dataclasses import asdict
+
+    from . import pdk
+
+    if args.pdk:
+        profile = pdk.profile_for(args.pdk)
+        if profile is None:
+            _print({"error": f"unknown PDK '{args.pdk}'",
+                    "known": sorted(pdk.KNOWN_PDKS)})
+            return 1
+        _print(asdict(profile))
+        return 0
+    _print([asdict(p) for p in pdk.KNOWN_PDKS.values()])
     return 0
 
 
@@ -257,6 +275,11 @@ def build_parser() -> argparse.ArgumentParser:
     ts.add_argument("--shuttle", default="ttsky26c", help="tt-gds-action tag (default ttsky26c)")
     ts.add_argument("--pdk", default="sky130A", help="PDK (default sky130A)")
     ts.set_defaults(func=cmd_tt_submit)
+
+    pk = sub.add_parser("pdk", help="show known PDK profiles (multi-PDK support)")
+    pk.add_argument("pdk", nargs="?",
+                    help="a PDK/family to detail (e.g. gf180mcuD); omit to list all")
+    pk.set_defaults(func=cmd_pdk)
 
     return p
 

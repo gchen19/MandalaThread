@@ -1,0 +1,20 @@
+# Multi-PDK demo (roadmap P4b): the same closed loop, targeting GF180MCU instead
+# of sky130. GF180MCU is the D-009 fallback PDK and is officially LibreLane-
+# supported. TapeWright's recipes act on flow-level OpenROAD variables, so the loop
+# is PDK-agnostic; only the recipes' numeric *tuning* is sky130-validated, which the
+# harness surfaces as a caveat (see `tapewright pdk gf180mcuD` and the per-recipe
+# `pdk_warnings` in `classify`).
+DESIGN_NAME: gf180_counter
+
+VERILOG_FILES:
+  - dir::src/gf180_counter.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 20          # 50 MHz — relaxed headroom for this shallow logic
+
+# Relative floorplan at a comfortable utilisation; this small block fits easily,
+# so the demo hardens clean on the first pass (breadth, not a recovery scenario).
+FP_SIZING: relative
+FP_CORE_UTIL: 45
+
+PDK: gf180mcuD
