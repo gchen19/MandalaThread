@@ -3,6 +3,7 @@ from tapewright.iterate import iterate
 from tapewright.judgment import heuristic_judge
 from tapewright.models import Area, RunMetrics, Signoff, Timing
 from tapewright.models import FlowError, FlowErrorKind, OutcomeClass
+from tapewright.verify import TestCase as Case, TestResults as Results  # aliased: avoid pytest Test* collection
 
 
 def _clean() -> RunMetrics:
@@ -223,6 +224,40 @@ def test_judgment_declines_then_escalates():
     )
     assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
     assert result.iterations[-1].decision == "escalate"
+
+
+def _fail_tb() -> Results:
+    return Results(total=2, failures=1, cases=[
+        Case(name="test_a", status="passed"),
+        Case(name="test_b", status="failed", message="assert duty"),
+    ])
+
+
+def _pass_tb() -> Results:
+    return Results(total=1, cases=[Case(name="test_a", status="passed")])
+
+
+def test_verify_gate_blocks_harden_on_failure():
+    # A failing testbench is caught before any hardening (P3b).
+    hardened = []
+
+    def run_fn(config):
+        hardened.append(config)
+        return _ok(_clean())
+
+    result = iterate(run_fn, base_config={}, budget=3, verify_fn=_fail_tb)
+
+    assert result.converged is False
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert result.iterations[0].decision == "verify_failed"
+    assert "test_b" in result.iterations[0].rationale
+    assert hardened == []  # never hardened broken RTL
+
+
+def test_verify_gate_passes_then_hardens():
+    result = iterate(lambda c: _ok(_clean()), base_config={}, budget=3, verify_fn=_pass_tb)
+    assert result.converged is True
+    assert result.iterations[-1].decision == "accepted"
 
 
 def test_clean_first_run_accepts_immediately():

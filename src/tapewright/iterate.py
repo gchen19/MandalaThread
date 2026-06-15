@@ -24,8 +24,10 @@ from .guard import check_regression
 from .judgment import JudgeFn, build_context
 from .models import OutcomeClass, RunMetrics
 from .patterns import classify, match_flow_error_recipe, match_recipes
+from .verify import TestResults
 
 RunFn = Callable[[dict[str, Any]], RunResult]
+VerifyFn = Callable[[], TestResults]  # P3b: () -> TestResults (the RTL gate)
 
 
 @dataclass
@@ -75,12 +77,17 @@ def iterate(
     base_config: dict[str, Any],
     budget: int = 5,
     judge: Optional[JudgeFn] = None,
+    verify_fn: Optional[VerifyFn] = None,
 ) -> IterateResult:
     """Run the closed loop until clean signoff, judgment, error, or budget.
 
     ``judge`` (P2): consulted when no *auto* recipe matches. If it proposes a
     config change the loop applies it (guarded like a recipe) and continues;
     otherwise — or with no judge — the loop escalates as before.
+
+    ``verify_fn`` (P3b): an RTL verification gate run *once before hardening*
+    (config mutations don't change the RTL). If the testbench fails, the loop
+    surfaces the failures and escalates — no point hardening broken RTL.
     """
     config = dict(base_config)
     history: list[Iteration] = []
@@ -90,6 +97,23 @@ def iterate(
     pre_fix_metrics: RunMetrics | None = None
     pre_fix_config: dict[str, Any] | None = None
     pre_fix_decision = ""
+
+    # Verification gate (P3b): fail fast on broken RTL before any hardening.
+    if verify_fn is not None:
+        results = verify_fn()
+        if not results.passed:
+            failing = [c.name for c in results.cases if c.status in ("failed", "error")]
+            n_bad = results.failures + results.errors
+            history.append(
+                Iteration(
+                    0, OutcomeClass.NEEDS_JUDGMENT, "verify_failed",
+                    metrics_summary={"tests_total": results.total, "tests_failed": n_bad},
+                    rationale=f"verification failed before hardening: {n_bad}/{results.total} "
+                    f"test(s) failed ({', '.join(failing) or 'see results.xml'}); fix the "
+                    f"RTL/testbench, don't harden broken logic.",
+                )
+            )
+            return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, None)
 
     for i in range(budget):
         result = run_fn(config)

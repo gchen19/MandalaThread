@@ -136,12 +136,18 @@ def build_server():
         budget: int = 5,
         use_nix: bool = True,
         judge: Optional[str] = None,
+        verify_cmd: Optional[str] = None,
+        verify_dir: Optional[str] = None,
     ) -> dict:
         """Run the closed iterate loop; return history + final outcome.
 
         ``judge='heuristic'`` enables the headless judgment fallback for
         escalations; the default surfaces escalations for the agent to judge.
+        ``verify_cmd`` (e.g. ``'make SIM=icarus'``) gates hardening on a cocotb
+        run in ``verify_dir`` (default ``<design>/test``).
         """
+        import shlex
+
         from .flow import LibreLaneRunner
         from .iterate import iterate
         from .judgment import heuristic_judge
@@ -152,7 +158,16 @@ def build_server():
             pdk_root=pdk_root, use_nix=use_nix,
         )
         j = heuristic_judge if judge == "heuristic" else None
-        result = iterate(runner.run, load_config(config), budget=budget, judge=j)
+        verify_fn = None
+        if verify_cmd:
+            from .verify import run_cocotb
+
+            cmd = shlex.split(verify_cmd)
+            vdir = verify_dir or (runner.design_dir / "test")
+            verify_fn = lambda: run_cocotb(cmd, vdir)  # noqa: E731
+        result = iterate(
+            runner.run, load_config(config), budget=budget, judge=j, verify_fn=verify_fn
+        )
         from .report import write_trajectory
 
         card = write_trajectory(
