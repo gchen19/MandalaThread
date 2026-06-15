@@ -340,7 +340,7 @@ def _decisions_section(result: "IterateResult") -> str:
                 f"- **Iteration {n} — `{it.decision}`:** {it.rationale} "
                 f"_Applied:_ {_proposes(it.config_changes)}"
             )
-        elif it.decision in ("escalate", "flow_error", "revert") and it.rationale:
+        elif it.decision in ("escalate", "flow_error", "revert", "verify_failed") and it.rationale:
             lines.append(f"- **Iteration {n} — {it.decision}:** {it.rationale}")
     return "\n".join(lines) if lines else "_No config changes were needed._"
 

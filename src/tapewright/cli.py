@@ -93,14 +93,24 @@ def cmd_harden(args: argparse.Namespace) -> int:
 
 
 def cmd_iterate(args: argparse.Namespace) -> int:
+    import shlex
+
     from . import report
     from .iterate import iterate
     from .judgment import heuristic_judge
 
     runner = _runner(args)
     judge = heuristic_judge if getattr(args, "judge", "none") == "heuristic" else None
+    verify_fn = None
+    if getattr(args, "verify_cmd", None):
+        from .verify import run_cocotb
+
+        cmd = shlex.split(args.verify_cmd)
+        vdir = args.verify_dir or (runner.design_dir / "test")
+        verify_fn = lambda: run_cocotb(cmd, vdir)  # noqa: E731
     result = iterate(
-        runner.run, load_config(args.config), budget=args.budget, judge=judge
+        runner.run, load_config(args.config), budget=args.budget,
+        judge=judge, verify_fn=verify_fn,
     )
     card = report.write_trajectory(
         result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
@@ -220,6 +230,10 @@ def build_parser() -> argparse.ArgumentParser:
     it.add_argument("--budget", type=int, default=5)
     it.add_argument("--judge", choices=["none", "heuristic"], default="none",
                     help="judgment layer for escalations (heuristic = headless fallback)")
+    it.add_argument("--verify-cmd",
+                    help="cocotb test command to gate hardening, e.g. 'make SIM=icarus'")
+    it.add_argument("--verify-dir",
+                    help="dir to run --verify-cmd in (default: <design>/test)")
     it.set_defaults(func=cmd_iterate)
 
     opt = sub.add_parser("optimize", help="sweep params for PPA; report the Pareto frontier")
