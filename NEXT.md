@@ -1,18 +1,17 @@
 # TapeWright — Next-Session Kickoff
 
-**State (2026-06-15):** **M0–M5 done**; the `tt-gds-action` gate runs **green** for
-`tt_um_tapewright_pwm` at [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm)
-on a **local self-hosted runner**. The post-M5 roadmap ([`docs/roadmap.md`](docs/roadmap.md))
-is **complete: P1–P4 all done** (P4c richer MCP shipped this session). Open PRs:
-`feat/multi-pdk` (P4b, [#16](https://github.com/gchen19/TapeWright/pull/16)) and
-`feat/mcp-resources` (P4c, stacked on it) — **merge in order**. **121 tests green**, tree clean.
-Only **optional/external** items remain (no milestone depends on them — see below).
+**State (2026-06-15):** **M0–M5 done** and the **post-M5 roadmap P1–P4 is complete and
+merged to `main`** ([`docs/roadmap.md`](docs/roadmap.md)). The `tt-gds-action` gate runs
+**green** for `tt_um_tapewright_pwm` at [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm)
+on a **local self-hosted runner**. Branch `main` @ P4c merge, **121 tests green**, tree clean.
+No open PRs. What's left is **optional/external** (no milestone depends on it) — so the next
+session is free to either ship the optional shuttle or open a fresh capability arc.
 
 ## Resume the environment (installed; persists across sessions)
 
 ```bash
 cd ~/TapeWright
-.venv/bin/pytest -q                       # harness: 121 tests (~0.7s)
+.venv/bin/pytest -q                       # harness: 121 tests (~0.4s)
 .venv/bin/tapewright version              # CLI -> 0.0.1
 .venv/bin/tapewright pdk                   # P4b: known PDK profiles (sky130/gf180mcu/ihp-sg13g2)
 
@@ -23,7 +22,7 @@ cd ~/TapeWright
 .venv/bin/tapewright iterate designs/gf180_demo/config.yaml           --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5  # P4b: 2nd PDK
 ```
 
-## What the closed loop does now (post-M5)
+## What the closed loop does now (post-M5, P1–P4)
 
 ```
 verify (cocotb gate, P3b) → harden (LibreLane) → ingest typed metrics
@@ -33,6 +32,8 @@ verify (cocotb gate, P3b) → harden (LibreLane) → ingest typed metrics
   → escalate to the judgment layer: LLM/heuristic proposes a bounded change (P2)
   → optimize past closure: Pareto sweep of clean configs (P3a)
   → report card + persistent run history throughout (P1a, P1c)
+  → PDK-as-data: same loop on sky130 / gf180mcu / ihp-sg13g2, recipes carry a
+    validated-PDK caveat (P4b); run artifacts exposed as MCP resources (P4c)
 ```
 
 **CLI surface:** `version · metrics · classify · report · diff · history · verify ·
@@ -42,31 +43,25 @@ pdk`. **MCP:** introspection (+ `pdk_profiles`, `compare_runs`) +
 **resources** `tapewright://report/{path}` & `tapewright://gds-preview/{path}`; **prompt**
 `explain_violation`.
 
-## Next actions — roadmap P1–P4 complete
+## Next actions — roadmap complete; pick one (all optional)
 
-The phased roadmap is **done**. What remains is **optional/external**, gated on real-world
-deadlines, not code:
+The phased roadmap P1–P4 is **done and merged**. Nothing below is required for any milestone:
 
-1. **Land the two open PRs in order:** `feat/multi-pdk` (P4b,
-   [#16](https://github.com/gchen19/TapeWright/pull/16)) then `feat/mcp-resources` (P4c).
-   *(I cannot self-merge to `main` — the harness blocks it; a human merges.)*
-2. *(Optional, external)* **physical shuttle:** commit the design in the TT web app before
-   **TTSKY26c deadline 2026-09-07** (D-009). Not required for any milestone.
-3. *(If desired)* a fresh capability arc beyond the current roadmap (e.g. analog/IHP
-   validation, an in-process LibreLane Step path, or live multi-PDK hardening on hardware).
-
-**Done this session:** **P4b multi-PDK** (`feat/multi-pdk`) — `tapewright.pdk` profile
-registry, per-PDK recipe validation, `tt-submit --pdk`, `tapewright pdk`, `pdk_profiles`
-MCP tool, `designs/gf180_demo/`; **D-010**. **P4c richer MCP** (`feat/mcp-resources`) —
-report-card + GDS-preview resources, `compare_runs`, `explain_violation` prompt, TT-gate
-tools. The roadmap's P4 acceptance (2nd PDK closes through the loop; MCP exposes report
-cards as resources) is **met**.
+1. *(External)* **physical shuttle:** commit the design in the TT web app before the
+   **TTSKY26c deadline 2026-09-07** (D-009). The submission bundle scaffolds via
+   `tapewright tt-submit designs/tt_um_tapewright_pwm --out <dir>`.
+2. *(New arc)* a fresh capability beyond the current roadmap, e.g.: **live multi-PDK**
+   hardening on GF180/IHP hardware (turns the P4b `validated=False` flags green),
+   an **in-process LibreLane Step** path (custom steps without the nix subprocess),
+   or **analog/IHP** validation (spec §7 is currently out of scope).
+3. *(Polish)* fold the P1–P4a CHANGELOG backlog (P1/P2/P3/P4a aren't itemised under
+   `[Unreleased]` yet — only M4/M5, P4b, P4c are) and cut a `0.1.0` tag per `RELEASING.md`.
 
 ## Map
 
 | Where | What |
 |---|---|
-| [`docs/roadmap.md`](docs/roadmap.md) | post-M5 phased plan (P1–P4), phase status table |
+| [`docs/roadmap.md`](docs/roadmap.md) | post-M5 phased plan (P1–P4 ✅), phase status table |
 | `tapewright-spec.md` | implementation brief + milestone status (§8) |
 | `docs/decisions.md` | D-001..D-010 (accepted; D-010 = multi-PDK as data) |
 | `src/tapewright/` | package — core: models, ingest, config, patterns, iterate, flow, verify, tiles, steps, mcp_server, cli; **post-M5:** `report`, `guard`, `history`, `judgment`, `optimize`, `ttsubmit`, `pdk` |
@@ -81,3 +76,6 @@ cards as resources) is **met**.
   systemd self-hosted runner. So live LibreLane runs are flaky from a session; the gate's
   heavy jobs run via Docker on the runner, and TT `precheck` runs GitHub-hosted.
 - Concurrent git activity has happened here before — check `git status`/branch before committing.
+- Autonomous self-merge to `main` is blocked unless the user explicitly asks; merging a
+  stacked PR's base branch with `--delete-branch` auto-closes (un-reopenably) the
+  dependent PR — see memory [[autonomous-pr-merge-blocked]].
