@@ -7,9 +7,13 @@ conservative and auditable; ambiguous cases are left to the judgment layer.
 
 The config variables referenced here are real LibreLane variables, verified
 against a 3.0.4 ``spm`` run (``FP_CORE_UTIL``, ``CLOCK_PERIOD``,
-``RUN_HEURISTIC_DIODE_INSERTION``, ``RUN_POST_GRT_RESIZER_TIMING``). Validate the
-full set against ``Flow.get_all_config_variables()`` before trusting a recipe on a
-new PDK/flow.
+``RUN_HEURISTIC_DIODE_INSERTION``, ``RUN_POST_GRT_RESIZER_TIMING``). They act on
+OpenROAD/LibreLane flow variables that exist across PDKs, but their numeric tuning
+(the util step, the +10% clock, the small-slack threshold) was validated only on
+**sky130** — each recipe records its ``validated_pdks`` and
+:func:`recipe_pdk_warning` surfaces (does not block) a run on an unvalidated PDK
+(roadmap P4b; profiles in :mod:`tapewright.pdk`). Validate the full set against
+``Flow.get_all_config_variables()`` before trusting a recipe on a new PDK/flow.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from .models import FlowErrorKind, OutcomeClass, RunMetrics
+from .pdk import resolve_family
 
 # A "small" setup violation we believe a resizer pass can close, vs. a large gap
 # that needs a human/LLM decision on the clock target or architecture (ns).
@@ -33,6 +38,10 @@ def _cfg(metrics: RunMetrics, key: str, default: Any = None) -> Any:
     return metrics.provenance.config_snapshot.get(key, default)
 
 
+# PDK families a recipe's numeric tuning is proven on, until shown otherwise.
+DEFAULT_VALIDATED_PDKS: tuple[str, ...] = ("sky130",)
+
+
 @dataclass
 class FixRecipe:
     name: str
@@ -42,6 +51,7 @@ class FixRecipe:
     rationale: str
     config_vars: list[str] = field(default_factory=list)
     auto: bool = True  # False => classification only; escalate to judgment
+    validated_pdks: tuple[str, ...] = DEFAULT_VALIDATED_PDKS  # P4b: proven-on set
 
     def matches(self, metrics: RunMetrics) -> bool:
         try:
@@ -167,6 +177,41 @@ def match_recipes(metrics: RunMetrics) -> list[FixRecipe]:
     return [r for r in RECIPES if r.matches(metrics)]
 
 
+# --- per-PDK validation (roadmap P4b) --------------------------------------
+
+def recipe_pdk_warning(recipe: "FixRecipe | FlowErrorRecipe", pdk: Optional[str]) -> Optional[str]:
+    """A warning if ``recipe`` is being applied outside its validated PDK set.
+
+    Returns ``None`` when the PDK is in the recipe's validated set (or when no PDK
+    is recorded — we can't tell, so we don't cry wolf). Recipes still apply on an
+    unvalidated PDK; this only surfaces that their tuning is unproven there, so the
+    loop/agent can audit. The recipe's config variables themselves are flow-level
+    (PDK-agnostic) — it is the *numbers* that may need re-tuning.
+    """
+    if not pdk:
+        return None
+    proven = ", ".join(recipe.validated_pdks)
+    family = resolve_family(pdk)
+    if family is None:
+        return (
+            f"{recipe.name}: PDK {pdk!r} is unrecognised (validated on {proven}); "
+            "verify the recipe's tuning before trusting its proposal."
+        )
+    if family not in recipe.validated_pdks:
+        return (
+            f"{recipe.name}: validated on {proven}, not {family}; the proposed "
+            "change is a starting point — re-tune/verify on this PDK."
+        )
+    return None
+
+
+def pdk_recipe_warnings(metrics: RunMetrics) -> list[str]:
+    """PDK-validation warnings for every recipe that matches this run."""
+    pdk = metrics.provenance.pdk
+    warnings = [recipe_pdk_warning(r, pdk) for r in match_recipes(metrics)]
+    return [w for w in warnings if w]
+
+
 def classify(metrics: RunMetrics) -> OutcomeClass:
     """Route a completed run (spec §4): clean / pattern-known / needs-judgment.
 
@@ -212,6 +257,7 @@ class FlowErrorRecipe:
     rationale: str
     config_vars: list[str] = field(default_factory=list)
     auto: bool = True  # False => classification only; escalate to judgment
+    validated_pdks: tuple[str, ...] = DEFAULT_VALIDATED_PDKS  # P4b: proven-on set
 
 
 FLOW_ERROR_RECIPES: dict[FlowErrorKind, FlowErrorRecipe] = {

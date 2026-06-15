@@ -114,6 +114,39 @@ docs. spec §2/§9.)*
 
 ---
 
+## D-010 — Multi-PDK support is PDK-as-data, not per-PDK code forks
+**Status:** Accepted (2026-06-15) · **Affects:** roadmap P4b, `pdk.py`, `patterns.py`,
+`ttsubmit.py`
+
+Widening beyond sky130 to **GF180MCU** (the D-009 fallback) and **IHP SG13G2** is done
+by capturing what actually differs per PDK as **data** (`tapewright.pdk.PdkProfile`: the
+LibreLane `PDK` values that map to a family, the PDK-root subdir, the std-cell library,
+the gate-level cell-model Verilog, and a `validated` flag) rather than branching the
+flow/recipe code per PDK.
+
+Rationale: TapeWright's recipes mutate **flow-level OpenROAD/LibreLane variables**
+(`FP_CORE_UTIL`, `CLOCK_PERIOD`, the resizer/diode passes) that exist across PDKs — so
+the loop is already PDK-agnostic in *mechanism*. What is PDK-specific is (a) the
+gate-level cell models the cocotb `gl_test` needs, and (b) whether a recipe's numeric
+*tuning* has been **proven** on that PDK. So recipes carry `validated_pdks` (default
+`("sky130",)`) and the harness **surfaces a caveat but never blocks** when applying a
+recipe off its validated PDK (conservative + auditable, per the roadmap principles).
+Only sky130 is `validated=True` (D-008/D-009); GF180/IHP profiles follow the
+open_pdks/ciel `libs.ref/<scl>/verilog/` layout but are flagged best-effort until run
+end-to-end on hardware.
+
+Alternatives rejected: (1) **per-PDK recipe tables** — premature; the variables don't
+change, only the tuning, so a flag is cheaper and honest. (2) **block on unvalidated
+PDK** — would break the loop on GF180 for no safety gain; surfacing the caveat in the
+trajectory / `classify` output preserves auditability without a dead end.
+
+*(Evidence: the recipe variables verified against LibreLane 3.0.4; profiles checked
+against the open_pdks PDK layout. Locked in by `tests/test_pdk.py`,
+`tests/test_iterate.py::test_second_pdk_converges_through_same_loop`, and the
+`designs/gf180_demo/` config.)*
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).

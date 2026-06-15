@@ -26,9 +26,32 @@ def test_scaffold_from_real_design(tmp_path):
 
 
 def test_scaffold_shuttle_and_pdk_override(tmp_path):
-    scaffold(DESIGN, tmp_path, shuttle="ttgf26b", pdk="gf180mcuD")
+    result = scaffold(DESIGN, tmp_path, shuttle="ttgf26b", pdk="gf180mcuD")
     gds = (tmp_path / ".github/workflows/gds.yaml").read_text()
     assert "tt-gds-action@ttgf26b" in gds and "pdk: gf180mcuD" in gds
+    # P4b: the gate-level Makefile uses the gf180 cell models, not sky130.
+    mk = (tmp_path / "test/Makefile").read_text()
+    assert "gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/" in mk
+    assert "sky130" not in mk
+    assert "@@GL_SOURCES@@" not in mk  # placeholder fully substituted
+    assert result.pdk == "gf180mcu"
+    # gf180 isn't validated yet -> a best-effort warning, but it still scaffolds.
+    assert any("not yet validated" in w for w in result.warnings)
+
+
+def test_scaffold_sky130_uses_sky130_cell_models(tmp_path):
+    scaffold(DESIGN, tmp_path)  # default pdk
+    mk = (tmp_path / "test/Makefile").read_text()
+    assert "sky130A/libs.ref/sky130_fd_sc_hd/verilog/primitives.v" in mk
+    assert "sky130A/libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v" in mk
+
+
+def test_scaffold_unknown_pdk_falls_back_with_warning(tmp_path):
+    result = scaffold(DESIGN, tmp_path, pdk="madeup")
+    mk = (tmp_path / "test/Makefile").read_text()
+    assert "sky130A/libs.ref/sky130_fd_sc_hd/verilog/" in mk  # safe fallback
+    assert result.pdk == "sky130"
+    assert any("unrecognised" in w for w in result.warnings)
 
 
 def test_validate_info_flags_problems():

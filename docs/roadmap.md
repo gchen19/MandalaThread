@@ -24,7 +24,7 @@
 | **P1** | Trustworthy, observable loop | ✅ done — report cards (#6), flow-error recovery (#9), regression guard + run history (#10) |
 | **P2** | The judgment layer (LLM-in-the-loop) | ✅ done — `judgment.py`: judge hook + heuristic fallback + MCP `propose_judgment` |
 | **P3** | Optimize, not just close (PPA + verification) | ✅ done — 3a PPA optimization (`optimize.py`); 3b verification gate wired into `iterate` |
-| **P4** | Breadth & productization | ◑ in progress — 4a `tt-submit` scaffolder (`ttsubmit.py`) done; 4b multi-PDK, 4c richer MCP next |
+| **P4** | Breadth & productization | ◑ in progress — 4a `tt-submit` scaffolder (`ttsubmit.py`) done; 4b multi-PDK (`pdk.py` profiles + per-PDK recipe validation) done; 4c richer MCP next |
 
 ---
 
@@ -122,10 +122,21 @@ staging done by hand for `gchen19/my-tt-pwm`), plus a documented/automated runne
 (Docker for LibreLane, writable `/home/runner/pdk`, precheck-on-GitHub-hosted split). Captures
 the hard-won setup in memory (`tt-gate-local-runner`) as a feature.
 
-### 4b. Multi-PDK
+### 4b. Multi-PDK — ✅ done (`feat/multi-pdk`)
 Generalize recipes and config beyond sky130 to **IHP SG13G2** and **GF180MCU** (D-009 keeps
-GF180 as the fallback PDK). `patterns.py` already warns its recipes are sky130-validated — add
-per-PDK validation + config profiles.
+GF180 as the fallback PDK). Done via **PDK-as-data**, no per-PDK code forks (D-010):
+- `tapewright.pdk` — a `PdkProfile` registry (sky130 / gf180mcu / ihp-sg13g2): which
+  LibreLane `PDK` values map to a family, the std-cell library, the gate-level cell models,
+  and a `validated` flag (only sky130 is proven). `resolve_family` / `profile_for`.
+- `patterns.py` — recipes carry `validated_pdks`; `recipe_pdk_warning` / `pdk_recipe_warnings`
+  surface (never block) a recipe applied off its proven PDK, since the fix *variables* are
+  flow-level but their numeric *tuning* is sky130-validated. `iterate` records the caveat in
+  the trajectory; `classify` (CLI) and `classify_run` (MCP) expose `pdk_warnings`.
+- `tt-submit --pdk` emits the right gate-level cell models per PDK (was hardcoded sky130),
+  warning when they're best-effort; new `tapewright pdk` verb + `pdk_profiles` MCP tool.
+- `designs/gf180_demo/` + `tests/test_iterate.py::test_second_pdk_converges_through_same_loop`
+  show a GF180 design closing through the same loop (deterministic; live runs are
+  sandbox-only). Live GF180 close on hardware remains for a future shuttle.
 
 ### 4c. Richer MCP surface
 Expose run artifacts as MCP **resources** (GDS preview, report cards), add `compare_runs`, an
