@@ -24,7 +24,7 @@
 | **P1** | Trustworthy, observable loop | ✅ done — report cards (#6), flow-error recovery (#9), regression guard + run history (#10) |
 | **P2** | The judgment layer (LLM-in-the-loop) | ✅ done — `judgment.py`: judge hook + heuristic fallback + MCP `propose_judgment` |
 | **P3** | Optimize, not just close (PPA + verification) | ✅ done — 3a PPA optimization (`optimize.py`); 3b verification gate wired into `iterate` |
-| **P4** | Breadth & productization | ☐ planned |
+| **P4** | Breadth & productization | ◑ in progress — 4a `tt-submit` scaffolder (`ttsubmit.py`) done; 4b multi-PDK, 4c richer MCP next |
 
 ---
 
