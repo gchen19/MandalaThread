@@ -145,6 +145,14 @@ def cmd_optimize(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_tt_submit(args: argparse.Namespace) -> int:
+    from .ttsubmit import scaffold
+
+    result = scaffold(args.design, args.out, shuttle=args.shuttle, pdk=args.pdk)
+    _print(result.to_dict())
+    return 0
+
+
 def _runner(args: argparse.Namespace):
     from .flow import LibreLaneRunner
 
@@ -241,6 +249,14 @@ def build_parser() -> argparse.ArgumentParser:
     opt.add_argument("--sweep", action="append", metavar="KEY=v1,v2",
                      help="knob to sweep (repeatable), e.g. --sweep FP_CORE_UTIL=50,60,70")
     opt.set_defaults(func=cmd_optimize)
+
+    ts = sub.add_parser("tt-submit",
+                        help="scaffold a Tiny Tapeout submission bundle from a design")
+    ts.add_argument("design", help="design dir (with src/, info.yaml, docs/)")
+    ts.add_argument("--out", required=True, help="output dir for the bundle")
+    ts.add_argument("--shuttle", default="ttsky26c", help="tt-gds-action tag (default ttsky26c)")
+    ts.add_argument("--pdk", default="sky130A", help="PDK (default sky130A)")
+    ts.set_defaults(func=cmd_tt_submit)
 
     return p
 
