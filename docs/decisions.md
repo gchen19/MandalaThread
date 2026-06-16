@@ -147,6 +147,64 @@ against the open_pdks PDK layout. Locked in by `tests/test_pdk.py`,
 
 ---
 
+## D-011 — Analog / mixed-signal / RF is an opt-in *assist* extension, never auto-layout
+**Status:** Provisional (2026-06-15) · resolves the D-009 "revisit if TapeWright extends to
+analog" trigger · **Affects:** §7, a future A-track roadmap, `docs/mixed-signal-analog-rf.md`
+
+**Decision.** If TapeWright extends past digital, it does so as an **opt-in extension that
+*assists* analog / mixed-signal / RF** — orchestrating open **simulation** (ngspice / Xyce,
+OpenVAF Verilog-A), **physical verification** (Magic / Netgen / KLayout), and, for RF, **EM**
+(openEMS / scikit-rf) — with the same *structured-data + closed-loop + judgment* discipline
+TapeWright already applies to the digital flow. It explicitly does **not** automate analog
+place-and-route: no turnkey open tool exists, so any auto-layout (ALIGN / MAGICAL) is a
+**sandboxed, DRC/LVS/re-sim-gated research plugin**, never the trusted default (the D-003
+posture). This does not overturn spec §7's auto-P&R non-goal; it scopes the "may assist later"
+clause §7 already allows.
+
+**In/out recommendation: IN — assist-only, phased — gated on maintainer ratification + an A0
+spike.** Concretely (see `docs/mixed-signal-analog-rf.md` for the evidence and full A0–A5
+phasing):
+- **In (strong fit, do first):** the **analog sim-driven sizing loop** (A1) — a `flow` SPICE
+  wrapper, a typed analog spec/result model (gain / UGBW / phase-margin / noise / offset / PSRR /
+  THD / power, per corner + Monte Carlo), sizing-as-data, conservative sizing recipes + `guard` +
+  `judgment`, and a Pareto `optimize` frontier; plus **mixed-signal full-chip LVS integration**
+  (A3) — typed Netgen LVS over a digital + analog-macro netlist. Both reuse the existing
+  architecture almost verbatim (`models`/`ingest`/`flow`/`config`/`patterns`/`guard`/`judgment`/
+  `optimize`).
+- **Out / research-only (sandboxed, best-effort):** analog **layout automation** (A4 —
+  ALIGN/MAGICAL) and **RF** EM / passives synthesis (A5) — genuine open-tool gaps; always
+  re-sim + LVS gated, never auto-trusted.
+- **Never:** any claim that TapeWright auto-lays-out or auto-closes analog. It *assists*; a human
+  owns analog layout and taste.
+
+**Process / PDK.** Mixed-signal & baseline analog on **sky130** (mature Xschem/Magic analog flow)
+or **GF180MCU** (5 V analog-friendly); **RF / high-performance analog on IHP SG13G2** (open SiGe
+BiCMOS, the only open process with HBTs) — all three are already `tapewright.pdk` profiles. Carry
+the D-010 `validated_pdks` honesty for process-specific sizing tuning. Per the D-009 IHP caveat,
+RF *silicon* is a real-world shuttle-cost/cadence question; the *harness* work is independent.
+
+**Concrete first step (A0, ~hours) before any large build:** wrap one headless ngspice run of an
+existing sky130 analog testbench, ingest its `.measure`/raw output into a typed result, and
+ratify this ADR. That single spike proves the structured-data discipline transfers and de-risks
+the whole arc — exactly how M0.5 (verification-first) preceded the digital build.
+
+Alternatives considered and rejected:
+- **Stay strictly digital (status quo).** Safe, but leaves TapeWright's best-fit *non*-digital
+  opportunity — sim-driven sizing + signoff, which *is* automatable and structurally identical to
+  the digital loop — on the table. Remains the default until A0 ratifies this ADR.
+- **Ship analog auto-P&R as a headline feature.** Rejected: no silicon-proven open turnkey tool;
+  it would over-promise and violate both spec §7 and the D-003 "trusted default" posture.
+- **Build RF first (IHP SG13G2).** Rejected as the entry point: highest effort and the hardest
+  open gaps (EM / passives synthesis); prove the pattern with A1/A3 first.
+
+*(Evidence: `docs/mixed-signal-analog-rf.md` — open-tool maturity survey (ngspice / Xyce /
+OpenVAF / Xschem mature; Magic / Netgen / KLayout already in-stack; ALIGN / MAGICAL
+research-grade; openEMS / scikit-rf for RF), the TapeWright-primitive → analog mapping table,
+per-track effort, and the A0–A5 phasing. Relates to D-003 (sandboxed-plugin posture), D-009 (IHP
+analog/RF note + revisit trigger), D-010 (PDK-as-data + validation caveat). spec §7.)*
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).
