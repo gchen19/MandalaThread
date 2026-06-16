@@ -28,6 +28,9 @@ results.xml
 *.fst
 dump.*
 
+# Ralph loop session state (per-session, never commit)
+.claude/ralph-loop.local.md
+
 # Editor / OS
 .vscode/
 .idea/
