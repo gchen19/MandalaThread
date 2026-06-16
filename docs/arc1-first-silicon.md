@@ -9,7 +9,7 @@ Tape out `tt_um_tapewright_pwm` on SKY130 through the Tiny Tapeout **`TTSKY26c`*
 | Step | State |
 |---|---|
 | 1. `tt-submit` bundle scaffolds clean | ✅ **verified** — exits 0, `warnings: []`, sky130 / ttsky26c |
-| 2. template-derived repo + GitHub-hosted CI green (`gds`/`precheck`/`gl_test`/`viewer`) | ⏳ **external** — outward-facing (public repo + CI minutes); see below |
+| 2. template-derived repo + GitHub-hosted CI green (`gds`/`precheck`/`gl_test`/`viewer`) | ✅ **green on GitHub-hosted** — `gchen19/my-tt-pwm` [run 27600001521](https://github.com/gchen19/my-tt-pwm/actions/runs/27600001521), commit `f0f12cc`, 2026-06-16 |
 | 3. submit + pay in the TT web app | ⛔ **human gate** — before 2026-09-07 |
 | 4. record submission + close D-009 | ⏳ after (3) |
 
@@ -25,7 +25,15 @@ expected — D-010), producing `src/tt_um_tapewright_pwm.v`, `info.yaml`, `docs/
 `test/{tb.v,Makefile,test.py}`, `.github/workflows/gds.yaml`, and `README.md`. `build/` is
 gitignored — the bundle is a **reproducible artifact** (re-run the command), not committed.
 
-## 2. Template-derived repo + GitHub-hosted CI (external)
+## 2. Template-derived repo + GitHub-hosted CI (external) — ✅ done
+
+**Confirmed 2026-06-16:** `gchen19/my-tt-pwm` (a `ttsky-verilog-template`-derived repo) runs the
+full gate **green on stock GitHub-hosted `ubuntu-24.04` runners** — `gds`, `precheck`,
+`gl_test`, and `viewer` all succeeded in
+[run 27600001521](https://github.com/gchen19/my-tt-pwm/actions/runs/27600001521) (commit
+`f0f12cc`). The repo's `gds.yaml` was flipped from the dedicated self-hosted runner to stock
+GitHub-hosted (the Tiny Tapeout default); the self-hosted variant remains in that repo's git
+history. This satisfies Arc 1's CI acceptance.
 
 Arc 1's acceptance is the **TT gate green on GitHub-hosted runners** for a repo derived from
 `TinyTapeout/ttsky-verilog-template`:
