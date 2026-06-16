@@ -1,0 +1,49 @@
+# Tiny Tapeout project metadata for tt_um_tdm (yaml_version 6, flat pinout).
+project:
+  title: "TapeWright TDM framer"
+  author: "George C"
+  discord: ""
+  description: "Parameterized N-slot TDM serial framer/deframer; BCLK/FSYNC divided from clk"
+  language: "Verilog"
+  clock_hz: 50000000
+  tiles: "1x1"
+  top_module: "tt_um_tdm"
+  source_files:
+    - "tt_um_tdm.v"
+
+# Pinout. NUM_SLOTS=4, SLOT_WIDTH=8 (compile-time parameters; the area sweep
+# overrides NUM_SLOTS). Load scheme: slot_val on ui_in + {slot_idx, load} on uio;
+# readout: slot_idx selects which recovered slot is muxed out. The recovered
+# 8-bit value is packed across uio_out[7:4] (low nibble) and uo_out[7:4] (high
+# nibble). slot_idx is 2 bits (up to 4 slots); widen it if NUM_SLOTS>4.
+pinout:
+  # Inputs
+  ui[0]: "slot_val[0]"
+  ui[1]: "slot_val[1]"
+  ui[2]: "slot_val[2]"
+  ui[3]: "slot_val[3]"
+  ui[4]: "slot_val[4]"
+  ui[5]: "slot_val[5]"
+  ui[6]: "slot_val[6]"
+  ui[7]: "slot_val[7]"
+  # Outputs
+  uo[0]: "bclk (divided bit clock waveform)"
+  uo[1]: "fsync (frame-sync; pulses at first bit of slot 0)"
+  uo[2]: "sd_out (TX serial: slots 0..N-1, MSB-first)"
+  uo[3]: "rx_frame_done (1-cycle pulse per recovered frame)"
+  uo[4]: "rx_slot_val[4]"
+  uo[5]: "rx_slot_val[5]"
+  uo[6]: "rx_slot_val[6]"
+  uo[7]: "rx_slot_val[7]"
+  # Bidirectional
+  uio[0]: "slot_idx[0] (TX load target / RX readout select)"
+  uio[1]: "slot_idx[1]"
+  uio[2]: "load (input strobe)"
+  uio[3]: "sd_in (RX serial input)"
+  uio[4]: "rx_slot_val[0]"
+  uio[5]: "rx_slot_val[1]"
+  uio[6]: "rx_slot_val[2]"
+  uio[7]: "rx_slot_val[3]"
+
+# Do not change!
+yaml_version: 6

@@ -1,6 +1,6 @@
 # TDM (n-slot) — scoped work order
 
-**Status:** NOT STARTED · **Design dir:** designs/tdm/ · **Depends on:** 04-i2s (clock-gen pattern) · **Est. tiles:** 1×1 · **Loop:** ralph
+**Status:** LOCAL DOD COMPLETE (signoff + area sweep deferred to runner — no nix/LibreLane in sandbox) · **Design dir:** designs/tdm/ · **Depends on:** 04-i2s (clock-gen pattern) · **Est. tiles:** 1×1 · **Loop:** ralph
 
 ## Goal
 
@@ -30,27 +30,28 @@ first cut (it drives BCLK and FSYNC out).
 ## Definition of Done
 
 *Local DoD — a session can finish these without dedicated hardware:*
-- [ ] `src/tt_um_tdm.v` implements the spec; `verilator --lint-only -Wall` clean.
-- [ ] `test/test_tdm.py` covers the listed cases; all pass; `tapewright verify` → pass.
-- [ ] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
-- [ ] `README.md` + `docs/info.md` written.
-- [ ] `.venv/bin/pytest -q` still green (no harness regression).
+- [x] `src/tt_um_tdm.v` implements the spec; lint clean (`iverilog -Wall -g2012`; `verilator --lint-only` DEFERRED: runner).
+- [x] `test/test_tdm.py` covers the listed cases; all 3 pass at NUM_SLOTS=4 and 2 (SIM=icarus); `tapewright verify` → pass.
+- [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
+- [x] `README.md` + `docs/info.md` written.
+- [x] `.venv/bin/pytest -q` still green (no harness regression).
 
 *Signoff DoD — may defer to the self-hosted runner:*
-- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0.
-- [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at 1×1.
+- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0. — DEFERRED: runner
+- [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at 1×1. — DEFERRED: runner
 
 *Component-specific:*
-- [ ] `NUM_SLOTS` is a compile-time `localparam` that drives **frame length** (`FSYNC` period =
-      `NUM_SLOTS · SLOT_WIDTH` BCLKs) **and** the **slot muxing** (TX mux + RX demux array width).
-- [ ] BCLK and FSYNC are generated **by division of the system clock** (as enables off a single
-      `clk` domain — no second clock tree), reusing the 04-i2s clock-gen pattern.
-- [ ] FSYNC marks **slot 0**: it pulses at the first bit of slot 0 every frame.
-- [ ] TX emits slots in **correct order (0 → NUM_SLOTS−1), MSB-first** within each slot.
-- [ ] RX **demuxes every slot bit-exactly** back into its per-slot register.
-- [ ] A **TX→RX loopback round-trips a full frame** of distinct per-slot values intact.
-- [ ] Design **hardens clean at the default `NUM_SLOTS`**, AND a **sweep over ≥2 `NUM_SLOTS`
-      values (area vs slots)** is run and the area/throughput table is captured in `docs/info.md`.
+- [x] `NUM_SLOTS` is a compile-time parameter driving **frame length** (`FSYNC` period =
+      `NUM_SLOTS·SLOT_WIDTH` BCLKs) **and** the **slot muxing** (TX mux + RX demux arrays).
+- [x] BCLK and FSYNC generated **by division of `clk`** (enables off a single domain — no second
+      clock tree), reusing the 04-i2s clock-gen pattern.
+- [x] FSYNC marks **slot 0**: it pulses at the first bit of slot 0 every frame. — `test_frame_timing`
+- [x] TX emits slots in **order (0 → NUM_SLOTS−1), MSB-first** within each slot. — `test_tx_order`
+- [x] RX **demuxes every slot bit-exactly** back into its per-slot register. — `test_loopback`
+- [x] A **TX→RX loopback round-trips a full frame** of distinct values (0x00/0xFF/random) intact. — `test_loopback`
+- [~] Hardens clean at default `NUM_SLOTS` + **area-vs-slots sweep** table — functional
+      parameterization proven locally at NUM_SLOTS=4 AND 2; the hardened area table is DEFERRED:
+      runner (placeholder in `docs/info.md`).
 
 ## Interface (TT pinout)
 
@@ -85,51 +86,35 @@ widen `slot_idx` to the required bits (document the chosen width in `info.yaml`)
 
 ## Implementation tasks
 
-- [ ] Scaffold `designs/tdm/` by copying the structure of `designs/tt_um_tapewright_pwm/`
-      (config.yaml, info.yaml, src/, test/Makefile + test, README.md, docs/info.md); swap all
-      `tt_um_tapewright_pwm` / `pwm` names to `tt_um_tdm` / `tdm`. **Reuse the 04-i2s clock-gen
-      block** as the starting point for BCLK/FSYNC generation.
-- [ ] Write `src/tt_um_tdm.v`:
-  - [ ] `default_nettype none`, standard TT port list, `localparam NUM_SLOTS` (default 4),
-        `localparam SLOT_WIDTH` (default 8), `localparam BCLK_DIV`, and
-        `localparam FRAME_BITS = NUM_SLOTS*SLOT_WIDTH` derived from them.
-  - [ ] **Clock generator** (reused from 04-i2s): counter on `clk` dividing to a BCLK enable;
-        produce `bclk_rise` / `bclk_fall` one-cycle ticks and a registered `bclk` output. Add a
-        **slot/bit counter** spanning `FRAME_BITS`; pulse `fsync` at bit 0 of slot 0 each frame.
-        **All flops clocked by `clk`, gated on these enables — no divided clock drives any flop.**
-  - [ ] **TX mux**: `NUM_SLOTS` holding registers (a `reg [SLOT_WIDTH-1:0] tx_slot [0:NUM_SLOTS-1]`
-        array), written by `load`/`slot_idx`/`slot_val`. Serialize the current slot **MSB-first**
-        on the spec'd BCLK edge, advancing slot 0 → NUM_SLOTS−1 across the frame, onto `sd_out`.
-  - [ ] **RX demux**: sample `sd_in` MSB-first on the matching BCLK edge, assemble each slot's
-        `SLOT_WIDTH` bits and write into a `reg [SLOT_WIDTH-1:0] rx_slot [0:NUM_SLOTS-1]` array
-        indexed by the slot counter; pulse `rx_frame_done` at end of frame. Mux `rx_slot[slot_idx]`
-        onto `uio_out`.
-  - [ ] Drive `uio_oe` per-bit; tie off unused inputs. Document the single-clock rationale and
-        the `NUM_SLOTS` parameterization in the header.
-- [ ] Write `config.yaml`: `DESIGN_NAME: tt_um_tdm`, `VERILOG_FILES: dir::src/tt_um_tdm.v`,
-      `CLOCK_PORT: clk`, `CLOCK_PERIOD: 20`, `FP_SIZING: absolute`,
-      `DIE_AREA: [0, 0, 160, 100]`, `PL_TARGET_DENSITY_PCT: 50`, `PDK: sky130A`.
-- [ ] Write `info.yaml`: `yaml_version: 6`, `top_module: tt_um_tdm`, `clock_hz: 50000000`,
-      `tiles: "1x1"`, full `pinout` map matching the Interface table above; note the default
-      `NUM_SLOTS` and the {slot index, value} load / slot-select readout schemes.
-- [ ] Write `test/test_tdm.py` + `test/Makefile` (`TOPLEVEL = tt_um_tdm`, `MODULE = test_tdm`).
-- [ ] Lint: `nix-shell ~/librelane -p verilator --run 'verilator --lint-only -Wall designs/tdm/src/tt_um_tdm.v'`.
-- [ ] Run cocotb: `cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/tdm/test SIM=verilator'`.
-- [ ] Verify: `.venv/bin/tapewright verify designs/tdm/test/results.xml` → pass.
-- [ ] Harden at default `NUM_SLOTS`:
-      `.venv/bin/tapewright harden designs/tdm/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel`.
-- [ ] Introspect: `.venv/bin/tapewright metrics designs/tdm --latest` and
-      `.venv/bin/tapewright classify designs/tdm --latest`; confirm clean signoff + tile-fit.
-- [ ] **Run the slot-count sweep**: drive `tapewright optimize --sweep` over `NUM_SLOTS`
-      (≥2 values, e.g. 4 and 8), or harden each variant explicitly, recording **area** (and
-      derived throughput = slots/frame) per `NUM_SLOTS`. Capture the area-vs-slots table in
-      `docs/info.md`.
-- [ ] Tile-fit: confirm `fits_tt_tile` at 1×1 for the default `NUM_SLOTS`; note in `docs/info.md`
-      which swept values still fit a single tile.
-- [ ] Write `README.md` (one-paragraph what/how) and `docs/info.md` (TT how-it-works / how-to-test;
-      explain the single-clock / BCLK-as-enable design, the `NUM_SLOTS` parameterization, and
-      include the **area/throughput sweep table**).
-- [ ] Confirm `.venv/bin/pytest -q` is still green.
+- [x] Scaffold `designs/tdm/` from the PWM template; swap `tt_um_tapewright_pwm`/`pwm` →
+      `tt_um_tdm`/`tdm`. Reused the 04-i2s clock-gen block for BCLK/FSYNC.
+- [x] Write `src/tt_um_tdm.v`:
+  - [x] `default_nettype none`, standard TT ports, `parameter NUM_SLOTS` (4), `parameter
+        SLOT_WIDTH` (8), `localparam BCLK_DIV`, `localparam FRAME_BITS = NUM_SLOTS*SLOT_WIDTH`.
+  - [x] **Clock generator** (reused from 04-i2s): counter → `bclk_rise`/`bclk_fall` enables +
+        registered `bclk`; a frame bit counter spanning `FRAME_BITS`; `fsync` pulses at bit 0 of
+        slot 0. **All flops on `clk`, gated on enables — no divided clock drives any flop.**
+  - [x] **TX mux**: `reg [SLOT_WIDTH-1:0] tx_slot [0:NUM_SLOTS-1]`, written by `load`/`slot_idx`/
+        `slot_val`; serialize MSB-first, slot 0 → NUM_SLOTS−1, onto `sd_out`.
+  - [x] **RX demux**: sample `sd_in` MSB-first into `reg [SLOT_WIDTH-1:0] rx_slot [0:NUM_SLOTS-1]`
+        indexed by the slot counter; pulse `rx_frame_done` at end of frame; mux `rx_slot[slot_idx]`
+        onto `{uo_out[7:4], uio_out[7:4]}`.
+  - [x] `uio_oe = 8'b1111_0000`; unused inputs tied off; single-clock + parameterization documented.
+- [x] Write `config.yaml` (CLOCK_PERIOD 20; DIE_AREA [0,0,160,100]; sky130A; sweep note).
+- [x] Write `info.yaml`: `yaml_version: 6`, `top_module: tt_um_tdm`, `tiles: "1x1"`, full pinout
+      with the load / slot-select schemes noted.
+- [x] Write `test/test_tdm.py` + `test/Makefile` (with a `NUM_SLOTS` compile override).
+- [x] Lint clean — `iverilog -Wall -g2012` (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
+- [x] Run cocotb: `make SIM=icarus` (and `NUM_SLOTS=2`): 3/3 PASS each.
+- [x] Verify: `.venv/bin/tapewright verify designs/tdm/test/results.xml` → pass.
+- [ ] Harden at default `NUM_SLOTS`: `tapewright harden designs/tdm/config.yaml ...`. — DEFERRED: runner
+- [ ] Introspect: `tapewright metrics`/`classify designs/tdm --latest`. — DEFERRED: runner
+- [ ] **Slot-count sweep** (`tapewright optimize --sweep` over NUM_SLOTS, area vs slots table in
+      `docs/info.md`). — DEFERRED: runner (functional parameterization proven locally at 4 and 2)
+- [ ] Tile-fit at default `NUM_SLOTS`. — DEFERRED: runner
+- [x] Write `README.md` and `docs/info.md` (single-clock design, `NUM_SLOTS` parameterization,
+      area/throughput sweep table placeholder).
+- [x] Confirm `.venv/bin/pytest -q` is still green.
 
 ## Test plan
 
@@ -137,21 +122,16 @@ cocotb suite (`test/test_tdm.py`), idioms from `test_pwm.py` (`Clock(dut.clk, ..
 `rst_n`, `ClockCycles` / `RisingEdge`, exact assertions). A small behavioral TDM source/sink in
 Python drives/samples the serial waveform on BCLK edges, parameterized by `NUM_SLOTS`:
 
-- [ ] **Frame timing** — measure the FSYNC period (in BCLKs) and assert it equals
-      `NUM_SLOTS · SLOT_WIDTH`; assert FSYNC pulses at the first bit of slot 0 and BCLK divides
-      `clk` by the configured `BCLK_DIV` exactly.
-- [ ] **TX slot-order correctness** — load distinct values into all `NUM_SLOTS` TX slots; sample
-      `sd_out` on the spec'd BCLK edge and assert the bitstream is **slot 0 → NUM_SLOTS−1,
-      MSB-first within each slot**, framed by FSYNC.
-- [ ] **RX demux** — drive `sd_in` with a known full frame from the behavioral source; assert
-      every recovered `rx_slot[i]` (read via `slot_idx`) is **bit-exact** and `rx_frame_done`
-      pulses once per frame.
-- [ ] **Full-frame loopback** — wire `sd_in ← sd_out` in the testbench; push a frame of
-      `NUM_SLOTS` distinct values (including `0x00`, `0xFF`, random) through TX and assert every
-      slot is received intact and in order.
-- [ ] **Re-run at a 2nd `NUM_SLOTS`** — rebuild the design with a different `NUM_SLOTS` and re-run
-      the timing / order / demux / loopback checks to prove the parameterization holds (this is
-      the functional companion to the area sweep).
+- [x] **Frame timing** — FSYNC period == `NUM_SLOTS·SLOT_WIDTH` BCLKs; FSYNC pulses at slot 0;
+      BCLK divides `clk` by `BCLK_DIV` exactly. — `test_frame_timing`
+- [x] **TX slot-order correctness** — loaded distinct values into all slots; `sd_out` is
+      **slot 0 → NUM_SLOTS−1, MSB-first**, framed by FSYNC. — `test_tx_order`
+- [x] **RX demux** — every recovered `rx_slot[i]` is bit-exact and `rx_frame_done` pulses once
+      per frame. — `test_loopback`
+- [x] **Full-frame loopback** — `sd_in ← sd_out`; a frame of distinct values (`0x00`/`0xFF`/random)
+      round-trips intact and in order. — `test_loopback`
+- [x] **Re-run at a 2nd `NUM_SLOTS`** — rebuilt with `NUM_SLOTS=2` (compile override) and re-ran
+      timing/order/demux/loopback — 3/3 PASS, proving the parameterization holds.
 
 ## Out of scope
 
