@@ -1,0 +1,18 @@
+# LibreLane config for tt_um_pdm_cic (work order docs/work/06-pdm-cic.md).
+# Classic flow, SKY130, absolute die sized to a TT 1x1-class tile (~160x100 um).
+DESIGN_NAME: tt_um_pdm_cic
+
+VERILOG_FILES:
+  - dir::src/tt_um_pdm_cic.v
+  - dir::src/cic_decimator.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 20        # 50 MHz
+
+# Note: the chain of N wide integrator adders can pressure timing. If STA fails
+# on the runner, relax PL_TARGET_DENSITY_PCT or pipeline an adder before widening.
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 160, 100]
+PL_TARGET_DENSITY_PCT: 50
+
+PDK: sky130A
