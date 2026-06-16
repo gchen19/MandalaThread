@@ -1,0 +1,17 @@
+# LibreLane config for tt_um_tdm (work order docs/work/05-tdm.md).
+# Classic flow, SKY130, absolute die sized to a TT 1x1-class tile (~160x100 um).
+# NUM_SLOTS/SLOT_WIDTH are module parameters (default 4/8); the area-vs-slots
+# sweep overrides NUM_SLOTS at elaboration (e.g. via tapewright optimize --sweep).
+DESIGN_NAME: tt_um_tdm
+
+VERILOG_FILES:
+  - dir::src/tt_um_tdm.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 20        # 50 MHz
+
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 160, 100]
+PL_TARGET_DENSITY_PCT: 50
+
+PDK: sky130A
