@@ -1,0 +1,60 @@
+# Tiny Tapeout project metadata for tt_um_serv (yaml_version 6, flat pinout).
+project:
+  title: "TapeWright SERV RV32I"
+  author: "George C"
+  discord: ""
+  description: "Vendored SERV bit-serial RV32I core + on-chip ROM firmware + GPIO"
+  language: "Verilog"
+  clock_hz: 40000000
+  # PLACEHOLDER: SERV is likely the first multi-tile design. The ACTUAL tile count
+  # is measured on the runner via `tapewright metrics --latest` and recorded here.
+  tiles: "1x1"
+  top_module: "tt_um_serv"
+  source_files:
+    - "tt_um_serv.v"
+    - "serv/serv_rf_top.v"
+    - "serv/serv_top.v"
+    - "serv/serv_rf_if.v"
+    - "serv/serv_rf_ram.v"
+    - "serv/serv_rf_ram_if.v"
+    - "serv/serv_state.v"
+    - "serv/serv_decode.v"
+    - "serv/serv_immdec.v"
+    - "serv/serv_bufreg.v"
+    - "serv/serv_bufreg2.v"
+    - "serv/serv_ctrl.v"
+    - "serv/serv_alu.v"
+    - "serv/serv_csr.v"
+    - "serv/serv_mem_if.v"
+    - "serv/serv_aligner.v"
+    - "serv/serv_compdec.v"
+
+# Pinout. ROM-cut: uio is reserved for a future QSPI program loader (all inputs).
+pinout:
+  ui[0]: "gpio_in[0] (firmware-readable via load from GPIO_BASE+4)"
+  ui[1]: "gpio_in[1]"
+  ui[2]: "gpio_in[2]"
+  ui[3]: "gpio_in[3]"
+  ui[4]: "gpio_in[4]"
+  ui[5]: "gpio_in[5]"
+  ui[6]: "gpio_in[6]"
+  ui[7]: "gpio_in[7]"
+  uo[0]: "gpio_out[0] (firmware counter, written via store to GPIO_BASE)"
+  uo[1]: "gpio_out[1]"
+  uo[2]: "gpio_out[2]"
+  uo[3]: "gpio_out[3]"
+  uo[4]: "gpio_out[4]"
+  uo[5]: "gpio_out[5]"
+  uo[6]: "gpio_out[6]"
+  uo[7]: "gpio_out[7]"
+  uio[0]: "reserved (future QSPI loader; unused)"
+  uio[1]: "reserved"
+  uio[2]: "reserved"
+  uio[3]: "reserved"
+  uio[4]: "reserved"
+  uio[5]: "reserved"
+  uio[6]: "reserved"
+  uio[7]: "reserved"
+
+# Do not change!
+yaml_version: 6
