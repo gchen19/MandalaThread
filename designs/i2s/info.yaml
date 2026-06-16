@@ -1,0 +1,48 @@
+# Tiny Tapeout project metadata for tt_um_i2s (yaml_version 6, flat pinout map).
+project:
+  title: "TapeWright I2S"
+  author: "George C"
+  discord: ""
+  description: "Philips I2S TX/RX clock-master; BCLK/LRCLK divided from clk (single-clock domain)"
+  language: "Verilog"
+  clock_hz: 50000000
+  tiles: "1x1"
+  top_module: "tt_um_i2s"
+  source_files:
+    - "tt_um_i2s.v"
+
+# Pinout. WIDTH=16 (localparam). The demo load is an 8-bit sample on ui_in,
+# zero-extended left-justified into the WIDTH-bit slot (sample[15:8]=ui_in).
+# The recovered sample's top 8 bits are surfaced: uio_out[7:3]=rx_data[15:11],
+# uo_out[7:5]=rx_data[10:8]. uio[2:0] are inputs, uio[7:3] outputs -> uio_oe=0xF8.
+pinout:
+  # Inputs
+  ui[0]: "sample_in[0]"
+  ui[1]: "sample_in[1]"
+  ui[2]: "sample_in[2]"
+  ui[3]: "sample_in[3]"
+  ui[4]: "sample_in[4]"
+  ui[5]: "sample_in[5]"
+  ui[6]: "sample_in[6]"
+  ui[7]: "sample_in[7]"
+  # Outputs
+  uo[0]: "bclk (divided bit clock waveform)"
+  uo[1]: "lrclk (word select; 0=left frame)"
+  uo[2]: "sd_out (TX serial, MSB-first, 1-BCLK delayed)"
+  uo[3]: "rx_valid (1-cycle pulse per recovered word)"
+  uo[4]: "rx_chan (channel of last recovered word; 0=left)"
+  uo[5]: "rx_data[8]"
+  uo[6]: "rx_data[9]"
+  uo[7]: "rx_data[10]"
+  # Bidirectional
+  uio[0]: "load (input strobe)"
+  uio[1]: "chan_sel (input, 0=left/1=right)"
+  uio[2]: "sd_in (RX serial input)"
+  uio[3]: "rx_data[11]"
+  uio[4]: "rx_data[12]"
+  uio[5]: "rx_data[13]"
+  uio[6]: "rx_data[14]"
+  uio[7]: "rx_data[15]"
+
+# Do not change!
+yaml_version: 6
