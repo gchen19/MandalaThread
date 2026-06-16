@@ -124,3 +124,23 @@ period is **not** a metric — pull `CLOCK_PERIOD` from `resolved.json`.
   (`PYTHONPATH=.../src`); otherwise drive it as a subprocess (the default in
   `tapewright.flow`). Custom-Step import was verified via `PYTHONPATH=src` inside
   the nix-shell.
+
+## Macro / SRAM keys (verified for order 09, sram_demo)
+
+Verified by name against a real LibreLane 3.0.4 resolved config
+(`tests/fixtures/spm_resolved.json`) and the installed PDK:
+
+- **Macro definition (3.x):** `MACROS` — a dict `module -> {gds:[...], lef:[...],
+  lib:{"*":[...]}, nl:[...], instances:{name:{location:[x,y], orientation}}}`.
+  Simpler alternative: `EXTRA_LEFS` / `EXTRA_GDS` / `EXTRA_VERILOG_MODELS`.
+- **PDN over macro:** `PDN_CONNECT_MACROS_TO_GRID` (bool), `PDN_MACRO_CONNECTIONS`
+  (power-pin hookup), `PDN_HORIZONTAL_HALO` / `PDN_VERTICAL_HALO`.
+- **Macro placement halo:** `FP_MACRO_HORIZONTAL_HALO` / `FP_MACRO_VERTICAL_HALO`;
+  fixed placement via `MACROS.<m>.instances.<i>.location` or `MACRO_PLACEMENT_CFG`.
+- **Macro-bearing metrics (emitted even for standard-cell runs, as 0):**
+  `design__instance__count__macros`, `design__instance__area__macros`.
+
+Packaged sky130 SRAM macros ship with the installed sky130A PDK under
+`$PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/{gds,lef,lib,spice,verilog}/`
+(e.g. `sky130_sram_1kbyte_1rw1r_8x1024_8`) — no OpenRAM generation needed.
+The exact PDN/placement *values* still need runner confirmation during hardening.

@@ -92,6 +92,17 @@ def _near_zero_cells(m: RunMetrics) -> bool:
     return n is not None and n < SUSPICIOUS_INSTANCE_COUNT
 
 
+def _has_macro(m: RunMetrics) -> bool:
+    return bool(m.area.macro_count)
+
+
+def _macro_congestion(m: RunMetrics) -> bool:
+    """A hard macro is present AND the run shows a macro-induced symptom:
+    routing congestion (high util / routing DRCs). Macros most often fail the
+    flow via congestion in their halo and routing over/around them."""
+    return _has_macro(m) and _congested(m)
+
+
 # --- proposers -------------------------------------------------------------
 
 def _enable_diode_insertion(m: RunMetrics) -> dict[str, Any]:
@@ -117,6 +128,24 @@ def _lower_utilisation(m: RunMetrics) -> dict[str, Any]:
         return {"FP_CORE_UTIL": max(5, int(current) - 5)}
     except (TypeError, ValueError):
         return {}
+
+
+def _macro_halo_relief(m: RunMetrics) -> dict[str, Any]:
+    """Conservative macro relief: widen the macro placement halo (more keepout +
+    routing room around the macro) and ensure the PDN is connected over it. Key
+    names verified against a real LibreLane 3.0.4 resolved config."""
+    def _bump(key: str, default: int, step: int) -> int:
+        cur = _cfg(m, key, default)
+        try:
+            return int(cur) + step
+        except (TypeError, ValueError):
+            return default + step
+
+    return {
+        "FP_MACRO_HORIZONTAL_HALO": _bump("FP_MACRO_HORIZONTAL_HALO", 10, 5),
+        "FP_MACRO_VERTICAL_HALO": _bump("FP_MACRO_VERTICAL_HALO", 10, 5),
+        "PDN_CONNECT_MACROS_TO_GRID": True,
+    }
 
 
 # --- the seeded recipe table ----------------------------------------------
@@ -168,6 +197,21 @@ RECIPES: list[FixRecipe] = [
         "optimised away — a design bug, not a flow bug. Flag for human review.",
         config_vars=[],
         auto=False,
+    ),
+    FixRecipe(
+        name="macro_halo_relief",
+        description="Hard macro present with routing congestion around it",
+        detects=_macro_congestion,
+        propose=_macro_halo_relief,
+        rationale="A placed macro that congests usually needs a wider halo "
+        "(keepout + routing room around the macro) and the PDN connected over it; "
+        "widen the macro halo a conservative 5µm and ensure PDN-over-macro before "
+        "touching utilisation.",
+        config_vars=[
+            "FP_MACRO_HORIZONTAL_HALO",
+            "FP_MACRO_VERTICAL_HALO",
+            "PDN_CONNECT_MACROS_TO_GRID",
+        ],
     ),
 ]
 

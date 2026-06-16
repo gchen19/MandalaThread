@@ -72,6 +72,11 @@ class Area:
     cell_area_um2: Optional[float] = None
     utilization_pct: Optional[float] = None  # placement utilisation, 0-100
     instance_count: Optional[int] = None
+    # Hard-macro accounting (order 09): a macro-bearing run reports how many
+    # macros it places and their total area, so tile-fit can be honest about a
+    # die dominated by a macro. Both None/0 for a standard-cell-only run.
+    macro_count: Optional[int] = None
+    macro_area_um2: Optional[float] = None
 
 
 @dataclass

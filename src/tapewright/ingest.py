@@ -94,6 +94,46 @@ def timing_from_metrics(metrics: dict[str, Any]) -> Timing:
     )
 
 
+def macro_area_from_metrics(metrics: dict[str, Any]) -> Optional[float]:
+    """Total placed-macro area, from whichever structured key the flow emits.
+
+    Macro-area metric naming varies across OpenROAD/LibreLane builds, so we try
+    a few known surfaces and fall back to None (a standard-cell-only run emits
+    none of them). Confirm the exact key on the runner during sub-deliverable C.
+    """
+    for key in (
+        "design__instance__area__macros",
+        "design__macro__area",
+        "floorplan__design__macro__area",
+    ):
+        v = _num(metrics, key)
+        if v is not None:
+            return v
+    return None
+
+
+def macro_count_from_resolved(resolved: dict[str, Any]) -> Optional[int]:
+    """Number of placed macro instances, from the resolved config's MACROS dict.
+
+    LibreLane 3.x stores macros under ``MACROS`` (module -> {gds, lef, instances}).
+    We count instances across all macro modules. Returns 0 when MACROS is
+    present-but-empty (a standard-cell run) and None when the key is absent.
+    """
+    macros = resolved.get("MACROS")
+    if macros is None:
+        return None
+    if not isinstance(macros, dict):
+        return 0
+    total = 0
+    for spec in macros.values():
+        insts = spec.get("instances") if isinstance(spec, dict) else None
+        if isinstance(insts, dict):
+            total += len(insts)
+        else:
+            total += 1  # a macro declared without explicit instances still counts
+    return total
+
+
 def area_from_metrics(metrics: dict[str, Any]) -> Area:
     util = _num(metrics, "design__instance__utilization")
     return Area(
@@ -102,6 +142,8 @@ def area_from_metrics(metrics: dict[str, Any]) -> Area:
         cell_area_um2=_num(metrics, "design__instance__area"),
         utilization_pct=None if util is None else round(util * 100, 4),
         instance_count=_int(metrics, "design__instance__count"),
+        macro_count=_int(metrics, "design__instance__count__macros"),
+        macro_area_um2=macro_area_from_metrics(metrics),
     )
 
 
@@ -205,9 +247,15 @@ def ingest_run(
         except (TypeError, ValueError):
             pass
 
+    area = area_from_metrics(metrics)
+    # Macro count comes from the metric (design__instance__count__macros); if the
+    # flow didn't emit it, fall back to counting the resolved config's MACROS.
+    if area.macro_count is None:
+        area.macro_count = macro_count_from_resolved(resolved)
+
     return RunMetrics(
         timing=timing,
-        area=area_from_metrics(metrics),
+        area=area,
         routing=routing_from_metrics(metrics),
         signoff=signoff_from_metrics(metrics),
         power=power_from_metrics(metrics),
