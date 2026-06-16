@@ -1,0 +1,16 @@
+# LibreLane config for tt_um_uart (work order docs/work/01-uart.md).
+# Classic flow, SKY130, absolute die sized to a TT 1x1-class tile (~160x100 um).
+DESIGN_NAME: tt_um_uart
+
+VERILOG_FILES:
+  - dir::src/tt_um_uart.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 20        # 50 MHz
+
+# Fixed die sized to a single Tiny Tapeout tile.
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 160, 100]
+PL_TARGET_DENSITY_PCT: 50
+
+PDK: sky130A
