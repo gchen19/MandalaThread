@@ -7,7 +7,43 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-06-15
+
+Completes the post-bootstrap roadmap (Phases **P1–P4**; see [`docs/roadmap.md`](docs/roadmap.md)).
+This turns the M0–M3 bootstrap into a **trustworthy, observable, judgment-driven** loop that
+**optimizes** rather than merely closes, **verifies RTL first**, and spans **multiple PDKs**
+and a richer **MCP** surface.
+
+**Reproducibility pins** (per [`RELEASING.md`](RELEASING.md)): silicon-relevant artifacts use
+LibreLane **3.0.4** (nix-eda) and PDK **SKY130A** (ciel). The GF180MCU and IHP SG13G2 profiles
+are carried as data (`tapewright.pdk`); only sky130 is `validated` (see D-010).
+
 ### Added
+- **Run + trajectory report cards (roadmap P1a):** `tapewright report` renders a visual
+  report card for a run; the flow **auto-emits one at the end of every run**; iterate loops
+  also get a **trajectory card** showing the per-iteration metric path. Covered by
+  `tests/test_report.py`.
+- **Typed flow-error classification → recoverable recipes (roadmap P1b):** the iterate loop
+  classifies *tool/flow* errors (not just metric violations) into typed, **recoverable**
+  categories and maps them to fix recipes, so a crashed step can be retried with a targeted
+  change instead of aborting. Covered by `tests/test_iterate.py`.
+- **Regression guard + persistent run history (roadmap P1c):** every run is recorded to a
+  persistent per-design history under `.tapewright/`; `tapewright history` / `diff` expose it,
+  and a **regression guard** flags a metric moving backwards across runs. Covered by
+  `tests/test_guard.py` and `tests/test_history.py`.
+- **Judgment layer (roadmap P2):** when the deterministic recipe table **escalates**, a
+  judgment layer (LLM or heuristic) proposes a **bounded** fix for the escalation rather than
+  looping or giving up — the harness differentiator. Covered by `tests/test_judgment.py`.
+- **PPA optimization mode (roadmap P3a):** `tapewright optimize` runs a **Pareto sweep** that
+  pushes *past* first signoff closure toward better power/performance/area, not just a passing
+  run. Covered by `tests/test_optimize.py`.
+- **Verification gate (roadmap P3b):** `tapewright verify` ingests a cocotb/JUnit result to
+  typed pass/fail and a **pre-harden gate fails fast on broken RTL**, so a hardening run is
+  never spent on a design that does not pass its testbench. Covered by `tests/test_verify.py`.
+- **`tapewright tt-submit` (roadmap P4a):** scaffold a Tiny Tapeout submission bundle
+  (`info.yaml`, gate-level harness, `tt-gds-action` workflow) from a design, ready to drop
+  into a `ttsky-verilog-template` repo; `--pdk` emits the correct gate-level cell models.
+  Covered by `tests/test_ttsubmit.py`.
 - **Richer MCP surface (roadmap P4c):** run artifacts as MCP **resources** —
   `tapewright://report/{path}` (a run's Markdown report card; new
   `report.report_card_markdown`) and `tapewright://gds-preview/{path}` (the layout
@@ -67,5 +103,6 @@ signoff.
   `designs/tt_um_tapewright_pwm/tt-submission/`.
 - Harness CI (`.github/workflows/ci.yml`) running the pytest suite.
 
-[Unreleased]: https://github.com/gchen19/TapeWright/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/gchen19/TapeWright/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/gchen19/TapeWright/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/gchen19/TapeWright/releases/tag/v0.0.1
