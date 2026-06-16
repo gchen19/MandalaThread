@@ -1,0 +1,49 @@
+# Tiny Tapeout project metadata for tt_um_i2c (yaml_version 6, flat pinout map).
+project:
+  title: "TapeWright I2C"
+  author: "George C"
+  discord: ""
+  description: "7-bit I2C, master + slave, true open-drain SDA/SCL on uio pins"
+  language: "Verilog"
+  clock_hz: 50000000
+  tiles: "1x1"
+  top_module: "tt_um_i2c"
+  source_files:
+    - "tt_um_i2c.v"
+
+# Pinout. The 7-bit I2C address is a localparam (I2C_ADDR=0x42) on this tile —
+# there are no address pins; the master targets it and the slave answers to it.
+# tx_byte is the whole ui_in latched at start (master) / address-match (slave);
+# rx_byte is presented on uo_out. done/ack/bus_busy are push-pull status outputs
+# relocated to uio[2:4] so the open-drain contract applies only to uio[1:0].
+pinout:
+  # Inputs
+  ui[0]: "role (1=master, 0=slave)"
+  ui[1]: "start (master strobe)"
+  ui[2]: "rw (0=write, 1=read)"
+  ui[3]: "reserved (tie 0); also latched into tx_byte[3]"
+  ui[4]: "tx_byte[4]"
+  ui[5]: "tx_byte[5]"
+  ui[6]: "tx_byte[6]"
+  ui[7]: "tx_byte[7]"
+  # Outputs
+  uo[0]: "rx_byte[0]"
+  uo[1]: "rx_byte[1]"
+  uo[2]: "rx_byte[2]"
+  uo[3]: "rx_byte[3]"
+  uo[4]: "rx_byte[4]"
+  uo[5]: "rx_byte[5]"
+  uo[6]: "rx_byte[6]"
+  uo[7]: "rx_byte[7]"
+  # Bidirectional
+  uio[0]: "SCL (open-drain: oe=1,out=0 drive low / oe=0 release)"
+  uio[1]: "SDA (open-drain: oe=1,out=0 drive low / oe=0 release)"
+  uio[2]: "done (push-pull output)"
+  uio[3]: "ack (push-pull output, last 9th-bit result)"
+  uio[4]: "bus_busy (push-pull output)"
+  uio[5]: ""
+  uio[6]: ""
+  uio[7]: ""
+
+# Do not change!
+yaml_version: 6
