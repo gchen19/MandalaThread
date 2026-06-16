@@ -13,11 +13,14 @@ Third project in the Hephaestus ecosystem, alongside **SilkRoute** (KiCad MCP) a
 **DriftPin** (FreeCAD MCP). See [`tapewright-spec.md`](tapewright-spec.md) for the
 full brief and [`docs/`](docs/) for the ecosystem assessment, decisions, and setup.
 
-## Status (2026-06-15)
+## Status (2026-06-16)
 
-Bootstrapped on Linux x86-64; **M0–M5 done** and the **post-M5 roadmap (P1–P4) complete** —
-the TT signoff gate is **green** and the loop now self-recovers, judges, optimizes, and spans
-multiple PDKs.
+Bootstrapped on Linux x86-64; **M0–M5 done**, the **post-M5 roadmap (P1–P4) complete**, and the
+**post-roadmap arcs landed** — released as **v0.1.0**. The TT signoff gate is **green on stock
+GitHub-hosted CI**, the loop self-recovers, judges, optimizes, and spans multiple PDKs, and a
+**peripheral design library** (UART, SPI, I²C, I²S, TDM, PDM-CIC, Δ-Σ ADC, SERV RV32I, SRAM macro)
+now exercises it across tristate/bidir I/O, multi-clock, decimation filters, multi-tile floorplans,
+real firmware in sim, and macro placement.
 
 **Foundation — M0–M5 (the digital flow + first silicon):**
 
@@ -56,11 +59,29 @@ multiple PDKs.
   SG13G2 profiles with per-PDK recipe-validation caveats (D-010); and a **richer MCP surface**
   exposes run artifacts as resources plus `compare_runs` and an `explain_violation` prompt.
 
-**121 unit tests green** (ingest against real spm data; antenna→clean, congestion→clean and
-second-PDK convergence; regression guard, judgment, optimize, history, PDK profiles, and the MCP
-surface). See the first silicon target in [`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/),
-the recovery demo in [`designs/congestion_demo/`](designs/congestion_demo/), and the multi-PDK
-breadth demo in [`designs/gf180_demo/`](designs/gf180_demo/).
+**Post-roadmap arcs ([`docs/backlog.md`](docs/backlog.md)) — shipped in v0.1.0:**
+
+- ✅ **Arc 5 — release hygiene.** CHANGELOG backfilled across P1–P4; version cut to **0.1.0**
+  with the LibreLane 3.0.4 / SKY130A pins recorded.
+- ✅ **Arc 1 — first silicon (CI).** The TT gate runs **green on stock GitHub-hosted runners**
+  (`gds`/`precheck`/`gl_test`/`viewer`) for the template repo
+  [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm); the only step left is the human
+  shuttle submit + pay before **2026-09-07** (D-009; tracked in issue #33). Runbook:
+  [`docs/arc1-first-silicon.md`](docs/arc1-first-silicon.md).
+- ◑ **Arc 2 — live multi-PDK validation.** Harness + golden-regression scaffolding staged
+  ([`docs/multi-pdk-validation.md`](docs/multi-pdk-validation.md)); promoting GF180MCU/IHP to
+  `validated` awaits a live close on a nix/Docker runner (the flag is never flipped without proof).
+- ✅ **Arc 4 — analog/MS/RF decision.** **ADR D-011** scopes an opt-in *assist* extension
+  (orchestrate ngspice/Xyce/Magic/Netgen; never auto-layout) with a clear in/out recommendation.
+
+**129 unit tests green** (+1 skipped — the staged GF180 live-validation regression): ingest
+against real spm data; antenna→clean, congestion→clean and second-PDK convergence; regression
+guard, judgment, optimize, history, PDK profiles, and the MCP surface. Designs: the first-silicon
+target [`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/), the recovery demo
+[`designs/congestion_demo/`](designs/congestion_demo/), the multi-PDK demo
+[`designs/gf180_demo/`](designs/gf180_demo/), and a **peripheral library** (`uart`, `spi`, `i2c`,
+`i2s`, `tdm`, `pdm_cic`, `ds_adc`, `serv_riscv`, `sram_demo`) built from the scoped work orders in
+[`docs/work/`](docs/work/).
 
 ## Architecture
 
@@ -194,28 +215,32 @@ RTL + config (YAML)
 Everything above is exposed two ways: the `tapewright` **CLI** and an **MCP server**
 (`tapewright-mcp`) for agents.
 
-### Running the gate on your own hardware
+### Running the gate (GitHub-hosted or self-hosted)
 
-The `tt-gds-action` gate can run on a **self-hosted GitHub Actions runner** so the heavy
-silicon work executes locally: `gds` / `gl_test` / `viewer` run on the runner (it needs
-Docker for LibreLane and a writable `/home/runner/pdk`), while the nix-based `precheck` runs
-GitHub-hosted — its single-user nix install can't coexist with a host's root-owned multi-user
-nix, and containerizing it proved fragile. The full runner setup and rationale are in the
-[`my-tt-pwm` README](https://github.com/gchen19/my-tt-pwm).
+The `tt-gds-action` gate runs **green on stock GitHub-hosted runners** (the Tiny Tapeout default)
+for [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm) — `gds` / `precheck` / `gl_test` /
+`viewer` all pass on `ubuntu-24.04` (backlog Arc 1). It can alternatively run on a **self-hosted
+runner** so the heavy silicon work executes locally: `gds` / `gl_test` / `viewer` on the runner
+(it needs Docker for LibreLane and a writable `/home/runner/pdk`), while the nix-based `precheck`
+stays GitHub-hosted — its single-user nix install can't coexist with a host's root-owned
+multi-user nix. Both variants live in the [`my-tt-pwm` README](https://github.com/gchen19/my-tt-pwm)
+and its git history.
 
 ## Scope & roadmap
 
 TapeWright is **digital RTL→GDSII** by design. The post-M5 phased plan (P1–P4, **complete**)
-is in [`docs/roadmap.md`](docs/roadmap.md); architecture decisions are logged as ADRs in
-[`docs/decisions.md`](docs/decisions.md).
+is in [`docs/roadmap.md`](docs/roadmap.md); the post-roadmap arcs (first silicon, live multi-PDK,
+analog, release) are in [`docs/backlog.md`](docs/backlog.md); architecture decisions are logged as
+ADRs in [`docs/decisions.md`](docs/decisions.md).
 
-**Mixed-signal / analog / RF.** Out of scope today (spec §7: no analog/RF auto-place-and-route —
-no open tool does it turnkey). But TapeWright's structured-data + closed-loop + judgment
-discipline maps well onto the *automatable* parts of analog — simulation-driven sizing sweeps,
-corner/Monte-Carlo analysis, and DRC/LVS signoff. What an opt-in *assistive* (never
-auto-layout) extension would take — open tools, gaps, a phased path, and PDK choice
-(IHP SG13G2 for RF) — is analyzed in
-[`docs/mixed-signal-analog-rf.md`](docs/mixed-signal-analog-rf.md).
+**Mixed-signal / analog / RF.** Digital auto-place-and-route stays the only automated path
+(spec §7: no open tool does analog/RF P&R turnkey). **ADR D-011** records the decision to pursue
+analog/MS/RF only as an opt-in *assist* extension — orchestrating open simulation (ngspice/Xyce),
+physical verification (Magic/Netgen/KLayout), and (for RF) EM, with the same structured-data +
+closed-loop + judgment discipline, and **never** auto-laying-out analog. The evidence, open-tool
+gaps, phased path, and PDK choice (IHP SG13G2 for RF) are in
+[`docs/mixed-signal-analog-rf.md`](docs/mixed-signal-analog-rf.md); the decision is **D-011** in
+[`docs/decisions.md`](docs/decisions.md).
 
 ## Contributing & governance
 
