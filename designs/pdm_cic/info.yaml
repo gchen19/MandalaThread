@@ -1,0 +1,48 @@
+# Tiny Tapeout project metadata for tt_um_pdm_cic (yaml_version 6, flat pinout).
+project:
+  title: "TapeWright PDM mic + CIC"
+  author: "George C"
+  discord: ""
+  description: "PDM microphone front-end: divided PDM clock + CIC decimator to PCM"
+  language: "Verilog"
+  clock_hz: 50000000
+  tiles: "1x1"
+  top_module: "tt_um_pdm_cic"
+  source_files:
+    - "tt_um_pdm_cic.v"
+    - "cic_decimator.v"
+
+# Pinout. R=32, N=2, M=1 (localparams) -> ACC_W=11-bit PCM, DC gain 1024.
+# The 11-bit sample is read over uo_out in two bytes via byte_sel (ui_in[0]):
+# byte_sel=0 -> sample[7:0]; byte_sel=1 -> {5'b0, sample[10:8]}.
+pinout:
+  # Inputs
+  ui[0]: "byte_sel (0=low byte, 1=high byte of last PCM sample)"
+  ui[1]: ""
+  ui[2]: ""
+  ui[3]: ""
+  ui[4]: ""
+  ui[5]: ""
+  ui[6]: ""
+  ui[7]: ""
+  # Outputs
+  uo[0]: "pcm_byte[0]"
+  uo[1]: "pcm_byte[1]"
+  uo[2]: "pcm_byte[2]"
+  uo[3]: "pcm_byte[3]"
+  uo[4]: "pcm_byte[4]"
+  uo[5]: "pcm_byte[5]"
+  uo[6]: "pcm_byte[6]"
+  uo[7]: "pcm_byte[7]"
+  # Bidirectional
+  uio[0]: "pdm_clk (generated clock output)"
+  uio[1]: "pdm_data (1-bit PDM input, sampled on pdm_clk rising edge)"
+  uio[2]: ""
+  uio[3]: ""
+  uio[4]: ""
+  uio[5]: ""
+  uio[6]: ""
+  uio[7]: ""
+
+# Do not change!
+yaml_version: 6
