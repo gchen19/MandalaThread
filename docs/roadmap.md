@@ -170,3 +170,10 @@ Expose run artifacts as MCP **resources** and broaden the agent-facing surface (
 Record any architectural choices made along the way as ADRs in
 [`docs/decisions.md`](decisions.md), and bump the milestone status in
 [`tapewright-spec.md`](../tapewright-spec.md) §8 as phases complete.
+
+## After the roadmap
+
+P1–P4 are complete and merged. The *optional* directions beyond this roadmap — first
+silicon (TTSKY26c), live multi-PDK validation, in-process LibreLane Steps, analog/IHP,
+and release hygiene — are written up as independently selectable arcs in
+[`backlog.md`](backlog.md), each scoped for a future session or Ralph loop.

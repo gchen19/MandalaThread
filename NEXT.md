@@ -45,23 +45,26 @@ pdk`. **MCP:** introspection (+ `pdk_profiles`, `compare_runs`) +
 
 ## Next actions — roadmap complete; pick one (all optional)
 
-The phased roadmap P1–P4 is **done and merged**. Nothing below is required for any milestone:
+The phased roadmap P1–P4 is **done and merged**. Nothing below is required for any milestone.
+**Each is scoped as a pick-up-able arc in [`docs/backlog.md`](docs/backlog.md)** — goal, task
+checklist, acceptance, blockers, and a suggested Ralph-loop framing + completion-promise:
 
-1. *(External)* **physical shuttle:** commit the design in the TT web app before the
-   **TTSKY26c deadline 2026-09-07** (D-009). The submission bundle scaffolds via
-   `tapewright tt-submit designs/tt_um_tapewright_pwm --out <dir>`.
-2. *(New arc)* a fresh capability beyond the current roadmap, e.g.: **live multi-PDK**
-   hardening on GF180/IHP hardware (turns the P4b `validated=False` flags green),
-   an **in-process LibreLane Step** path (custom steps without the nix subprocess),
-   or **analog/IHP** validation (spec §7 is currently out of scope).
-3. *(Polish)* fold the P1–P4a CHANGELOG backlog (P1/P2/P3/P4a aren't itemised under
-   `[Unreleased]` yet — only M4/M5, P4b, P4c are) and cut a `0.1.0` tag per `RELEASING.md`.
+1. **Arc 1 — first silicon:** the TTSKY26c physical shuttle, deadline **2026-09-07** (D-009);
+   `tapewright tt-submit designs/tt_um_tapewright_pwm --out <dir>` scaffolds the bundle.
+2. **Arc 2 — live multi-PDK:** harden live on GF180/IHP and flip the P4b `validated=False`
+   flags green. **Arc 3 — in-process LibreLane Step** path (custom steps, no nix subprocess,
+   wiring `steps/annotate.py` + `tiles.py` into the flow). **Arc 4 — analog/IHP** spike
+   (spec §7 out of scope today; ADR first).
+3. **Arc 5 — release hygiene:** backfill the P1/P2/P3/P4a CHANGELOG entries (only M4/M5,
+   P4b, P4c are itemised under `[Unreleased]`) and cut a tag per `RELEASING.md`. *Fully
+   loopable — the best first loop to run.*
 
 ## Map
 
 | Where | What |
 |---|---|
 | [`docs/roadmap.md`](docs/roadmap.md) | post-M5 phased plan (P1–P4 ✅), phase status table |
+| [`docs/backlog.md`](docs/backlog.md) | post-roadmap optional arcs (1–5), scoped for a Ralph loop |
 | `tapewright-spec.md` | implementation brief + milestone status (§8) |
 | `docs/decisions.md` | D-001..D-010 (accepted; D-010 = multi-PDK as data) |
 | `src/tapewright/` | package — core: models, ingest, config, patterns, iterate, flow, verify, tiles, steps, mcp_server, cli; **post-M5:** `report`, `guard`, `history`, `judgment`, `optimize`, `ttsubmit`, `pdk` |

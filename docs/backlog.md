@@ -1,0 +1,244 @@
+# TapeWright — Post-Roadmap Backlog (Future Arcs)
+
+> **Context.** The phased roadmap [`roadmap.md`](roadmap.md) **P1–P4 is complete and
+> merged** (`tapewright-spec.md` §8, decisions through D-010). Nothing below is required
+> for any milestone — these are the *optional* directions and capability arcs from
+> `NEXT.md`, written up so a future session (or a Ralph loop) can pick one up, scope it,
+> and execute without re-deriving the plan.
+>
+> This file is the companion to `roadmap.md`: same house style (goal → scope → acceptance),
+> but each entry is an **independently selectable arc**, not a sequenced phase. Pick by
+> appetite and what's unblocked, not by order.
+
+## How to drive an arc with a Ralph loop
+
+Each arc is shaped to be loop-consumable. To run one:
+
+```
+/ralph-loop:ralph-loop "read docs/backlog.md, work the next unblocked task of Arc <N>,
+  tick its checklist + update the Arc status table, open a PR per logical unit and STOP
+  at the PR (a human merges), and output the completion-promise only when the arc's
+  Acceptance is fully met" --completion-promise "<the arc's completion phrase>"
+```
+
+Invariants every loop must honor (learned this repo's way — see the memories below):
+
+- **Workflow:** branch → green-CI PR → **human merge**. Do **not** self-merge to `main`
+  unless the user explicitly says so. Stacked PRs: retarget the child's base *before*
+  deleting the parent's branch, or merging the parent auto-closes the child un-reopenably.
+  (memory `autonomous-pr-merge-blocked`)
+- **Live LibreLane is sandbox-only on the dev box** (host nix). Any task needing a *live*
+  flow run is **blocked** outside the Docker / self-hosted-runner path — the loop must
+  **declare that blocker**, not fake a run. (memory `tt-gate-local-runner`)
+- **Always set a `--completion-promise`** so the arc actually terminates. Each arc below
+  proposes one. A loop with no promise runs forever (this repo's P4 loop did — it kept
+  re-firing after the work was done because the only step left was a human merge).
+- Keep each change **conservative + auditable**, recipes don't auto-apply PPA tradeoffs,
+  build on LibreLane's structured surfaces — the roadmap Principles still hold.
+
+## Arc status
+
+| Arc | Theme | Status | Loop-suitable? | Gating blocker |
+|---|---|---|---|---|
+| **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
+| **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ☐ not started | Code yes; live run blocked | Live LibreLane (Docker/runner) + GF180/IHP PDKs installed |
+| **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env |
+| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ☐ not started | Research spike only | Needs a spec amendment (new ADR); large |
+| **5 — Release hygiene (0.1.0)** | CHANGELOG backfill + tag | ☐ not started | **Yes — fully** | None (pure repo work) |
+
+---
+
+## Arc 1 — First physical silicon via Tiny Tapeout `TTSKY26c`
+
+**Goal.** Actually tape out `tt_um_tapewright_pwm` on the SKY130 TTSKY26c shuttle (D-009),
+turning the "optional capstone" into real silicon.
+
+**Why / why optional.** It's the proof-in-silicon of the whole harness, but no milestone
+depends on it and it costs money + a human in the loop. **Deadline 2026-09-07** (re-confirm
+~2 weeks out on the live TT calculator, per D-009).
+
+**Scope (checklist).**
+- [ ] `tapewright tt-submit designs/tt_um_tapewright_pwm --out build/tt-submission` and
+      review the warnings (sky130 is validated → expect none).
+- [ ] Create a repo **from** `TinyTapeout/ttsky-verilog-template`; copy the bundle over it.
+- [ ] Get the `gds` / `precheck` / `gl_test` / `viewer` jobs green **on GitHub-hosted**
+      runners (the existing `gchen19/my-tt-pwm` gate is green on the *self-hosted* runner;
+      this confirms it on stock infra). `precheck` already runs GitHub-hosted today.
+- [ ] **[human]** Submit the project in the TT web app and pay before the deadline.
+- [ ] Record the submission (shuttle, commit SHA, LibreLane + PDK versions) in a release
+      note / `docs/` and reference it from `decisions.md` (close the D-009 capstone).
+
+**Acceptance.** The TT gate is green on GitHub-hosted CI for a template-derived repo **and**
+the project is confirmed submitted in the TTSKY26c shuttle.
+
+**Dependencies & blockers.** Code is ready (`tt-submit`, P4a). Hard human gates: the
+web-app submission and payment. A loop can take this through "gate green on GitHub-hosted"
+and then **must stop and declare the human-submit blocker**.
+
+**Ralph-loop framing.** Loop the scaffold→push→CI-green portion only.
+`--completion-promise "TT gate green on GitHub-hosted CI; submission handed off to a human"`.
+
+**Effort.** Small (code) + external coordination.
+
+---
+
+## Arc 2 — Live multi-PDK validation (flip the P4b `validated` flags)
+
+**Goal.** Harden a design **clean, live** on GF180MCU (and ideally IHP SG13G2) through the
+real LibreLane flow, then turn `PdkProfile.validated` `False → True` for that PDK and re-tune
+any recipe threshold that actually differs. P4b built the PDK-as-data scaffolding and a
+deterministic test; this makes it real.
+
+**Why / why optional.** Removes the "best-effort / unvalidated" caveat the loop currently
+prints on non-sky130 runs. Valuable for credibility; not required for any milestone.
+
+**Scope (checklist).**
+- [ ] Install GF180MCU (and/or IHP SG13G2) via `ciel` under `--pdk-root`.
+- [ ] Run `tapewright iterate designs/gf180_demo/config.yaml --librelane-repo … --pdk-root …`
+      live; capture the run + report card.
+- [ ] Confirm the recipe mechanics behave on GF180 (the congestion util-step, the resizer
+      passes, the clock-relax escalation) — these are flow-level vars, so they *should*
+      port; record any threshold that needs a per-PDK value.
+- [ ] If thresholds differ, use the existing `validated_pdks` hooks: add the PDK to a
+      recipe's `validated_pdks` only after it's proven, and/or add per-PDK constants. Keep
+      `recipe_pdk_warning` honest.
+- [ ] Flip `gf180mcu` (then `ihp-sg13g2`) `validated=True` in `pdk.py`; update the
+      `test_pdk.py` expectations and add a recorded golden/regression for the live close.
+- [ ] Update D-010 / `roadmap.md` P4b note to record the PDK as validated.
+
+**Acceptance.** `gf180_demo` hardens clean live; `pdk.is_validated("gf180mcuD")` is `True`;
+`classify` shows no PDK warning for a GF180 run; a regression locks it in.
+
+**Dependencies & blockers.** **Live LibreLane** (sandbox-only host nix → needs the Docker /
+self-hosted path; memory `tt-gate-local-runner`) and the PDKs installed. The code/test/flag
+changes are loopable; the *live run* gates the flag flip.
+
+**Ralph-loop framing.** Two-stage: (a) a loop that prepares the validation harness + golden
+scaffolding (no live run), then (b) a human/Docker live run, then (c) a loop that ingests
+the live result and flips the flags.
+`--completion-promise "gf180mcu hardens clean live and is marked validated with a regression"`.
+
+**Effort.** Medium; gated on environment.
+
+---
+
+## Arc 3 — In-process LibreLane Step path (custom Steps without the nix subprocess)
+
+**Goal.** Run the flow **in-process** via `librelane.flows.Flow` (instead of the
+`nix-shell librelane …` subprocess in `flow.py`), so TapeWright's own Steps — the
+metric-annotation Step in `steps/annotate.py` and a tile-fit gate built on `tiles.py` — run
+*inside* the flow and write into the typed `State`/metrics.
+
+**Why / why optional.** `flow.py` already shells out (and supports `use_nix=False` for
+running on `PATH`). An in-process `Flow` unlocks custom Steps in the real pipeline — the
+spec §3.2 capability that `steps/annotate.py` currently only *proves* in isolation. Nice
+architectural depth; nothing depends on it.
+
+**Scope (checklist).**
+- [ ] Add an in-process runner alongside `LibreLaneRunner` (e.g. a `Flow.factory`-built
+      Classic flow + registered TapeWright Steps), used when running inside the env.
+- [ ] Wire `make_metric_annotation_step()` into that flow; confirm `tapewright__annotation`
+      appears in the run's `metrics.json` → ingested model.
+- [ ] Promote `tiles.fits_tt_tile` into a real gate Step (fail/annotate when the die
+      overruns the tile budget), not just a post-hoc check.
+- [ ] Keep the subprocess path as default; the in-process path is opt-in (needs the env).
+- [ ] Unit-test with a stubbed `Flow`/`Step` so it runs without `librelane` installed
+      (mirror the lazy-import discipline in `steps/annotate.py`).
+- [ ] Record the API specifics in `docs/librelane-api-notes.md`.
+
+**Acceptance.** A design hardens via the in-process path with a TapeWright Step in the
+pipeline whose output shows up in the typed metrics; a stubbed unit test covers the wiring.
+
+**Dependencies & blockers.** Must run **inside the LibreLane Nix env** for the live half;
+the wiring + stubbed tests are loopable anywhere. API is documented
+(`docs/librelane-api-notes.md`, confirmed 3.0.4).
+
+**Ralph-loop framing.** Loop the runner + Step-wiring + stubbed tests; defer the live
+in-env smoke to a Docker/runner pass.
+`--completion-promise "in-process flow runs a TapeWright Step into typed metrics; stubbed test green"`.
+
+**Effort.** Medium.
+
+---
+
+## Arc 4 — Analog / IHP SG13G2 BiCMOS (research spike, then decide)
+
+**Goal.** Explore extending TapeWright beyond pure-digital to IHP SG13G2's analog/BiCMOS
+strength — at minimum a scoping spike that decides *whether and how* (mixed-signal flow,
+analog-aware metrics, a different signoff oracle).
+
+**Why / why optional.** spec §7 marks analog **out of scope** and D-009 notes IHP's
+strength is BiCMOS/analog/RF. This is a genuine scope expansion, not a feature — so it
+starts as research and a decision, not code.
+
+**Scope (checklist).**
+- [ ] **Spike first:** what does an open analog/mixed-signal flow on SG13G2 look like
+      (tools, signoff, what "clean" means)? What of TapeWright's model/ingest/recipes
+      survives, and what's net-new?
+- [ ] Write an ADR (D-011) deciding in/out and the shape if in. Amend spec §7 if scope
+      changes.
+- [ ] *(only if accepted)* a thin proof: ingest one analog run's structured surfaces into
+      a typed view; no recipe/judgment work until the model exists.
+
+**Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
+metrics ingested into a typed model.
+
+**Dependencies & blockers.** Research-heavy; needs the IHP analog toolchain and a spec
+decision. **Largest, least-defined arc** — don't start it before Arc 2 proves digital IHP.
+
+**Ralph-loop framing.** Loop the *research spike + ADR draft* only (read-only / docs); the
+implementation is a fresh roadmap, not a loop item.
+`--completion-promise "D-011 drafted with evidence and a clear in/out recommendation"`.
+
+**Effort.** Large / open-ended.
+
+---
+
+## Arc 5 — Release hygiene: CHANGELOG backfill + cut a tag
+
+**Goal.** Make `CHANGELOG.md` complete and cut the next release per `RELEASING.md`.
+
+**Why / why optional.** `[Unreleased]` currently itemises only M4/M5 and P4b/P4c — **P1,
+P2, P3, and P4a are not written up** even though they're merged. A clean changelog + tag
+makes the finished roadmap citable/reproducible. Pure hygiene; nothing depends on it.
+
+**Scope (checklist).**
+- [ ] Backfill `[Unreleased]` from git history / merged PRs (#6–#14: report cards,
+      flow-error recovery, regression guard + history, judgment layer, PPA optimize,
+      verification gate, tt-submit).
+- [ ] Decide the version: next `0.0.x` (RELEASING says pre-1.0 is `0.0.x`, best-effort) vs.
+      `0.1.0` to mark "roadmap P1–P4 done." Recommend **0.1.0** with a one-line rationale;
+      confirm with the maintainer in the PR.
+- [ ] Follow the `RELEASING.md` checklist: move `[Unreleased]` → `[X.Y.Z] — YYYY-MM-DD`,
+      bump `version` in `pyproject.toml`, record the LibreLane (3.0.4) + PDK (SKY130A) pins
+      in the release note, ensure `main` is green.
+- [ ] Tag `vX.Y.Z` to match `pyproject.toml` (**[human]** the tag push / GitHub release is
+      a maintainer action per `GOVERNANCE.md`).
+
+**Acceptance.** `CHANGELOG.md` covers all of P1–P4; `pyproject.toml` version bumped; a
+matching `vX.Y.Z` tag exists; release note records the toolchain/PDK pins.
+
+**Dependencies & blockers.** None for the changelog + version bump (fully loopable). The
+tag/GitHub-release publish is a maintainer action.
+
+**Ralph-loop framing.** Highest loop-suitability — pure repo work, deterministic acceptance.
+`--completion-promise "CHANGELOG covers P1–P4, version bumped, release PR open for a human to tag"`.
+
+**Effort.** Small.
+
+---
+
+## Sequencing & dependencies
+
+These are independent, but a sensible order if doing several:
+
+1. **Arc 5 (release)** — cheapest, fully loopable, leaves the repo in a citable state.
+2. **Arc 1 (silicon)** — deadline-driven (2026-09-07); start early because of the human
+   submit + payment lead time.
+3. **Arc 2 (live multi-PDK)** — needs the live-flow environment; unblocks Arc 4.
+4. **Arc 3 (in-process Steps)** — independent architectural depth; do when in-env time is
+   available.
+5. **Arc 4 (analog/IHP)** — last; depends on Arc 2 proving digital IHP and on an ADR.
+
+Record any architectural choices as ADRs in [`decisions.md`](decisions.md) and keep this
+file's **Arc status** table current as work lands — it's the entry point a future loop reads.
