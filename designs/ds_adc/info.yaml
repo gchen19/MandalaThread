@@ -1,0 +1,50 @@
+# Tiny Tapeout project metadata for tt_um_ds_adc (yaml_version 6, flat pinout).
+project:
+  title: "TapeWright Delta-Sigma ADC"
+  author: "George C"
+  discord: ""
+  description: "First-order delta-sigma ADC; on-chip 100% digital, external RC loop filter"
+  language: "Verilog"
+  clock_hz: 50000000
+  tiles: "1x1"
+  top_module: "tt_um_ds_adc"
+  source_files:
+    - "tt_um_ds_adc.v"
+    - "cic_decimator.v"
+
+# Pinout. uio[0]=COMPARATOR_IN and uio[1]=FEEDBACK_OUT are the ONLY analog-facing
+# pins: they wire to the off-chip RC integrator + summing resistors. The comparator
+# and DAC are pins (1-bit slicer / 1-bit feedback), not on-chip circuits.
+# osr_sel[1:0] picks the OSR/decimation preset; CODE_W up to 16 bits read in two
+# bytes via byte_sel.
+pinout:
+  # Inputs
+  ui[0]: "osr_sel[0] (OSR/decimation preset select)"
+  ui[1]: "osr_sel[1]"
+  ui[2]: "byte_sel (0=low code byte, 1=high code byte)"
+  ui[3]: ""
+  ui[4]: ""
+  ui[5]: ""
+  ui[6]: ""
+  ui[7]: ""
+  # Outputs
+  uo[0]: "code_out[0]"
+  uo[1]: "code_out[1]"
+  uo[2]: "code_out[2]"
+  uo[3]: "code_out[3]"
+  uo[4]: "code_out[4]"
+  uo[5]: "code_out[5]"
+  uo[6]: "code_out[6]"
+  uo[7]: "code_out[7]"
+  # Bidirectional
+  uio[0]: "COMPARATOR_IN (input; ANALOG-FACING: <- external RC integrator output)"
+  uio[1]: "FEEDBACK_OUT (output; ANALOG-FACING: -> external summing resistor)"
+  uio[2]: "code_valid (1-cycle pulse per OSR window)"
+  uio[3]: ""
+  uio[4]: ""
+  uio[5]: ""
+  uio[6]: ""
+  uio[7]: ""
+
+# Do not change!
+yaml_version: 6
