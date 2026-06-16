@@ -285,7 +285,10 @@ one proven iterate loop = harness validated end to end.
 
 - **No advanced nodes.** Target 130–180nm open PDKs. Not chasing 5nm.
 - **No analog / RF auto-place-and-route.** No open tool does this. TapeWright may *assist*
-  analog/RF later (sim sweeps, DRC, layout checks) but never claims to automate it.
+  analog/RF later (sim sweeps, DRC, layout checks) but never claims to automate it. *The opt-in
+  **assist** extension is scoped in an ADR (**D-011**, Provisional) and the assessment
+  `docs/mixed-signal-analog-rf.md`; the auto-P&R non-goal here still stands — any analog
+  auto-layout is a sandboxed, DRC/LVS/re-sim-gated research plugin (the D-003 posture).*
 - **No re-implementation of engines.** Orchestrate and interpret only.
 - **No shipping of gratis vendor tools.** Wrap Vivado/Quartus for FPGA/HIL; never
   redistribute.
