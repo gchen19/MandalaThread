@@ -1,0 +1,52 @@
+# LibreLane config for tt_um_sram_demo (work order docs/work/09-sram-macro.md).
+# Instantiates ONE packaged sky130 SRAM macro and hardens it as a black box.
+#
+# NOTE: the macro flow (MACROS placement + PDN-over-macro + LVS-with-macro) is
+# DEFERRED to the self-hosted runner — there is no LibreLane in this sandbox.
+# The macro/PDN keys below are verified by NAME against the installed LibreLane
+# 3.0.4 source (~/librelane/librelane/config) — see docs/librelane-api-notes.md —
+# but their exact values (placement location, halos, layers) must be confirmed /
+# tuned on the runner during hardening (sub-deliverable C).
+DESIGN_NAME: tt_um_sram_demo
+
+# Only the wrapper is synthesized; the macro is a black box (LEF/GDS/LIB below).
+VERILOG_FILES:
+  - dir::src/tt_um_sram_demo.v
+
+# Macro definition (LibreLane 3.x structured MACROS dict). Paths use the PDK's
+# packaged sky130_sram_macros (see src/PROVENANCE.md). $PDK_ROOT is expanded by
+# LibreLane; the absolute ciel path is recorded in PROVENANCE.md / docs/info.md.
+MACROS:
+  sky130_sram_1kbyte_1rw1r_8x1024_8:
+    gds:
+      - $PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/gds/sky130_sram_1kbyte_1rw1r_8x1024_8.gds
+    lef:
+      - $PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/lef/sky130_sram_1kbyte_1rw1r_8x1024_8.lef
+    lib:
+      "*":
+        - $PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/lib/sky130_sram_1kbyte_1rw1r_8x1024_8_TT_1p8V_25C.lib
+    nl:
+      - dir::src/sky130_sram_1kbyte_1rw1r_8x1024_8_blackbox.v
+    instances:
+      sram:
+        # fixed macro placement — location/orientation tuned on the runner.
+        location: [50, 50]
+        orientation: N
+
+# PDN drawn over/around the macro + macro placement halo. Key names verified
+# against a real LibreLane 3.0.4 resolved config (tests/fixtures/spm_resolved.json).
+PDN_CONNECT_MACROS_TO_GRID: true
+FP_MACRO_HORIZONTAL_HALO: 10
+FP_MACRO_VERTICAL_HALO: 10
+# PDN_MACRO_CONNECTIONS: confirm the macro power-pin hookup string on the runner.
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 20        # 50 MHz
+
+# Floorplan must contain the ~455x446 um macro + a routing halo -> well beyond a
+# 1x1 tile. This is EXPECTED for a single SRAM macro (tile-fit is not a gate here).
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 560, 560]
+PL_TARGET_DENSITY_PCT: 40
+
+PDK: sky130A

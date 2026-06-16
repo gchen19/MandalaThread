@@ -72,3 +72,35 @@ def test_ingest_run_end_to_end(tmp_path):
     assert "06-yosys-synthesis" in rm.provenance.per_step_status
     # The whole run classifies clean.
     assert classify(rm) is OutcomeClass.CLEAN
+
+
+# --- macro-bearing run (order 09: SRAM macro) ------------------------------
+@pytest.fixture
+def sram_metrics():
+    return json.loads((FIXTURES / "sram_metrics.json").read_text())
+
+
+@pytest.fixture
+def sram_resolved():
+    return json.loads((FIXTURES / "sram_resolved.json").read_text())
+
+
+def test_macro_area_surfaced_from_metrics(sram_metrics):
+    assert ingest.macro_area_from_metrics(sram_metrics) == pytest.approx(203316.0)
+    a = ingest.area_from_metrics(sram_metrics)
+    assert a.macro_area_um2 == pytest.approx(203316.0)
+
+
+def test_macro_count_from_resolved(sram_resolved):
+    assert ingest.macro_count_from_resolved(sram_resolved) == 1
+
+
+def test_macro_free_run_has_no_macro(spm_metrics):
+    # spm is standard-cell-only: LibreLane still emits the macro metrics, as 0.
+    assert ingest.macro_area_from_metrics(spm_metrics) == 0.0
+    a = ingest.area_from_metrics(spm_metrics)
+    assert a.macro_area_um2 == 0.0
+    assert a.macro_count == 0
+    # resolved-config fallback: empty MACROS -> 0, absent -> None
+    assert ingest.macro_count_from_resolved({"MACROS": {}}) == 0
+    assert ingest.macro_count_from_resolved({}) is None

@@ -1,0 +1,17 @@
+{
+  "design__instance__count": 340,
+  "design__instance__area": 9100.0,
+  "design__die__area": 313600.0,
+  "design__core__area": 280000.0,
+  "design__instance__utilization": 0.85,
+  "design__instance__area__macros": 203316.0,
+  "magic__drc_error__count": 0,
+  "klayout__drc_error__count": 0,
+  "design__lvs_error__count": 0,
+  "route__antenna_violation__count": 0,
+  "timing__setup__wns__corner:nom_tt_025C_1v80": 0.0,
+  "timing__hold__wns__corner:nom_tt_025C_1v80": 0.0,
+  "timing__setup_vio__count__corner:nom_tt_025C_1v80": 0,
+  "timing__hold_vio__count__corner:nom_tt_025C_1v80": 0,
+  "design__instance__count__macros": 1
+}

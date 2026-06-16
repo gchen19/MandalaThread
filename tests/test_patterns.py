@@ -87,3 +87,51 @@ def test_route_congestion_flow_error_has_recipe():
 def test_unrecoverable_flow_errors_have_no_recipe():
     for kind in (FlowErrorKind.TOOL_CRASH, FlowErrorKind.OOM, FlowErrorKind.UNKNOWN):
         assert match_flow_error_recipe(kind) is None
+
+
+# --- macro-aware recipe (order 09: SRAM macro) -----------------------------
+import json as _json
+from pathlib import Path as _Path
+
+from tapewright import ingest as _ingest
+
+_FIX = _Path(__file__).parent / "fixtures"
+
+
+def _macro_run() -> RunMetrics:
+    """A macro-bearing, congested run built from the SRAM fixtures."""
+    metrics = _json.loads((_FIX / "sram_metrics.json").read_text())
+    resolved = _json.loads((_FIX / "sram_resolved.json").read_text())
+    area = _ingest.area_from_metrics(metrics)
+    area.macro_count = _ingest.macro_count_from_resolved(resolved)
+    return RunMetrics(
+        timing=Timing(wns_ns=0.0),
+        area=area,
+        signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
+        provenance=Provenance(config_snapshot=resolved),
+    )
+
+
+def test_macro_congestion_fires_macro_recipe():
+    rm = _macro_run()
+    assert rm.area.macro_count == 1
+    names = [r.name for r in match_recipes(rm)]
+    assert "macro_halo_relief" in names
+    recipe = next(r for r in match_recipes(rm) if r.name == "macro_halo_relief")
+    proposal = recipe.propose(rm)
+    # widens the macro halo a conservative step and ensures PDN-over-macro
+    assert proposal["FP_MACRO_HORIZONTAL_HALO"] == 15
+    assert proposal["FP_MACRO_VERTICAL_HALO"] == 15
+    assert proposal["PDN_CONNECT_MACROS_TO_GRID"] is True
+
+
+def test_macro_recipe_does_not_fire_without_a_macro():
+    # same congestion symptom but NO macro -> macro recipe must stay silent
+    rm = RunMetrics(
+        timing=Timing(wns_ns=0.0),
+        area=Area(utilization_pct=85.0, macro_count=0),
+        signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
+    )
+    names = [r.name for r in match_recipes(rm)]
+    assert "macro_halo_relief" not in names
+    assert "congestion_lower_util" in names      # the generic congestion recipe still fires

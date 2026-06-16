@@ -1,0 +1,39 @@
+{
+  "DESIGN_NAME": "tt_um_sram_demo",
+  "PDK": "sky130A",
+  "CLOCK_PERIOD": 20,
+  "CLOCK_PORT": "clk",
+  "DIE_AREA": [
+    0,
+    0,
+    560,
+    560
+  ],
+  "FP_CORE_UTIL": 40,
+  "FP_MACRO_HORIZONTAL_HALO": 10,
+  "FP_MACRO_VERTICAL_HALO": 10,
+  "PDN_CONNECT_MACROS_TO_GRID": true,
+  "MACROS": {
+    "sky130_sram_1kbyte_1rw1r_8x1024_8": {
+      "gds": [
+        "$PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/gds/sky130_sram_1kbyte_1rw1r_8x1024_8.gds"
+      ],
+      "lef": [
+        "$PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/lef/sky130_sram_1kbyte_1rw1r_8x1024_8.lef"
+      ],
+      "instances": {
+        "sram": {
+          "location": [
+            50,
+            50
+          ],
+          "orientation": "N"
+        }
+      }
+    }
+  },
+  "meta": {
+    "flow": "Classic",
+    "librelane_version": "3.0.4"
+  }
+}

@@ -1,0 +1,47 @@
+# Tiny Tapeout project metadata for tt_um_sram_demo (yaml_version 6, flat pinout).
+project:
+  title: "TapeWright SRAM macro demo"
+  author: "George C"
+  discord: ""
+  description: "Single sky130 SRAM macro (1024x8) behind a byte-wide read/write window"
+  language: "Verilog"
+  clock_hz: 50000000
+  # A single 455x446 um SRAM macro is ~12.7 TT 1x1 tiles — multi-tile by design.
+  # Tile fit is NOT a gate for this capability arc; tile count is measured on the runner.
+  tiles: "multi (measure on runner; macro alone ~12.7 tiles)"
+  top_module: "tt_um_sram_demo"
+  source_files:
+    - "tt_um_sram_demo.v"
+    - "sky130_sram_1kbyte_1rw1r_8x1024_8_blackbox.v"
+
+pinout:
+  # Inputs
+  ui[0]: "din[0] (byte to write into the macro)"
+  ui[1]: "din[1]"
+  ui[2]: "din[2]"
+  ui[3]: "din[3]"
+  ui[4]: "din[4]"
+  ui[5]: "din[5]"
+  ui[6]: "din[6]"
+  ui[7]: "din[7]"
+  # Outputs
+  uo[0]: "dout[0] (registered macro read data)"
+  uo[1]: "dout[1]"
+  uo[2]: "dout[2]"
+  uo[3]: "dout[3]"
+  uo[4]: "dout[4]"
+  uo[5]: "dout[5]"
+  uo[6]: "dout[6]"
+  uo[7]: "dout[7]"
+  # Bidirectional (control window; all inputs)
+  uio[0]: "addr[0] (low 4 bits of the 10-bit macro address)"
+  uio[1]: "addr[1]"
+  uio[2]: "addr[2]"
+  uio[3]: "addr[3]"
+  uio[4]: "we (1=write, 0=read)"
+  uio[5]: "en (1=perform an access this cycle)"
+  uio[6]: ""
+  uio[7]: ""
+
+# Do not change!
+yaml_version: 6
