@@ -1,0 +1,33 @@
+# LibreLane config for tt_um_serv (work order docs/work/08-serv-riscv.md).
+# Vendored SERV bit-serial RV32I core + on-chip ROM firmware + GPIO MMIO.
+# SERV is bit-serial (deep, narrow) — start at a TT 1x1 tile and MEASURE; grow to
+# a 2-tile DIE_AREA (e.g. [0,0,320,100]) on the runner if 1x1 overflows.
+DESIGN_NAME: tt_um_serv
+
+VERILOG_FILES:
+  - dir::src/tt_um_serv.v
+  - dir::src/serv/serv_rf_top.v
+  - dir::src/serv/serv_top.v
+  - dir::src/serv/serv_rf_if.v
+  - dir::src/serv/serv_rf_ram.v
+  - dir::src/serv/serv_rf_ram_if.v
+  - dir::src/serv/serv_state.v
+  - dir::src/serv/serv_decode.v
+  - dir::src/serv/serv_immdec.v
+  - dir::src/serv/serv_bufreg.v
+  - dir::src/serv/serv_bufreg2.v
+  - dir::src/serv/serv_ctrl.v
+  - dir::src/serv/serv_alu.v
+  - dir::src/serv/serv_csr.v
+  - dir::src/serv/serv_mem_if.v
+  - dir::src/serv/serv_aligner.v
+  - dir::src/serv/serv_compdec.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 25        # 40 MHz — conservative for the bit-serial datapath
+
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 160, 100]
+PL_TARGET_DENSITY_PCT: 50
+
+PDK: sky130A
