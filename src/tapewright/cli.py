@@ -24,6 +24,25 @@ def _print(obj) -> None:
     print(json.dumps(obj, indent=2, default=str))
 
 
+def _emit_failure_diagnostics(result, what: str = "harden") -> None:
+    """On a failed run, write the classification and captured flow output to
+    stderr so logs show *why* it failed, not just the JSON summary.
+
+    The summary's ``flow_error`` is often ``unknown`` when the flow dies before
+    a run dir exists (e.g. a ``nix-shell`` build failure) — in that case the only
+    evidence is the captured stderr tail, which the summary omits.
+    """
+    fe = result.flow_error
+    if fe is not None:
+        loc = f" at {fe.step}" if fe.step else ""
+        print(f"\n[{what}] flow failed ({fe.kind.value}{loc}): {fe.detail}",
+              file=sys.stderr)
+    if result.log_tail.strip():
+        print(f"[{what}] --- captured flow output (tail) ---", file=sys.stderr)
+        print(result.log_tail.rstrip(), file=sys.stderr)
+        print(f"[{what}] --- end captured output ---", file=sys.stderr)
+
+
 def cmd_version(args: argparse.Namespace) -> int:
     print(__version__)
     return 0
@@ -90,6 +109,8 @@ def cmd_harden(args: argparse.Namespace) -> int:
     runner = _runner(args)
     result = runner.harden()
     _print(result.summary())
+    if not result.success:
+        _emit_failure_diagnostics(result, "harden")
     return 0 if result.success else 1
 
 
