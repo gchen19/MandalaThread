@@ -205,6 +205,108 @@ analog/RF note + revisit trigger), D-010 (PDK-as-data + validation caveat). spec
 
 ---
 
+## D-012 — SoC vehicle: Tiny Tapeout for silicon; full SoC sim/FPGA-validated; Caravel no-go for now
+**Status:** Accepted (2026-06-17) · resolves O-D · **Affects:** `docs/soc-roadmap.md`, §2/§9
+
+**Decision.** **Silicon validation stays on Tiny Tapeout. The full RTOS-capable SoC is validated in
+simulation (+ optional FPGA), not silicon.** The **Caravel / ChipFoundry full-chip path is NO-GO at
+this time** — the ~$15k/run cost (researched below) is not justified when **sim-tested output meets
+the goal**. What *does* go to silicon, at TT cost, is a **CPU-core subsystem with *external* QSPI
+memory** (see **D-014**) that confirms the **functional intent of the cores in real silicon**. The
+core is **PicoRV32 / VexRiscv-class**; SERV (order 08) stays the tiny-core demo (it can technically
+boot Zephyr but is ~kHz-effective). Caravel can be revisited if budget/goal change — the research
+below is the basis for an *informed* no-go, not a missing path.
+
+**Why on-chip SRAM had driven a Caravel requirement — and why external QSPI removes it.**
+`designs/sram_demo` measured a *single* sky130 1 KB SRAM macro at **~12.7 TT tiles**; tens of KB of
+*on-chip* SRAM is 100+ tiles → would need a full-chip harness. **D-014 moves RAM off-chip onto QSPI
+PSRAM**, shrinking the on-chip footprint to a **core + QSPI controllers + minimal peripherals that
+fits a TT multi-tile** — which is exactly why the Caravel requirement (and its cost) falls away for
+the silicon-proof goal. TT also stays the fast per-block gate for the peripherals.
+
+**The external path — researched 2026-06-17 (ChipFoundry chipIgnite), the basis for the no-go.**
+The Caravel/OpenLane framework, harness, and SKY130 are fully open and usable. Efabless (original
+Caravel/chipIgnite host) **ceased operations in 2025**; **ChipFoundry** continued the chipIgnite
+Caravel/SKY130 shuttle (Tiny Tapeout runs its own). Verified ChipFoundry numbers:
+- **Price ~$14,950/tapeout** (100 QFN parts or bare die, 10 on M.2 cards, **1 Caravel eval board**,
+  full RTL→GDSII flow + test framework); **+$3,000**/50 bare die; **$500 deposit**.
+- **Caravel ~10 mm² user area + 38 GPIOs** (SKY130) — would fit ~16–32 KB on-chip SRAM + a core, but
+  that on-chip SRAM is precisely what D-014 makes unnecessary.
+- **Demand-gated** (min ~20/run), ~**5-month** submit→chips; windows **CI2609 (~Sep 2026)** /
+  **CI2612 (~Dec 2026)** (deadlines unpublished). Full data in memory `chipfoundry-caravel-shuttle`.
+
+**Conclusion: NO-GO for now.** ~$15k and ~50–100× a TT tile (~$150–300) is not warranted when the
+goal is *confirming functional intent*, which sim + FPGA + a TT CPU-subsystem proof already deliver.
+
+**Alternatives.** (1) **Caravel/ChipFoundry now** — *deferred* (cost not justified; revisit on
+budget/goal change). (2) **On-chip SRAM on TT** — rejected (12.7-tiles/macro → doesn't fit);
+**external QSPI memory (D-014) is the answer instead**. (3) **IHP SG13G2** — no open window,
+analog-focused (D-009).
+
+*(Relates to D-002 (FPGA/sim leg), D-008/D-009 (sky130 proven, TT first digital), D-010
+(PDK-as-data), D-014 (off-chip QSPI memory). ChipFoundry pricing in memory
+`chipfoundry-caravel-shuttle` for a future revisit.)*
+
+## D-013 — SoC power scope: clock-domain CPU states are in-flow; power-gating/retention is a research spike
+**Status:** Provisional (2026-06-17) · **Affects:** `docs/soc-roadmap.md` arc S-6, §7-adjacent
+
+**Decision.** "Power handling / CPU states" is scoped to the **clock-domain subset** the open
+SKY130/OpenROAD flow actually supports; **multi-rail power gating, retention, and isolation are
+explicitly out of scope for silicon** and, if pursued, are an ADR-first **research spike** (mirrors
+the D-011 analog posture) — never promised to a tapeout.
+
+**In scope (feasible today).** Clock gating (ICG-cell insertion, supported by OpenROAD; sky130 has
+gating cells), **`WFI`/sleep as an architectural clock gate**, **per-peripheral clock enables**, and
+a **stopped-clock deep-sleep with wake-on-(timer/GPIO)-interrupt**. This yields demonstrable,
+software-visible **CPU states**: *active → clock-gated idle → deep sleep → wake* — a legitimate RTOS
+power-management story driven by the kernel idle hook.
+
+**Out of scope (unsupported/immature in the open flow).** Multiple voltage rails / multi-Vdd, power
+gating with switch cells, **retention flops**, isolation & level-shifter cells, always-on domains,
+UPF/CPF power intent. OpenROAD has *experimental* power-switch/UPF support, but it is unvalidated on
+sky130, and the **sky130 standard-cell library largely lacks the retention/isolation/level-shifter/
+switch cells** this needs.
+
+**Acceptance (in-scope part).** An RTOS idle hook drives `WFI` → a **measured clock-gated state in
+gate-level sim**, with observable active↔idle↔deep-sleep transitions and correct wake on a timer
+interrupt.
+
+*(Rationale grounded in OpenROAD clock-gating support vs. immature open power-intent + the sky130
+SCL cell set. Relates to D-011 (research-spike posture for hard/out-of-flow capabilities).)*
+
+## D-014 — SoC memory is off-chip QSPI (flash + PSRAM); no on-chip SRAM macros on the silicon path
+**Status:** Accepted (2026-06-17) · **Affects:** `docs/soc-roadmap.md` arcs S-1/S-3, D-012
+
+**Decision.** The silicon-bound CPU subsystem uses **external QSPI memory** — **QSPI flash for code**
+and **QSPI PSRAM for RAM** — driven by on-chip QSPI controllers, plus only a **small on-chip boot
+ROM + a register-file/scratch**. **No on-chip SRAM macros on the Tiny Tapeout silicon path.** This is
+what makes the CPU-functional-intent proof **TT-tapeable** and is the direct enabler of the D-012
+no-go on Caravel.
+
+**Why.** On-chip SRAM at RTOS scale (tens of KB → 100+ TT tiles, per D-012) was the *only* thing
+forcing a full-chip harness. Moving RAM off-chip onto a QSPI PSRAM part shrinks the die to a **core +
+two QSPI controllers (flash, PSRAM) + minimal peripherals**, which fits a **TT multi-tile** — enough
+to **confirm the cores' functional intent in real silicon** at TT cost (~$150–300 vs ~$15k).
+
+**Honest caveats.**
+- **QSPI RAM is serial and slow** (even quad-lane = 4 bits/SPI-clock). **Without a cache an RTOS runs
+  sluggishly** — *acceptable for functional validation, not performance.* RTOS-at-speed and any
+  performance story stay a **sim/FPGA** matter, not the TT silicon.
+- A small **I-cache/line buffer** is an optional later optimization, not required for the proof.
+- **On-chip SRAM macro work (`sram_demo` / O-0 multi-macro) is demoted to optional/research** — it is
+  **off the SoC critical path** now. Keep it only as a standalone capability demo.
+
+**Acceptance.** A TT-tapeable CPU subsystem (core + QSPI flash + QSPI PSRAM controllers + UART/GPIO)
+**boots from the QSPI flash model and executes from the QSPI PSRAM model** in simulation; the same
+subsystem fits a TT multi-tile at signoff. (Silicon bring-up of that tile is the functional-intent
+proof.)
+
+*(Relates to D-012 (enables the Caravel no-go), S-1/S-3 in `docs/soc-roadmap.md`. Real external part
+choice — e.g. an APMemory/ESP-class QSPI PSRAM + a SPI NOR flash — is a board-time decision; a
+behavioral model stands in until then.)*
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).
@@ -214,3 +316,9 @@ analog/RF note + revisit trigger), D-010 (PDK-as-data + validation caveat). spec
   against the installed **3.0.4** and recorded in `docs/librelane-api-notes.md`
   (`librelane.steps.Step` + `Step.factory.register()`, `flows.Flow`, `state.State`/`DesignFormat`,
   `config.Config`/`Variable`; metric keys + run-dir layout). *(spec §3)*
+- ~~**O-D — SoC manufacturing vehicle & budget.**~~ **Resolved (2026-06-17) → NO-GO on
+  Caravel/ChipFoundry for now** (D-012 Accepted). **Silicon validation stays on Tiny Tapeout** — a
+  **CPU subsystem with external QSPI memory** (D-014) confirms the cores' functional intent in
+  silicon at TT cost; the **full RTOS SoC is sim/FPGA-validated, not silicon**. ChipFoundry data
+  (~$14,950/run, ~10 mm² user area, CI2609/CI2612 windows) is recorded in D-012 + memory
+  `chipfoundry-caravel-shuttle` for a future revisit if budget/goal change. *(spec §2/§9.)*

@@ -27,9 +27,10 @@ Invariants every loop must honor (learned this repo's way — see the memories b
   unless the user explicitly says so. Stacked PRs: retarget the child's base *before*
   deleting the parent's branch, or merging the parent auto-closes the child un-reopenably.
   (memory `autonomous-pr-merge-blocked`)
-- **Live LibreLane is sandbox-only on the dev box** (host nix). Any task needing a *live*
-  flow run is **blocked** outside the Docker / self-hosted-runner path — the loop must
-  **declare that blocker**, not fake a run. (memory `tt-gate-local-runner`)
+- **Live LibreLane now runs in-session** (host nix is a Determinate multi-user daemon as of
+  2026-06-17; memory `tt-gate-local-runner`). A loop may run real `harden`/`iterate` directly
+  (~3 min/run) — only **declare a blocker if nix is *verified* down**, never fake a run. The
+  self-hosted runner should now see `/nix` too; verify on its first job.
 - **Always set a `--completion-promise`** so the arc actually terminates. Each arc below
   proposes one. A loop with no promise runs forever (this repo's P4 loop did — it kept
   re-firing after the work was done because the only step left was a human merge).
@@ -41,8 +42,8 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | Arc | Theme | Status | Loop-suitable? | Gating blocker |
 |---|---|---|---|---|
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
-| **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ☐ not started | Code yes; live run blocked | Live LibreLane (Docker/runner) + GF180/IHP PDKs installed |
-| **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env |
+| **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ☐ not started | Code yes; live GF180 run needs PDK | **GF180/IHP PDKs installed** (live LibreLane now runs in-session — host nix daemon, 2026-06-17) |
+| **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env (now reachable in-session via `nix-shell`) |
 | **4 — Analog / IHP BiCMOS** | Scope beyond digital | ☐ not started | Research spike only | Needs a spec amendment (new ADR); large |
 | **5 — Release hygiene (0.1.0)** | CHANGELOG backfill + tag | ☐ not started | **Yes — fully** | None (pure repo work) |
 
@@ -109,9 +110,10 @@ prints on non-sky130 runs. Valuable for credibility; not required for any milest
 **Acceptance.** `gf180_demo` hardens clean live; `pdk.is_validated("gf180mcuD")` is `True`;
 `classify` shows no PDK warning for a GF180 run; a regression locks it in.
 
-**Dependencies & blockers.** **Live LibreLane** (sandbox-only host nix → needs the Docker /
-self-hosted path; memory `tt-gate-local-runner`) and the PDKs installed. The code/test/flag
-changes are loopable; the *live run* gates the flag flip.
+**Dependencies & blockers.** **Live LibreLane** runs in-session now (host nix daemon,
+2026-06-17; memory `tt-gate-local-runner`), so the sky130 path is unblocked here; what still
+gates Arc 2 is the **GF180/IHP PDKs being installed** (sky130A is the only PDK present via
+ciel). The code/test/flag changes are loopable; the *live GF180 run* gates the flag flip.
 
 **Ralph-loop framing.** Two-stage: (a) a loop that prepares the validation harness + golden
 scaffolding (no live run), then (b) a human/Docker live run, then (c) a loop that ingests
@@ -235,10 +237,20 @@ These are independent, but a sensible order if doing several:
 1. **Arc 5 (release)** — cheapest, fully loopable, leaves the repo in a citable state.
 2. **Arc 1 (silicon)** — deadline-driven (2026-09-07); start early because of the human
    submit + payment lead time.
-3. **Arc 2 (live multi-PDK)** — needs the live-flow environment; unblocks Arc 4.
+3. **Arc 2 (live multi-PDK)** — live flow runs in-session now; what's left is installing the
+   GF180/IHP PDKs. Unblocks Arc 4.
 4. **Arc 3 (in-process Steps)** — independent architectural depth; do when in-env time is
    available.
 5. **Arc 4 (analog/IHP)** — last; depends on Arc 2 proving digital IHP and on an ADR.
 
 Record any architectural choices as ADRs in [`decisions.md`](decisions.md) and keep this
 file's **Arc status** table current as work lands — it's the entry point a future loop reads.
+
+> **See also** [`observability-roadmap.md`](observability-roadmap.md) — the companion "next
+> work" arcs: proving the nine Local-DoD designs to real signoff (O-0) and the
+> instrumentation/visibility ladder (O-1..O-8: structured lint warnings, waveform-aware verify,
+> golden-model co-sim, timing-path & congestion localization, CDC/LEC, loop self-observability).
+> And [`soc-roadmap.md`](soc-roadmap.md) — **the destination**: the RTOS-capable RISC-V SoC
+> capability arcs (S-1..S-6: memory subsystem → core+CLINT/PLIC → boot/flash → system-verification
+> +FPGA → full-chip Caravel/OpenFrame flow → clock-domain low-power), governed by D-012 (vehicle,
+> Proposed — rescoped by cost via O-D) and D-013 (power scope).

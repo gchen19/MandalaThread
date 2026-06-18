@@ -17,9 +17,11 @@ Point the loop at one order at a time, e.g.:
 
 The loop re-reads the order each iteration, sees the checked boxes (progress is persisted
 **in the doc**), and continues from the first unchecked item. The **Local DoD** is what a
-single session can finish without hardware; the **Signoff DoD** needs a LibreLane run and may
-be deferred to the self-hosted runner (host nix is sandbox-only — see memory
-`tt-gate-local-runner`).
+single session can finish without hardware; the **Signoff DoD** needs a LibreLane `harden` run,
+which **now runs in-session** (host nix is a Determinate multi-user daemon as of 2026-06-17 —
+see memory `tt-gate-local-runner`; ~3 min/run) or on the self-hosted runner. The nine existing
+orders' Signoff DoD was deferred under the *old* sandbox-only nix and is picked up by Arc O-0 in
+[`../observability-roadmap.md`](../observability-roadmap.md).
 
 ## Build order / dependency graph
 
