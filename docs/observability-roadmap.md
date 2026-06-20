@@ -70,11 +70,11 @@ gates run in-session or on the runner.
 | **O-0 — Prove the deferred designs** | Convert 9 Local-DoD designs to clean signoff | — | **DONE (2026-06-20): 8/9 clean in-session; sram_demo precise blocker filed** | ~3 min/design | **Yes** (in-session now) |
 | **O-1 — Structured synth/lint warnings** | Typed yosys/verilator warnings pre-harden | 1 | **DONE (2026-06-20)** | seconds | **Yes — fully** |
 | **O-2 — Assertion/waveform-aware verify** | Pass/fail → failing-cycle + signal trace + coverage | 1 | No | seconds | **DONE (2026-06-20): typed `TestFailure`/`Coverage` + VCD slice; off-by-one + 3/4-coverage oracle green** |
-| **O-3 — Golden-model co-sim** | numpy reference vs RTL for DSP designs | 1 | No | seconds | **Yes — fully** |
+| **O-3 — Golden-model co-sim** | numpy reference vs RTL for DSP designs | 1 | No | seconds | **DONE (2026-06-20): numpy CIC/ΔΣ golden models; first-divergence oracle (decimation/rounding/saturation mutants) green** |
 | **O-4 — Critical-path / timing-path ingest** | WNS scalar → failing endpoints + path detail | 2 | Parse no / gen yes | sec (parse) + harden | **DONE (2026-06-20): parser + model + report + path-aware recipe; fresh induced report captured in-session** |
 | **O-5 — Spatial congestion / DRC localization** | Scalar → hotspot map + clustered violations | 2 | **DONE (2026-06-20)**: parser+clusterer on committed fixtures; real GRT overflow captured in-session | sec (parse) + harden | **Yes** |
-| **O-6 — CDC / reset / X-prop lint** | Multi-clock & reset-init bug surface | 3 | No | seconds | **Yes — fully** |
-| **O-7 — Synthesis-vs-RTL equivalence (LEC)** | Catch synth-introduced / X divergence | 3 | No (yosys/sby) | seconds | **Yes — fully** |
+| **O-6 — CDC / reset / X-prop lint** | Multi-clock & reset-init bug surface | 3 | No | seconds | **DONE (2026-06-20): structural CDC + reset-init lint; clean/mutant fixture pairs green (yosys-off-PATH safe)** |
+| **O-7 — Synthesis-vs-RTL equivalence (LEC)** | Catch synth-introduced / X divergence | 3 | No (yosys/sby) | seconds | **DONE (2026-06-20): `tapewright lec` + distinguishing-counterexample gate; opt-in iterate gate** |
 | **O-8 — Loop self-observability** | Decision log + per-step runtime/memory | 4 | Yes (iterate) | harden | **Yes** |
 
 **Suggested order:** O-1 → O-2 → O-3 (Tier 1, sandbox-fast, no harden, highest bug-catch ROI) in
