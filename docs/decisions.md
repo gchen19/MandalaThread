@@ -397,6 +397,49 @@ D-015 (the PicoRV32 core being booted).)*
 
 ---
 
+## D-017 — S-5 silicon signoff: a tightened-floorplan, ROM-baked harden of `qspi_boot`
+**Status:** Accepted (2026-06-20) · implements **D-012/D-014** TT-silicon proof · **Affects:**
+`docs/soc-roadmap.md` arc S-5, `designs/qspi_boot/` (`config_signoff.yaml`, `src/boot_rom.v`)
+
+**Decision.** The S-5 TT-silicon harden of `tt_um_qspi_boot` uses a **second LibreLane config**
+(`config_signoff.yaml`) distinct from the S-3 `config.yaml`, with two deliberate differences:
+
+1. **Tightened, TT-grid-aligned floorplan** — `DIE_AREA [0,0,800,500]` (= 25 of the 160×100 µm 1×1
+   tiles, a **5×5** multi-tile) at `PL_TARGET_DENSITY_PCT 55`. The S-3 config's generous 900×900 at
+   26% util was a de-risk; the S-5 config reports the **honest measured tile count** (matches the
+   serv_riscv O-0 precedent: harden tight at ~50% util, then `tiles_needed(die)`). **Measured: 25
+   tiles, 51.96% util, 73 728 instances, 0 macros, DRC 0 / LVS pass / antenna 0 / WNS 0 ns.**
+
+2. **Bootloader baked into the boot ROM via `VERILOG_DEFINES`, not `SYNTH_PARAMETERS`.** yosys runs
+   `$readmemh` only when the filename is a **string literal at parse time**, so a post-parse
+   `chparam` (`SYNTH_PARAMETERS ROM_INIT="…boot.hex"`) does **not** populate the ROM — it stores the
+   *path* as the parameter value and the ROM synthesizes to zero (verified: yosys printed
+   `ROM_INIT = 832'<ascii-of-the-path>`). A `VERILOG_DEFINES` macro **is** a parse-time literal, so
+   `boot_rom.v`'s new `` `ifdef ROM_INIT_HEX `` branch (`$readmemh(`ROM_INIT_HEX, mem)`) fires and
+   yosys emits the `$meminit` for `u_rom.mem`. The boot ROM is **constant logic on silicon** (no SRAM
+   macro, D-014) — its contents are fixed at synthesis; unlike `rv32_core`'s read/write flop RAM it
+   **cannot** be reloaded at GL-sim time, so the real bootloader must be baked in. RTL sim is
+   unaffected (the cocotb Makefile keeps passing the `ROM_INIT` *parameter*; the `ifdef` branch only
+   runs when the parameter is empty, i.e. only at the harden). `ROM_INIT_HEX` must be an **absolute**
+   path (`VERILOG_DEFINES` is not `dir::`-expanded); the committed config carries a `REPLACE_WITH_ABS`
+   placeholder and the harden command rewrites it (see `docs/work/13-tt-silicon-subsystem.md`).
+
+**Honest caveat (open blocker).** The hardened netlist closes clean and is LVS-equivalent to the RTL,
+and the ROM bake is confirmed in synth (`$meminit` present), but the **GL-sim boot oracle does not yet
+produce the UART banner** — the PicoRV32 subsystem **traps immediately** in gate-level sim (the `trap`
+pin asserts within ~50 cycles) under both iverilog and Verilator (`--x-initial 0`), after the two
+standard GL fixes were applied (drop `USE_POWER_PINS` — the LibreLane netlist instances cells without
+power pins, so defining it floats every supply to X; and zero-init flops for PicoRV32's unreset
+register file). Root cause is a gate-level functional-model interaction in the first-fetch / ROM-read
+path that still needs waveform tracing. **The GL-boot half of S-5's acceptance is a precise blocker**
+(see `docs/work/13`); the RTL boot oracle, both pin-mux/tile mutants, clean signoff, tile-fit and the
+tt-submit bundle are all green.
+
+*(Relates to D-012 (TT-silicon functional-intent proof), D-014 (off-chip QSPI, no on-chip SRAM macro
+→ logic ROM fixed at synth), D-016 (the boot subsystem being hardened).)*
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).

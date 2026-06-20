@@ -38,7 +38,24 @@ module boot_rom #(
     integer i;
     initial begin
         for (i = 0; i < WORDS; i = i + 1) mem[i] = 32'd0;
-        if (ROM_INIT != "") $readmemh(ROM_INIT, mem);
+        if (ROM_INIT != "") begin
+            // Simulation / param-driven path (cocotb passes ROM_INIT, a hex path).
+            $readmemh(ROM_INIT, mem);
+        end
+`ifdef ROM_INIT_HEX
+        else begin
+            // Synthesis bake path (SoC Arc S-5): yosys executes $readmemh only when
+            // the filename is a STRING LITERAL at parse time, so SYNTH_PARAMETERS
+            // (a post-parse chparam) cannot bake the ROM — the harden passes the
+            // bootloader hex via VERILOG_DEFINES (`ROM_INIT_HEX="...boot.hex"`)
+            // instead, which IS a parse-time literal. The booted netlist then holds
+            // the real bootloader as constant logic (the silicon ROM is fixed at
+            // synthesis; unlike rv32_core's flop RAM it cannot be reloaded in GL).
+            // See config_signoff.yaml + ADR D-017. RTL sim never defines this macro,
+            // so the cocotb ROM_INIT param remains the single source there.
+            $readmemh(`ROM_INIT_HEX, mem);
+        end
+`endif
     end
 
     wire [AW-1:0] idx = wb_adr[AW+1:2];

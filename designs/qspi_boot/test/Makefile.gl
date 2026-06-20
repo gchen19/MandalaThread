@@ -1,0 +1,61 @@
+# Gate-level (post-harden) cocotb flow for tt_um_qspi_boot (SoC Arc S-5).
+#
+# Runs the SAME boot oracle (test_qspi_boot.py) against the HARDENED netlist
+# instead of the RTL, proving the QSPI-flash image boots on the gate-level
+# (synthesized + placed + routed) implementation — the S-5 GL-sim acceptance.
+#
+# The netlist is produced by `tapewright harden designs/qspi_boot/config.yaml`
+# under runs/<RUN>/final/nl/tt_um_qspi_boot.nl.v. Point NETLIST at it (or let the
+# default pick the latest run). The sky130 standard-cell + primitive Verilog
+# models come from the ciel PDK root. Run inside the nix shell (the GL models +
+# iverilog are most reliable there), e.g.:
+#
+#   source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+#   make -C designs/qspi_boot/test -f Makefile.gl SIM=icarus
+#   make -C designs/qspi_boot/test -f Makefile.gl SIM=icarus MUTANT=PINMUX   # (re-harden needed for a true GL mutant)
+#
+# Note: the GL netlist bakes in the bootloader ROM as tie cells (ROM_INIT=""),
+# so GL sim reloads the bootloader the same way RTL does is NOT possible for a
+# logic ROM — instead the harden is run with the bootloader hex baked in (see the
+# Makefile's GL_ROM_INIT note) OR GL boots the zero-ROM trap path. For the S-5
+# boot oracle we harden with the real bootloader baked in; see docs/work/13.
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+THIS_DIR := $(shell pwd)
+DESIGN_DIR := $(THIS_DIR)/..
+
+# --- locate the hardened netlist (override with NETLIST=...) ---
+NETLIST ?= $(shell ls -t $(DESIGN_DIR)/runs/*/final/nl/tt_um_qspi_boot.nl.v 2>/dev/null | head -1)
+
+# --- sky130 gate-level cell + primitive models (override PDK_ROOT if needed) ---
+PDK_ROOT ?= $(HOME)/.ciel/ciel/sky130/versions
+SKY130_REF := $(shell ls -d $(PDK_ROOT)/*/sky130A/libs.ref 2>/dev/null | head -1)
+GL_PRIMS := $(SKY130_REF)/sky130_fd_sc_hd/verilog/primitives.v
+GL_CELLS := $(SKY130_REF)/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v
+
+VERILOG_SOURCES = \
+	$(GL_PRIMS) \
+	$(GL_CELLS) \
+	$(NETLIST)
+
+TOPLEVEL = tt_um_qspi_boot
+MODULE = test_qspi_boot
+
+MUTANT ?=
+export MUTANT
+
+# Functional GL sim: behavioral cell models (FUNCTIONAL), unit-delay, no SDF
+# back-annotation. NOTE: this LibreLane netlist instantiates cells WITHOUT power
+# pins (no .VPWR/.VGND), so USE_POWER_PINS must NOT be defined — with FUNCTIONAL
+# alone the sky130 cells use their internal `supply1 VPWR`/`supply0 VGND`, so the
+# logic is powered. Defining USE_POWER_PINS here would leave every cell's supply
+# floating -> all outputs X (the symptom that first looked like a boot failure).
+# The netlist has no module parameters (baked at synth): UART_BAUD_DIV=16 (RTL
+# default) and ROM_INIT=boot.hex (config_signoff.yaml SYNTH_PARAMETERS) are baked
+# in, so the test's BAUD_DIV=16 matches and the bootloader lives in the ROM logic.
+COMPILE_ARGS += -DFUNCTIONAL -DUNIT_DELAY=#1 -DSIM
+
+SIM_BUILD = sim_build_gl_$(SIM)_$(if $(MUTANT),$(MUTANT),clean)
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

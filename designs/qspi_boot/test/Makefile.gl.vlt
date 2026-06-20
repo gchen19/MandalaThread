@@ -1,0 +1,49 @@
+# Gate-level (post-harden) cocotb flow for tt_um_qspi_boot via VERILATOR (SoC S-5).
+#
+# Same boot oracle (test_qspi_boot.py) on the HARDENED netlist, but with Verilator
+# instead of iverilog. The reason: the synthesized PicoRV32 register file and parts
+# of its datapath have NO reset (PicoRV32's documented behaviour), so their flops
+# power up to X. In iverilog GL those X's stay X and the core never issues its first
+# memory transaction (the flash CS never asserts) — boot stalls. Verilator's
+# `--x-initial 0` deterministically initialises every flop to 0 at t=0, which is the
+# standard, legitimate way to functionally boot a no-full-reset core in GL sim. The
+# netlist is LVS-clean (logically the RTL), so a zero-init GL boot is a faithful
+# functional-intent check; on real silicon the regfile holds arbitrary-but-defined
+# values and the bootloader (pure register-writes-before-reads) overwrites them.
+#
+#   source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+#   nix-shell ~/librelane -p verilator --run \
+#     'make -C designs/qspi_boot/test -f Makefile.gl.vlt SIM=verilator NETLIST=<...nl.v>'
+SIM = verilator
+TOPLEVEL_LANG = verilog
+
+THIS_DIR := $(shell pwd)
+DESIGN_DIR := $(THIS_DIR)/..
+
+NETLIST ?= $(shell ls -t $(DESIGN_DIR)/runs/*/final/nl/tt_um_qspi_boot.nl.v 2>/dev/null | head -1)
+
+PDK_ROOT ?= $(HOME)/.ciel/ciel/sky130/versions
+SKY130_REF := $(shell ls -d $(PDK_ROOT)/*/sky130A/libs.ref 2>/dev/null | head -1)
+GL_PRIMS := $(SKY130_REF)/sky130_fd_sc_hd/verilog/primitives.v
+GL_CELLS := $(SKY130_REF)/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v
+
+VERILOG_SOURCES = \
+	$(GL_PRIMS) \
+	$(GL_CELLS) \
+	$(NETLIST)
+
+TOPLEVEL = tt_um_qspi_boot
+MODULE ?= test_qspi_boot
+
+MUTANT ?=
+export MUTANT
+
+# Functional behavioural cells; no power pins (netlist instances cells without
+# .VPWR/.VGND); unit delay. Quiet Verilator's lib-model lint noise.
+COMPILE_ARGS += -DFUNCTIONAL '-DUNIT_DELAY=' -DSIM
+EXTRA_ARGS += --x-initial 0 --x-assign 0
+EXTRA_ARGS += -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN
+
+SIM_BUILD = sim_build_glvlt_$(if $(MUTANT),$(MUTANT),clean)
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

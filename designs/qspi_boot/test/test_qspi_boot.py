@@ -158,6 +158,24 @@ async def test_boot(dut):
             f"(banner={banner!r}, done={done}) — caught")
         return
 
+    if MUTANT == "PINMUX":
+        # S-5 Mutant B (QSPI pin-mux misroute): the top reads MISO off uio[1]
+        # instead of uio[2], so the flash part's read data never reaches the
+        # controller -> the boot copy can never fetch the image. The catch is the
+        # same bounded "no clean boot" the QSPI_TIMING mutant uses (no banner / no
+        # DONE within the budget), but the root cause is a physical pin-mux error
+        # that must be caught in GL/RTL sim *before* the TT submission.
+        banner, first_cycle = await uart_capture(dut, len(BANNER), SIM_BUDGET)
+        done = await wait_done(dut, 2000)
+        caught = (banner != BANNER) or (done is None)
+        assert caught, \
+            f"MUTANT_PINMUX not caught — booted cleanly despite the misroute " \
+            f"(banner={banner!r}, done={done})"
+        dut._log.info(
+            f"MUTANT_PINMUX: MISO mis-routed (uio[1] not uio[2]) -> flash data "
+            f"never reaches the controller (banner={banner!r}, done={done}) — caught")
+        return
+
     if MUTANT == "BOOT_COPY":
         # wrong region copied -> garbled banner / no valid DONE. Catch at the first
         # wrong banner byte, or a missing DONE.
