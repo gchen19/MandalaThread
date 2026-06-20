@@ -103,6 +103,20 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if results.passed else 1
 
 
+def cmd_lec(args: argparse.Namespace) -> int:
+    from .lec import run_lec
+
+    try:
+        result = run_lec(args.rtl, args.netlist, args.top, yosys=args.yosys)
+    except FileNotFoundError as exc:
+        _print({"error": str(exc)})
+        return 2
+    _print(result.to_dict())
+    # Exit 0 only on a definitive equivalent verdict; non-equivalent and
+    # inconclusive both fail so this is usable as a gate from a shell.
+    return 0 if result.equivalent is True else 1
+
+
 def cmd_harden(args: argparse.Namespace) -> int:
     from .flow import LibreLaneRunner
 
@@ -260,6 +274,15 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("verify", help="parse a cocotb JUnit results.xml")
     v.add_argument("results_xml")
     v.set_defaults(func=cmd_verify)
+
+    lec = sub.add_parser(
+        "lec", help="logical-equivalence check: RTL vs synthesized netlist (yosys)"
+    )
+    lec.add_argument("rtl", help="elaborated RTL Verilog file")
+    lec.add_argument("netlist", help="post-synthesis netlist Verilog file")
+    lec.add_argument("--top", required=True, help="top module name (same in both)")
+    lec.add_argument("--yosys", default="yosys", help="yosys binary (default: yosys)")
+    lec.set_defaults(func=cmd_lec)
 
     def _flow_args(sp):
         sp.add_argument("config", help="LibreLane config (.yaml/.json)")

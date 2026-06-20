@@ -22,6 +22,7 @@ from .config import diff_config, mutate_config
 from .flow import RunResult
 from .guard import check_regression
 from .judgment import JudgeFn, build_context
+from .lec import LecResult
 from .models import OutcomeClass, RunMetrics
 from .patterns import (
     classify,
@@ -33,6 +34,7 @@ from .verify import TestResults
 
 RunFn = Callable[[dict[str, Any]], RunResult]
 VerifyFn = Callable[[], TestResults]  # P3b: () -> TestResults (the RTL gate)
+LecFn = Callable[[], LecResult]  # O-7: () -> LecResult (RTL<->netlist equivalence)
 
 
 @dataclass
@@ -83,6 +85,7 @@ def iterate(
     budget: int = 5,
     judge: Optional[JudgeFn] = None,
     verify_fn: Optional[VerifyFn] = None,
+    lec_fn: Optional[LecFn] = None,
 ) -> IterateResult:
     """Run the closed loop until clean signoff, judgment, error, or budget.
 
@@ -93,6 +96,12 @@ def iterate(
     ``verify_fn`` (P3b): an RTL verification gate run *once before hardening*
     (config mutations don't change the RTL). If the testbench fails, the loop
     surfaces the failures and escalates — no point hardening broken RTL.
+
+    ``lec_fn`` (O-7): an *optional* logical-equivalence gate (RTL vs the
+    synthesized netlist), **off by default** — pass it only for designs that opt
+    in. Like ``verify_fn`` it runs *once before hardening* and, if the netlist is
+    not equivalent to the RTL, surfaces the distinguishing counterexample and
+    escalates rather than hardening logic that synthesis silently changed.
     """
     config = dict(base_config)
     history: list[Iteration] = []
@@ -116,6 +125,34 @@ def iterate(
                     rationale=f"verification failed before hardening: {n_bad}/{results.total} "
                     f"test(s) failed ({', '.join(failing) or 'see results.xml'}); fix the "
                     f"RTL/testbench, don't harden broken logic.",
+                )
+            )
+            return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, None)
+
+    # Equivalence gate (O-7, opt-in): RTL must match the synthesized netlist
+    # before we spend a harden on it. A non-equivalent netlist (or an
+    # inconclusive check) escalates with the distinguishing counterexample.
+    if lec_fn is not None:
+        lec = lec_fn()
+        if lec.equivalent is not True:
+            cex = "" if lec.counterexample is None else (
+                " counterexample=" + ", ".join(
+                    f"{k}={v}" for k, v in sorted(lec.counterexample.items())
+                )
+            )
+            verdict = ("netlist NOT logically equivalent to RTL"
+                       if lec.equivalent is False
+                       else f"LEC inconclusive ({lec.error or 'no verdict'})")
+            history.append(
+                Iteration(
+                    0, OutcomeClass.NEEDS_JUDGMENT, "lec_failed",
+                    metrics_summary={
+                        "lec_equivalent": lec.equivalent,
+                        "lec_counterexample": lec.counterexample,
+                    },
+                    rationale=f"{verdict} before hardening;{cex} synthesis changed "
+                    f"behaviour simulation may miss — fix the RTL/synth, don't "
+                    f"harden a divergent netlist.",
                 )
             )
             return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, None)
