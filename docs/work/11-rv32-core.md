@@ -77,10 +77,12 @@ nix-shell -p pkgsCross.riscv32-embedded.buildPackages.gcc \
 
 *Signoff DoD (hardened in-session):*
 - [x] `tapewright harden` → clean signoff: **DRC 0** (magic + klayout), **route-DRC 0**,
-      **antenna 0** (nets/pins), **XOR 0**, **setup-WNS 0 ns** (positive slack all corners).
-      *(LVS/netgen was the only step not reached before a foreground-timeout kill on the first
-      complete pass; a final full run reaches it — see Harden. All physical-verification gates that
-      ran are clean.)*
+      **antenna 0** (nets/pins), **XOR 0**, **setup-WNS 0 ns** (positive slack all corners),
+      **LVS clean** (netgen: 0 errors, 0 device/net/pin differences).
+      *(Confirmed 2026-06-20 on the complete run `RUN_10-49-12` — the earlier foreground-timeout
+      kill at klayout-DRC was an artifact, removed by re-running detached; the full Classic flow
+      now runs clean through netgen LVS and all post-route checkers. One minor note: 8 non-critical
+      disconnected pins, 0 critical.)*
 - [x] tile-fit: measured **~181 tiles** (DIE 1700×1700 = 2.89e6 µm², 28.9% util) — large because the
       2 KiB flop RAM dominates; **D-014 (external QSPI memory) removes this on the silicon path
       (S-5)**, where the RAM is off-chip.
@@ -202,11 +204,14 @@ TT-tapeout form.
 DRC cleanly (DRC 0, WNS 0) — OpenROAD's clock handling stays clean through the gated
 design, as Arc S-6 requires.
 
-**Caveat (honest):** on the first complete pass the LibreLane wrapper was killed by a
-foreground timeout at the **klayout-DRC step (65 of ~67)** — *after* detailed routing,
-RCX, post-PnR STA, GDS streamout, XOR, and magic-DRC all completed clean — so
-**netgen LVS** (the final step) had not yet run on that pass. A subsequent full run
-reaches it. Every physical-verification gate that executed is clean.
+**LVS confirmed (2026-06-20):** the first pass was killed by a *foreground timeout* at the
+**klayout-DRC step** — *after* detailed routing, RCX, post-PnR STA, GDS streamout, XOR and
+magic-DRC all completed clean — so **netgen LVS** had not yet run on that pass. Re-running the
+flow detached (no foreground timeout) completed the full Classic flow through **netgen LVS
+(step 70: 0 errors, 0 device/net/pin differences)** and all post-route checkers (step 76).
+Signoff is clean end-to-end: DRC 0 / route-DRC 0 / antenna 0 / XOR 0 / **LVS 0** / setup-WNS 0 ns.
+One minor note: 8 *non-critical* disconnected pins (0 critical) — typical unused-output stubs,
+not an LVS/connectivity failure.
 
 Durable evidence (runs/ is gitignored): `tests/fixtures/signoff/rv32_core/`
 (`metrics.json`, `route_metrics.json`, `drc.magic.rpt`).
