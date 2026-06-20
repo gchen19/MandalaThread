@@ -10,12 +10,14 @@
 #   (clean)            : boot.hex bootloader + correct flash dummy cycles
 #   MUTANT=BOOT_COPY   : boot_copybug.hex (bootloader copies the wrong region)
 #   MUTANT=QSPI_TIMING : flash controller drops its dummy cycles (returns nothing)
+#   MUTANT=PINMUX      : QSPI MISO mis-routed to the wrong uio pin (S-5 Mutant B)
 # Each MUTANT gets its own SIM_BUILD so switching never reuses a stale build.
 #
 # Examples:
 #   make SIM=icarus
 #   make SIM=icarus MUTANT=BOOT_COPY
 #   make SIM=icarus MUTANT=QSPI_TIMING
+#   make SIM=icarus MUTANT=PINMUX
 SIM ?= icarus
 TOPLEVEL_LANG = verilog
 
@@ -51,10 +53,16 @@ ifeq ($(SIM),icarus)
   ifeq ($(MUTANT),QSPI_TIMING)
     COMPILE_ARGS += -DMUTANT_QSPI_TIMING
   endif
+  ifeq ($(MUTANT),PINMUX)
+    COMPILE_ARGS += -DMUTANT_PINMUX
+  endif
 else
   COMPILE_ARGS += -GROM_INIT=\"$(BOOTHEX)\" -GUART_BAUD_DIV=16
   ifeq ($(MUTANT),QSPI_TIMING)
     COMPILE_ARGS += +define+MUTANT_QSPI_TIMING
+  endif
+  ifeq ($(MUTANT),PINMUX)
+    COMPILE_ARGS += +define+MUTANT_PINMUX
   endif
 endif
 

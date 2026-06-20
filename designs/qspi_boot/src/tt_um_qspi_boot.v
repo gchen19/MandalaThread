@@ -45,7 +45,17 @@ module tt_um_qspi_boot #(
 
     wire        qspi_sclk, qspi_mosi, qspi_mosi_oe;
     wire        cs_flash_n, cs_psram_n;
+    // QSPI MISO (io1) is wired to uio[2] per the pin map below. MUTANT_PINMUX is
+    // the S-5 Mutant B gate: a deliberate pin-mux misroute that reads MISO off the
+    // wrong uio pin (uio[1], the MOSI line) so the controllers never see the flash
+    // part's read data -> the boot copy can never fetch the image -> the GL/RTL
+    // boot oracle catches it as a bounded timeout *before* submission. Default
+    // (no define) is the correct route.
+`ifdef MUTANT_PINMUX
+    wire        qspi_miso = uio_in[1];
+`else
     wire        qspi_miso = uio_in[2];
+`endif
     wire [7:0]  gpio_out, gpio_oe;
     wire        uart_tx, trap;
 
@@ -70,7 +80,13 @@ module tt_um_qspi_boot #(
     // uio_oe: 1 = drive. io1 is the only input; io0 released during read turnaround.
     assign uio_oe  = {1'b1, 1'b1, 1'b1, 1'b1, 1'b1, 1'b0, qspi_mosi_oe, 1'b1};
 
+    // uio_in: only the MISO line is consumed (uio[2] normally, uio[1] under
+    // MUTANT_PINMUX). Tie off every other input bit so lint stays clean in both modes.
+`ifdef MUTANT_PINMUX
+    wire _unused = &{ena, ui_in, uio_in[7:2], uio_in[0], gpio_oe, 1'b0};
+`else
     wire _unused = &{ena, ui_in, uio_in[7:3], uio_in[1:0], gpio_oe, 1'b0};
+`endif
 
 endmodule
 

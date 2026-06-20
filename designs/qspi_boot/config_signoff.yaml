@@ -1,0 +1,58 @@
+# LibreLane SIGNOFF config for tt_um_qspi_boot (SoC Arc S-5; work order
+# docs/work/13-tt-silicon-subsystem.md). Classic flow, SKY130.
+#
+# This is the S-5 silicon-signoff variant of config.yaml. Two differences from the
+# S-3 config:
+#   1. A TIGHTENED, TT-grid-aligned floorplan (800x500 = 25 of the 160x100 1x1
+#      tiles, a 5x5 multi-tile) at ~50% utilization, so the MEASURED tile count is
+#      honest (the S-3 config used a generous 900x900 at 26% util to de-risk
+#      closure; this run reports the real footprint). See docs/work/13 for the
+#      measured number.
+#   2. The first-stage bootloader is BAKED INTO the boot ROM via VERILOG_DEFINES
+#      (ROM_INIT_HEX="<abs>/test/fw_hex/boot.hex"). The boot ROM synthesizes to
+#      constant logic, so unlike rv32_core's read/write flop RAM it CANNOT be
+#      reloaded at GL-sim time — the silicon ROM contents are fixed at synthesis.
+#      yosys executes $readmemh only when the filename is a STRING LITERAL at parse
+#      time, so SYNTH_PARAMETERS (a post-parse chparam) does NOT bake the ROM (it
+#      stores the path as the parameter value, leaving the ROM zero). A
+#      VERILOG_DEFINES macro IS a parse-time literal, so boot_rom.v's
+#      `ifdef ROM_INIT_HEX` $readmemh fires and the netlist holds the real
+#      bootloader. Baking it in makes the hardened netlist actually bootable in GL
+#      sim (the S-5 GL-boot oracle), and is silicon-accurate (the chip ships with a
+#      real bootloader, not zeros). The external QSPI flash image is still injected
+#      by the cocotb part model at sim time. See ADR D-017.
+#
+#      NOTE: ROM_INIT_HEX must be an ABSOLUTE path (VERILOG_DEFINES is not
+#      dir::-expanded). The committed value below is a placeholder; the S-5 harden
+#      substitutes the real absolute path (docs/work/13 records the exact command:
+#      a tiny wrapper rewrites this line with `realpath test/fw_hex/boot.hex`).
+DESIGN_NAME: tt_um_qspi_boot
+
+VERILOG_FILES:
+  - dir::src/tt_um_qspi_boot.v
+  - dir::src/qspi_boot_soc.v
+  - dir::src/qspi_boot_bus.v
+  - dir::src/pico_wb_bridge.v
+  - dir::src/boot_rom.v
+  - dir::src/qspi_flash_ctrl.v
+  - dir::src/qspi_psram_ctrl.v
+  - dir::src/gpio.v
+  - dir::src/uart_tx.v
+  - dir::src/picorv32.v
+
+# Bake the bootloader into the boot ROM (see header). The S-5 harden rewrites the
+# ROM_INIT_HEX path to an absolute realpath before running.
+VERILOG_DEFINES:
+  - 'ROM_INIT_HEX="REPLACE_WITH_ABS/designs/qspi_boot/test/fw_hex/boot.hex"'
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 30        # ~33 MHz (PicoRV32 is the critical path, mirrors S-2/S-3)
+
+# Tightened, TT-grid-aligned floorplan: 800x500 um = 25 of the 160x100 1x1 tiles
+# (a 5x5 multi-tile) at ~50% utilization. The S-3 config's 900x900 closed clean at
+# 26% util (de-risk); this run reports the honest tile count.
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 800, 500]
+PL_TARGET_DENSITY_PCT: 55
+
+PDK: sky130A

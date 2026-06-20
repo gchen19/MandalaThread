@@ -29,6 +29,9 @@ FIXTURES = Path(__file__).parent / "fixtures" / "signoff"
 # Measured tile counts from the in-session O-0 hardens (1 tile == 160x100 um == 16000 um2).
 # uart/spi/i2c/i2s/tdm/pdm_cic fit a single 1x1 tile; ds_adc needed 2 tiles (four CIC
 # instances overflowed 1x1 at 167%); serv_riscv needed 11 tiles (617% overflow at 1x1).
+# qspi_boot is the SoC Arc S-5 silicon-bound CPU subsystem (PicoRV32 core + 2 QSPI
+# controllers + boot ROM + UART/GPIO): hardened clean at DIE 800x500 = 25 of the
+# 160x100 1x1 tiles (a 5x5 multi-tile) at 51.96% util (docs/work/13-tt-silicon-subsystem.md).
 EXPECTED_TILES = {
     "uart": 1,
     "spi": 1,
@@ -38,6 +41,7 @@ EXPECTED_TILES = {
     "pdm_cic": 1,
     "ds_adc": 2,
     "serv_riscv": 11,
+    "qspi_boot": 25,
 }
 
 
