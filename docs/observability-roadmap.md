@@ -75,7 +75,7 @@ gates run in-session or on the runner.
 | **O-5 — Spatial congestion / DRC localization** | Scalar → hotspot map + clustered violations | 2 | **DONE (2026-06-20)**: parser+clusterer on committed fixtures; real GRT overflow captured in-session | sec (parse) + harden | **Yes** |
 | **O-6 — CDC / reset / X-prop lint** | Multi-clock & reset-init bug surface | 3 | No | seconds | **DONE (2026-06-20): structural CDC + reset-init lint; clean/mutant fixture pairs green (yosys-off-PATH safe)** |
 | **O-7 — Synthesis-vs-RTL equivalence (LEC)** | Catch synth-introduced / X divergence | 3 | No (yosys/sby) | seconds | **DONE (2026-06-20): `tapewright lec` + distinguishing-counterexample gate; opt-in iterate gate** |
-| **O-8 — Loop self-observability** | Decision log + per-step runtime/memory | 4 | Yes (iterate) | harden | **Yes** |
+| **O-8 — Loop self-observability** | Decision log + per-step runtime/memory | 4 | Yes (iterate) | harden | **DONE (2026-06-20): per-iteration `Decision` trail + per-step runtime/peak-mem on the trajectory card; `tapewright why`; happy-path + guard-revert gate pairs green** |
 
 **Suggested order:** O-1 → O-2 → O-3 (Tier 1, sandbox-fast, no harden, highest bug-catch ROI) in
 parallel with **O-0** (now runnable in-session); then O-4/O-5 (targeted physical fixes, fed by
@@ -480,11 +480,20 @@ step is often a bad-config symptom that's currently invisible, and an auditable 
 what makes the judgment layer trustworthy to a human reviewer.
 
 **Scope (checklist).**
-- [ ] Extend `history.py` to record a per-iteration `Decision(recipe, rationale, alternatives,
-      confidence, guard_result)`; render the trail on the trajectory card.
-- [ ] Add `per_step_runtime`/`per_step_peak_mem` to `Provenance` (parse from LibreLane step
-      timing) and surface the slowest steps.
-- [ ] Optional: a `tapewright why <run>` CLI verb that prints the decision trail.
+- [x] Extended `history.py` with a per-iteration `Decision(index, recipe, rationale, alternatives,
+      confidence, guard_result, outcome)` distilled from each `Iteration`
+      (`decision_from_iteration` / `decisions` / `append_decisions` / `load_decisions`,
+      persisted to `.tapewright/decisions.jsonl`); the trajectory card's `_decisions_section`
+      now renders the trail (recipe + confidence ●●● + rationale + applied change + an explicit
+      `⟲ guard:` line that NAMES the regressed metric on a revert).
+- [x] Added `per_step_runtime`/`per_step_peak_mem` (+ `slowest_step(s)` / `peak_mem_steps` /
+      `total_runtime_s` helpers) to `Provenance`, appended at the END of the struct. New
+      `tapewright.steptiming` parses each LibreLane step's `*.process_stats.json`
+      (`time.runtime` HH:MM:SS.mmm + `peak_resources.memory_rss` KiB/MiB/GiB); `ingest_run`
+      wires them in; the trajectory card gains a dedicated **Slowest steps** hook
+      (`_runtime_section`, silent when absent).
+- [x] `tapewright why <design>` CLI verb prints the persisted decision trail (latest run, or
+      `--all`); `tapewright iterate` now persists the trail after each run.
 
 **Gate fixtures (the (clean, mutant) oracle).** Run `iterate` on the induced-violation PWM:
 - *Happy path:* one `Decision` per iteration (recipe, rationale, guard_result); per-step runtime
@@ -495,6 +504,16 @@ what makes the judgment layer trustworthy to a human reviewer.
 
 **Acceptance.** An `iterate` run produces an auditable decision trail + per-step timings on the
 trajectory card; the guard-revert case is logged with the regressed metric; tests green.
+**Met (2026-06-20):** `tests/test_loop_observability.py` (11 tests) gates the (happy, revert)
+pair on constructed `IterateResult`/history objects + committed step-timing fixtures under
+`tests/fixtures/steptiming/run_clean/` (real LibreLane 3.0.4 `*.process_stats.json`). Happy
+path: one `Decision` per iteration (recipe/rationale/`guard_result=ok`), the slowest step
+identified (`35-openroad-cts`, 6.441 s) and hungriest by RSS (`44-openroad-detailedrouting`,
+537 MiB), and `tapewright why` reproduces the persisted trail. Falsifiability twin: a
+diode-insertion fix that regresses WNS (+0.120 → −0.250 ns) is reverted and the decision log's
+`guard_result` NAMES the regressed metric (`WNS`) with before/after values and the reverted
+recipe; the clean twin logs zero reverts. CI never invokes an EDA tool — step timing parses from
+the committed JSON.
 
 **Dependencies & blockers.** None — decision data is produced in-process; step timing parses from
 existing LibreLane output. Generating a real trajectory is an in-session `iterate`.

@@ -305,6 +305,11 @@ def provenance_from_run(
     run_dir = Path(run_dir)
     resolved = resolved if resolved is not None else load_resolved_config(run_dir)
     meta = resolved.get("meta") if isinstance(resolved.get("meta"), dict) else {}
+    # Per-step wall-time / peak memory (arc O-8): parse each step's
+    # ``*.process_stats.json``. Empty for a fixture run without step-stats.
+    from .steptiming import step_timings_from_run
+
+    runtimes, peaks = step_timings_from_run(run_dir)
     return Provenance(
         pdk=resolved.get("PDK"),
         flow=meta.get("flow"),
@@ -312,6 +317,8 @@ def provenance_from_run(
         run_dir=str(run_dir),
         config_snapshot=resolved,
         per_step_status=_step_status(run_dir),
+        per_step_runtime=runtimes,
+        per_step_peak_mem=peaks,
     )
 
 

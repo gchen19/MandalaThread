@@ -248,8 +248,37 @@ def cmd_iterate(args: argparse.Namespace) -> int:
     card = report.write_trajectory(
         result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
     )
+    # Persist the per-iteration decision trail (arc O-8) so `tapewright why`
+    # can reproduce it without re-running the loop.
+    from . import history
+
+    final_run_dir = result.final_run.run_dir if result.final_run else None
+    history.append_decisions(
+        runner.design_dir, result,
+        run_id=Path(final_run_dir).name if final_run_dir else None,
+    )
     _print(result.to_dict() | {"trajectory_card": str(card)})
     return 0 if result.converged else 1
+
+
+def cmd_why(args: argparse.Namespace) -> int:
+    """Print the loop's decision trail for a design (observability arc O-8).
+
+    Reproduces the per-iteration decision log (recipe, rationale, confidence,
+    regression-guard outcome) persisted by ``tapewright iterate`` under
+    ``<design>/.tapewright/decisions.jsonl`` — the auditable "why" behind each
+    action, including any guard revert and the metric it named. By default the
+    most recent iterate run is shown; ``--all`` dumps every recorded run.
+    """
+    from . import history
+
+    records = history.load_decisions(args.design)
+    if not records:
+        print(f"no decision log found under {args.design}/.tapewright/decisions.jsonl",
+              file=sys.stderr)
+        return 1
+    _print(records if args.all else records[-1])
+    return 0
 
 
 def _num(s: str):
@@ -367,6 +396,14 @@ def build_parser() -> argparse.ArgumentParser:
     hist = sub.add_parser("history", help="show a design's recorded run history")
     hist.add_argument("design", help="design dir (holds .tapewright/history.jsonl)")
     hist.set_defaults(func=cmd_history)
+
+    why = sub.add_parser(
+        "why", help="print the loop's decision trail for a design (arc O-8)"
+    )
+    why.add_argument("design", help="design dir (holds .tapewright/decisions.jsonl)")
+    why.add_argument("--all", action="store_true",
+                     help="show every recorded iterate run (default: the latest)")
+    why.set_defaults(func=cmd_why)
 
     v = sub.add_parser(
         "verify", help="parse a cocotb JUnit results.xml (+ optional waveform/coverage)"

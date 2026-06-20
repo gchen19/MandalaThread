@@ -202,6 +202,42 @@ class Provenance:
     run_dir: Optional[str] = None
     config_snapshot: dict[str, Any] = field(default_factory=dict)
     per_step_status: dict[str, str] = field(default_factory=dict)
+    # Per-step wall-time / peak RSS (observability arc O-8), parsed from each
+    # LibreLane step's ``*.process_stats.json`` (:mod:`tapewright.steptiming`).
+    # ``per_step_runtime`` maps step-dir name -> wall-clock seconds;
+    # ``per_step_peak_mem`` maps step-dir name -> peak resident memory in MiB.
+    # Both empty for a run ingested without step-stats (the aggregated
+    # metrics.json does not carry them). Appended at the END of the struct so
+    # sibling arcs editing Provenance don't collide.
+    per_step_runtime: dict[str, float] = field(default_factory=dict)
+    per_step_peak_mem: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def slowest_steps(self) -> list[tuple[str, float]]:
+        """(step, runtime_s) pairs, slowest first — the pathological-step view."""
+        return sorted(
+            self.per_step_runtime.items(), key=lambda kv: kv[1], reverse=True
+        )
+
+    @property
+    def slowest_step(self) -> Optional[tuple[str, float]]:
+        """The single slowest step, if any per-step timing was ingested."""
+        s = self.slowest_steps
+        return s[0] if s else None
+
+    @property
+    def total_runtime_s(self) -> Optional[float]:
+        """Summed wall-time across the steps that reported it (None if none did)."""
+        if not self.per_step_runtime:
+            return None
+        return round(sum(self.per_step_runtime.values()), 3)
+
+    @property
+    def peak_mem_steps(self) -> list[tuple[str, float]]:
+        """(step, peak_mib) pairs, hungriest first."""
+        return sorted(
+            self.per_step_peak_mem.items(), key=lambda kv: kv[1], reverse=True
+        )
 
 
 @dataclass
