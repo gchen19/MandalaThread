@@ -44,7 +44,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ☐ not started | Code yes; live run blocked | Live LibreLane (Docker/runner) + GF180/IHP PDKs installed |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env |
 | **4 — Analog / IHP BiCMOS** | Scope beyond digital | ☐ not started | Research spike only | Needs a spec amendment (new ADR); large |
-| **5 — Release hygiene (0.1.0)** | CHANGELOG backfill + tag | ☐ not started | **Yes — fully** | None (pure repo work) |
+| **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
 ---
 
