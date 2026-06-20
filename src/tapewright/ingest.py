@@ -29,8 +29,10 @@ from .models import (
     RunMetrics,
     Signoff,
     Timing,
+    TimingPath,
     Violation,
 )
+from .timing_paths import parse_failing_paths
 
 # STA "no path / infinite slack" sentinel (IEEE-754 double max).
 _INF_SENTINEL = 1.7976931348623157e308
@@ -92,6 +94,55 @@ def timing_from_metrics(metrics: dict[str, Any]) -> Timing:
         hold_violations=_int(metrics, "timing__hold_vio__count"),
         clock_period_ns=None,  # not a metric; comes from config (see provenance)
     )
+
+
+def find_report_checks(run_dir: str | Path) -> list[Path]:
+    """Locate OpenROAD ``report_checks`` reports in a run dir, best-corner-last.
+
+    LibreLane writes per-corner STA reports as ``<NN>-openroad-stapostpnr/<corner>/
+    checks.rpt`` (the post-PnR signoff STA). Some captured fixtures keep a single
+    renamed ``report_checks.rpt`` next to the run. We return every match so the
+    caller can pick the one with the most failing paths (the worst corner).
+    """
+    run_dir = Path(run_dir)
+    hits: list[Path] = []
+    # Prefer the latest post-PnR STA step; fall back to any STA checks report.
+    sta_steps = sorted(run_dir.glob("*-openroad-stapostpnr"))
+    for step in reversed(sta_steps):
+        hits.extend(sorted(step.glob("*/checks.rpt")))
+        hits.extend(sorted(step.glob("checks.rpt")))
+        if hits:
+            break
+    # Fixtures / alternate layouts: a renamed report_checks.rpt anywhere in the run.
+    hits.extend(sorted(run_dir.glob("**/report_checks.rpt")))
+    if not hits:
+        hits.extend(sorted(run_dir.glob("**/checks.rpt")))
+    # De-dupe preserving order.
+    seen: set[Path] = set()
+    out: list[Path] = []
+    for h in hits:
+        if h not in seen:
+            seen.add(h)
+            out.append(h)
+    return out
+
+
+def failing_paths_from_run(run_dir: str | Path) -> list[TimingPath]:
+    """Parse the worst-corner ``report_checks`` into failing :class:`TimingPath`s.
+
+    Across all the run's STA reports we keep whichever corner exposes the most
+    failing paths (the worst PVT corner), since that is what closes timing. Returns
+    ``[]`` when no report is found or every path met (a clean run).
+    """
+    best: list[TimingPath] = []
+    for rpt in find_report_checks(run_dir):
+        try:
+            paths = parse_failing_paths(rpt.read_text())
+        except OSError:
+            continue
+        if len(paths) > len(best):
+            best = paths
+    return best
 
 
 def macro_area_from_metrics(metrics: dict[str, Any]) -> Optional[float]:
@@ -246,6 +297,10 @@ def ingest_run(
             timing.clock_period_ns = float(clk)
         except (TypeError, ValueError):
             pass
+    # Upgrade the WNS/TNS scalars with the actual failing paths (arc O-4), parsed
+    # from the run's report_checks STA report. Best-effort: a missing/clean report
+    # leaves failing_paths empty, which is correct for a clean run.
+    timing.failing_paths = failing_paths_from_run(run_dir)
 
     area = area_from_metrics(metrics)
     # Macro count comes from the metric (design__instance__count__macros); if the
