@@ -67,6 +67,18 @@ def build_violation_explanation(
         f"- utilisation: {rm.area.utilization_pct}% · instances: {rm.area.instance_count}",
         "",
     ]
+    # Failing timing paths (arc O-4): localize WNS to real endpoints so the model
+    # reasons about *which* path, not just the scalar slack.
+    failing = getattr(rm.timing, "failing_paths", None) or []
+    if failing and (kind is None or kind == "timing"):
+        lines.append("Failing timing paths (worst-first):")
+        for p in failing[:5]:
+            cells = ", ".join(p.stages) if p.stages else "—"
+            lines.append(
+                f"- {p.startpoint} → {p.endpoint}: {p.slack_ns:+.3f} ns "
+                f"[{p.path_type}] · cells: {cells}"
+            )
+        lines.append("")
     if viols:
         lines.append("Violations:")
         for v in viols:

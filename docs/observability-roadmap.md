@@ -68,10 +68,10 @@ gates run in-session or on the runner.
 | Arc | Theme | Tier | Live flow? | Gate cost | Loop-suitable? |
 |---|---|---|---|---|---|
 | **O-0 — Prove the deferred designs** | Convert 9 Local-DoD designs to clean signoff | — | **DONE (2026-06-20): 8/9 clean in-session; sram_demo precise blocker filed** | ~3 min/design | **Yes** (in-session now) |
-| **O-1 — Structured synth/lint warnings** | Typed yosys/verilator warnings pre-harden | 1 | No | seconds | **Yes — fully** |
+| **O-1 — Structured synth/lint warnings** | Typed yosys/verilator warnings pre-harden | 1 | **DONE (2026-06-20)** | seconds | **Yes — fully** |
 | **O-2 — Assertion/waveform-aware verify** | Pass/fail → failing-cycle + signal trace + coverage | 1 | No | seconds | **DONE (2026-06-20): typed `TestFailure`/`Coverage` + VCD slice; off-by-one + 3/4-coverage oracle green** |
 | **O-3 — Golden-model co-sim** | numpy reference vs RTL for DSP designs | 1 | No | seconds | **Yes — fully** |
-| **O-4 — Critical-path / timing-path ingest** | WNS scalar → failing endpoints + path detail | 2 | Parse no / gen yes | sec (parse) + harden | **Yes** |
+| **O-4 — Critical-path / timing-path ingest** | WNS scalar → failing endpoints + path detail | 2 | Parse no / gen yes | sec (parse) + harden | **DONE (2026-06-20): parser + model + report + path-aware recipe; fresh induced report captured in-session** |
 | **O-5 — Spatial congestion / DRC localization** | Scalar → hotspot map + clustered violations | 2 | Parse no / gen yes | sec (parse) + harden | **Yes** |
 | **O-6 — CDC / reset / X-prop lint** | Multi-clock & reset-init bug surface | 3 | No | seconds | **Yes — fully** |
 | **O-7 — Synthesis-vs-RTL equivalence (LEC)** | Catch synth-introduced / X divergence | 3 | No (yosys/sby) | seconds | **Yes — fully** |
@@ -169,14 +169,21 @@ and surface them in `classify` and the report card — especially the high-signa
 run** — pure parsing of structured tool output. Highest bug-catch ROI in the roadmap.
 
 **Scope (checklist).**
-- [ ] New `tapewright.lintwarn` (or extend `ingest`): a `LintWarning` dataclass
-      (`severity, rule, file, line, signal, message`) + parsers for the yosys log and verilator
-      `--lint-only` output.
-- [ ] Add `lint: list[LintWarning]` to `RunMetrics`/`models.py`; plumb into `classify` so
-      latch/undriven/multi-driven escalate visibly (don't silently pass).
-- [ ] Render a warnings section in `report.py`; `tapewright lint <log>` CLI verb.
-- [ ] Wire a **pre-harden lint gate** alongside the cocotb gate in `verify`/`iterate` so a
-      latch-inferring design is flagged before a 3-min harden is spent on it.
+- [x] New `tapewright.lintwarn` (2026-06-20): a `LintWarning` dataclass
+      (`severity, rule, file, line, signal, message`) + parsers for the yosys synth log
+      (`inferred_latch` / `undriven_net` / `multi_driven`) and the verilator `--lint-only`
+      output (`width_truncation` / `implicit_net`; iverilog implicit-net fallback). Per-bit
+      yosys spam (`q [3]`, `q [2]`, …) is collapsed to one warning per signal.
+- [x] Added `lint: list[LintWarning]` to `RunMetrics` (appended last) — the dataclass lives in
+      `lintwarn.py`, imported under `TYPE_CHECKING` to avoid a cycle. `classify` now escalates a
+      signoff-clean+timing-met run to `NEEDS_JUDGMENT` when an *escalating* class
+      (latch/undriven/multi-driven) is present; truncation/implicit inform but don't block.
+- [x] `_lint_section` in `report.py` (silent when clean; ⚠ flag on escalating classes) wired into
+      the card; `tapewright lint <log>` CLI verb (parses committed logs anywhere; `--verilog`
+      runs the tool live where present; exits non-zero iff a blocking class is found).
+- [x] Pre-harden **lint gate** in `iterate` (`lint_fn`, runs first — seconds, before the cocotb
+      verify gate): an escalating warning surfaces the localized findings and escalates instead
+      of spending a ~3-min harden. CLI: `tapewright iterate --lint-log <log>`.
 
 **Gate fixtures (the (clean, mutant) oracle).** Five ~10-line modules, one smell each, each with
 a clean twin; `tests/fixtures/lintwarn/`:
@@ -193,6 +200,12 @@ Every clean twin must produce **zero** warnings (no false positive).
 
 **Acceptance.** Each mutant trips exactly its warning class with `file:line:signal`; every clean
 twin is silent; the latch mutant trips the pre-harden gate; covered by `tests/test_lintwarn.py`.
+**Met (2026-06-20):** all five (clean, mutant) pairs green in `tests/test_lintwarn.py` — each
+mutant trips exactly its rule with the right `file:line:signal`, each clean twin is silent, the
+latch mutant blocks the `iterate` lint gate (harden never runs), and an escalating warning
+downgrades an otherwise-CLEAN run. yosys/verilator are NOT invoked at pytest time (logs captured
+offline, committed under `tests/fixtures/lintwarn/`); the live re-synth tests are `skipif`-guarded
+on the tool's PATH and confirmed against real yosys 0.62 / verilator 5.048 in-session.
 
 **Dependencies & blockers.** None — sandbox iverilog; yosys output parses from captured logs.
 
@@ -296,16 +309,21 @@ clock-gating). The failing endpoints upgrade the `patterns.py` timing recipes fr
 everything" to "fix this path," and make `iterate`'s timing trajectory legible.
 
 **Scope (checklist).**
-- [ ] `TimingPath` dataclass (`startpoint, endpoint, slack_ns, path_type, stages?`) + a parser
-      for the OpenROAD STA report; capture fixtures from a real `tt_um_tapewright_pwm` run (now
-      generatable in-session).
-- [ ] Add `timing.failing_paths: list[TimingPath]` to `models.py`; render top-N on the report
-      card; expose in `explain_violation`.
-- [ ] Make at least one timing recipe in `patterns.py` *path-aware* (scope the fix to the worst
-      endpoint's cells).
-- [ ] **Validate the parser against the OpenROAD report format on a real run** — the exact
-      `report_checks` layout was *not* inspected when this arc was drafted (see caveat in the
-      roadmap), so confirm field names against actual output before locking the parser.
+- [x] `TimingPath` dataclass (`startpoint, endpoint, slack_ns, path_type, violated, stages`) +
+      a parser (`tapewright.timing_paths`) for the OpenROAD STA report; fixtures captured from a
+      real `tt_um_tapewright_pwm` run in-session (2026-06-20).
+- [x] Added `timing.failing_paths: list[TimingPath]` to `models.py` (appended at the END of
+      `Timing`); ingested by `ingest_run` from the run's `report_checks`; top-N rendered on the
+      report card (`report._timing_section`); exposed in `explain_violation`.
+- [x] One *path-aware* recipe in `patterns.py` (`setup_path_aware_resizer`): scopes the post-GRT
+      resizer to the worst path's own cells via an `RSZ_DONT_TOUCH_RX` that protects everything
+      else; never relaxes the clock. Verified by `fix_targets_worst_path` (the recipe sub-gate).
+- [x] **Validated the parser against the real OpenROAD `report_checks` format** — the actual
+      layout (committed O-0 reports + the freshly captured induced run) was inspected before the
+      parser was written. NOTE vs the draft: the PWM's worst path is a **reg→output** path
+      (`_086_ → uo_out[0]`, slack −0.292 ns), not the "reg→reg endpoint" the draft assumed; the
+      gate asserts the *real* endpoint. The clean discriminator is OpenROAD's
+      `report_checks --slack_max` section ("No paths found." on a clean run).
 
 **Gate fixtures (the (clean, mutant) oracle).** Toy = the induced-violation PWM (exists),
 captured to `tests/fixtures/timing/`:
@@ -317,6 +335,12 @@ captured to `tests/fixtures/timing/`:
 
 **Acceptance.** The induced run yields typed failing paths with correct endpoints; the relaxed
 twin yields none; one path-aware recipe exists and improves the worst path; fixture tests green.
+**Met (2026-06-20):** `tests/test_timing_paths.py` (10 tests) gates the (clean, mutant) pair on
+committed fixtures under `tests/fixtures/timing/` — `induced_pwm` (fresh in-session harden, worst
+corner `max_ss_100C_1v60`, WNS −0.292 ns) → one failing path `_086_ → uo_out[0]` slack-matched to
+`metrics.json` within 1e-3, cells localized; `clean_pwm` (a relaxed-clock O-0 report) → zero. The
+recipe sub-gate proves `setup_path_aware_resizer` scopes to the worst path's cells and rejects a
+fix aimed at a different path. CI never invokes OpenROAD (parses committed `.rpt` only).
 
 **Dependencies & blockers.** The **parser + recipe** loop on captured fixtures (sandbox);
 generating *fresh* reports is now an in-session harden (~3 min). Split parser-vs-generate.

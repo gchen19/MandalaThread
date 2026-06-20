@@ -14,7 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
 from enum import Enum
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:  # avoid an import cycle; LintWarning lives in lintwarn.py
+    from .lintwarn import LintWarning
 
 
 class OutcomeClass(str, Enum):
@@ -48,6 +51,30 @@ class FlowError:
 
 
 @dataclass
+class TimingPath:
+    """One static-timing path from OpenROAD ``report_checks`` (arc O-4).
+
+    The WNS/TNS *scalars* on :class:`Timing` say *how bad* timing is; a
+    ``TimingPath`` says *where*: the launching ``startpoint`` and capturing
+    ``endpoint``, the path ``slack_ns`` (negative == setup violation), the coarse
+    ``path_type`` (``reg2reg`` / ``reg2out`` / ``in2reg`` / ``in2out`` / ``other``,
+    derived from the start/end pin kinds), and ``stages`` — the data-path cell
+    *instances* in path order (clock-tree buffers excluded). ``stages`` is what a
+    *path-aware* fix targets: the worst path's own cells, not the whole design.
+
+    Parsed by :mod:`tapewright.timing_paths` from the committed ``.rpt`` text;
+    never re-runs STA.
+    """
+
+    startpoint: str
+    endpoint: str
+    slack_ns: float
+    path_type: str = "other"
+    violated: bool = False  # slack < 0 (setup violation)
+    stages: list[str] = field(default_factory=list)  # data-path cell instances, in order
+
+
+@dataclass
 class Timing:
     """Static-timing summary. Slacks in nanoseconds; negative == violation."""
 
@@ -57,12 +84,21 @@ class Timing:
     hold_violations: Optional[int] = None
     clock_period_ns: Optional[float] = None
     clocks: list[str] = field(default_factory=list)
+    # The setup-violating paths from ``report_checks`` (arc O-4), worst-slack-first.
+    # Empty when timing is met (a clean run) or when no STA report was ingested.
+    # Appended at the END of the struct so sibling arcs editing Timing don't collide.
+    failing_paths: list[TimingPath] = field(default_factory=list)
 
     @property
     def setup_met(self) -> Optional[bool]:
         if self.wns_ns is None:
             return None
         return self.wns_ns >= 0
+
+    @property
+    def worst_path(self) -> Optional[TimingPath]:
+        """The single worst (lowest-slack) failing path, if any were ingested."""
+        return self.failing_paths[0] if self.failing_paths else None
 
 
 @dataclass
@@ -211,6 +247,12 @@ class RunMetrics:
     # The raw aggregated metrics dict, kept verbatim for traceability and for
     # any key we do not yet model.
     raw: dict[str, Any] = field(default_factory=dict)
+    # Structured synth/lint warnings (observability arc O-1). Empty for a run
+    # ingested without a lint pass; populated by parsing a captured yosys /
+    # verilator log (:mod:`tapewright.lintwarn`). Kept last so sibling arcs can
+    # append their own fields without colliding. Imported lazily inside the
+    # default factory to avoid an import cycle at module load.
+    lint: "list[LintWarning]" = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
