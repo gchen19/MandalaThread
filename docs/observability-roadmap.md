@@ -72,7 +72,7 @@ gates run in-session or on the runner.
 | **O-2 — Assertion/waveform-aware verify** | Pass/fail → failing-cycle + signal trace + coverage | 1 | No | seconds | **Yes — fully** |
 | **O-3 — Golden-model co-sim** | numpy reference vs RTL for DSP designs | 1 | No | seconds | **Yes — fully** |
 | **O-4 — Critical-path / timing-path ingest** | WNS scalar → failing endpoints + path detail | 2 | Parse no / gen yes | sec (parse) + harden | **Yes** |
-| **O-5 — Spatial congestion / DRC localization** | Scalar → hotspot map + clustered violations | 2 | Parse no / gen yes | sec (parse) + harden | **Yes** |
+| **O-5 — Spatial congestion / DRC localization** | Scalar → hotspot map + clustered violations | 2 | **DONE (2026-06-20)**: parser+clusterer on committed fixtures; real GRT overflow captured in-session | sec (parse) + harden | **Yes** |
 | **O-6 — CDC / reset / X-prop lint** | Multi-clock & reset-init bug surface | 3 | No | seconds | **Yes — fully** |
 | **O-7 — Synthesis-vs-RTL equivalence (LEC)** | Catch synth-introduced / X divergence | 3 | No (yosys/sby) | seconds | **Yes — fully** |
 | **O-8 — Loop self-observability** | Decision log + per-step runtime/memory | 4 | Yes (iterate) | harden | **Yes** |
@@ -330,25 +330,39 @@ by macro M" and "38 of 42 are the same `met1` spacing rule clustered top-left" t
 *where* and *what*. Directly improves the congestion/DRC recipes and the GDS-preview story.
 
 **Scope (checklist).**
-- [ ] Parse the routing congestion report into a coarse grid / ranked hotspots
-      (`CongestionHotspot(region, overflow)`); add to `models.Routing`.
-- [ ] A DRC clustering pass over `Signoff.violations` → `(rule, region) → count`, surfaced in
-      `report.py` and the `explain_violation` prompt.
-- [ ] Optionally annotate the existing `gds-preview` MCP resource with hotspot overlay metadata.
-- [ ] **Validate the congestion-report format on a real run** (same caveat as O-4 — the exact
-      report layout was not inspected at draft time).
+- [x] Parse the routing congestion report into a coarse grid / ranked hotspots
+      (`CongestionHotspot(region, overflow)`); add to `models.Routing`. (`tapewright.spatial.
+      parse_congestion_report`; wired into `ingest.ingest_run` via `hotspots_from_run`.)
+- [x] A DRC clustering pass over `Signoff.violations` → `(rule, region) → count`
+      (`spatial.cluster_violations`, with `spatial.parse_magic_drc_report` to turn a magic
+      `drc.magic.rpt` into per-violation records), surfaced in `report.py`
+      (`_congestion_section` → "Spatial localization") and the `explain_violation` prompt.
+- [x] Annotated the `gds-preview` MCP resource with hotspot overlay metadata — a companion
+      `tapewright://gds-overlay/{path}` JSON resource (PNG bytes can't carry it).
+- [x] **Validated the congestion-report format on a real run.** The committed reports are the
+      OpenROAD **GRT-0096 layer-summary** table (not a per-(x,y) tile grid), so the honest
+      "region" is the **routing layer**; on a dense block the local metals (met1/met2) saturate
+      first, which *is* the spatial signature of a packed region. Parser validated against all 8
+      committed O-0 `congestion.rpt` fixtures **plus** two fresh in-session `congestion_demo`
+      runs.
 
-**Gate fixtures (the (clean, mutant) oracle).**
-- *Congestion:* `congestion_demo` (exists) → top hotspot region matches the known dense MAC area;
-  clean twin (relaxed util) → **zero** hotspots above threshold.
-- *DRC (fixture-only, sandbox):* a synthetic signoff report with N same-rule violations clustered
-  in one region → one `(rule, region, count)` cluster; a clean report → **zero** clusters.
+**Gate fixtures (the (clean, mutant) oracle).** Both captured in-session (`tests/fixtures/
+congestion/`, `tests/fixtures/drc/`):
+- *Congestion:* `congestion_demo` at `FP_CORE_UTIL 73` routes clean → **zero** hotspots; a
+  layer-starved mutant (`RT_MAX_LAYER met2`, `GRT_ALLOW_CONGESTION`) forced **real** GRT overflow
+  (met2 overflow 43, met1 41; GRT-0115 "finished with congestion") → top hotspot = met2, the dense
+  local-routing layer.
+- *DRC (fixture-only, sandbox):* synthetic magic `drc.magic.rpt` — 6 `met1.2` violations clustered
+  NW + 2 `met2.2` SE → one dominant `(met1.2, NW, 6)` cluster (rule **and** region separated); a
+  `COUNT: 0` report → **zero** clusters.
 
-**Acceptance.** The congested run yields ranked hotspots with the right region; the DRC fixture
-yields rule+region clusters; both clean twins are empty; tests green.
+**Acceptance.** The congested run yields ranked hotspots with met2 on top; the DRC fixture yields
+rule+region clusters; both clean twins are empty; a hotspot-aware recipe (`congestion_hotspot_
+relief`) fires on real overflow only. **Met (2026-06-20):** `tests/test_spatial.py` (22 tests)
+green; full suite green; congestion format validated on a real in-session harden.
 
 **Dependencies & blockers.** Parser loops on fixtures (the DRC half is fully sandbox); fresh
-congestion data is an in-session harden.
+congestion data is an in-session harden. **No blocker** — real GRT overflow captured in-session.
 
 **Ralph-loop framing.** Loop the parser/clusterer/report on fixtures; generate fresh congestion
 in-session. `--completion-promise "congestion hotspots + clustered DRC by rule/region on the

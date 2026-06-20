@@ -164,6 +164,60 @@ def _cdc_section(rm: RunMetrics) -> str:
     return "\n".join(["## CDC / reset-domain lint", "", *rows])
 
 
+def _congestion_section(rm: RunMetrics) -> str:
+    """Render congestion hotspots + clustered DRC violations (observability arc O-5).
+
+    Two spatial-localization surfaces folded into one section so the report card
+    gains a single additive block:
+
+    * ranked routing-congestion hotspots from the GRT-0096 report
+      (:attr:`Routing.hotspots`), and
+    * signoff DRC violations clustered by ``(rule, region)``
+      (:func:`tapewright.spatial.cluster_violations` over
+      :attr:`Signoff.violations`).
+
+    Silent (returns "") when there is neither congestion overflow nor a
+    clusterable DRC violation, so a clean run's card is unchanged — the hook
+    never adds noise. Top 6 of each are shown.
+    """
+    from .spatial import cluster_violations
+
+    hotspots = getattr(rm.routing, "hotspots", None) or []
+    clusters = cluster_violations(rm.signoff.violations, kind="drc")
+    if not hotspots and not clusters:
+        return ""
+
+    parts: list[str] = ["## Spatial localization"]
+    if hotspots:
+        parts += [
+            "",
+            "**Routing congestion (top hotspots):**",
+            "",
+            "| Layer | Overflow | Usage | Max H / V |",
+            "|---|---|---|---|",
+        ]
+        for h in hotspots[:6]:
+            parts.append(
+                f"| `{h.region}` | {_count(h.overflow)} | {_pct(h.usage_pct)} "
+                f"| {h.max_h} / {h.max_v} |"
+            )
+    if clusters:
+        total = sum(c.count for c in clusters)
+        parts += [
+            "",
+            f"**DRC clusters ({total} violations in {len(clusters)} rule/region "
+            "group(s)):**",
+            "",
+            "| Rule | Region | Count | Source |",
+            "|---|---|---|---|",
+        ]
+        for c in clusters[:6]:
+            parts.append(
+                f"| `{c.rule}` | {c.region} | {_count(c.count)} | {_dash(c.source)} |"
+            )
+    return "\n".join(parts)
+
+
 def _read_section(rm: RunMetrics) -> str:
     outcome = classify(rm)
     recipes = match_recipes(rm)
@@ -211,6 +265,9 @@ def render_card(
     cdc_section = _cdc_section(rm)
     cdc_block = ["", cdc_section] if cdc_section else []
 
+    congestion_section = _congestion_section(rm)
+    congestion_block = ["", congestion_section] if congestion_section else []
+
     return "\n".join(
         [
             f"# {emoji} {headline} — {title}",
@@ -230,6 +287,7 @@ def render_card(
             "",
             _metrics_table(rm),
             *cdc_block,
+            *congestion_block,
             "",
             "## TapeWright's read",
             "",

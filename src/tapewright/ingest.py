@@ -158,6 +158,40 @@ def routing_from_metrics(metrics: dict[str, Any]) -> Routing:
     )
 
 
+def find_congestion_report(run_dir: str | Path) -> Optional[Path]:
+    """Locate the OpenROAD GRT congestion report in a run dir (arc O-5).
+
+    The GRT-0096 "Final congestion report" is emitted into the global-routing
+    step's log; the captured fixtures keep it as ``congestion.rpt``. Prefer a
+    standalone ``congestion.rpt`` if present (the committed-fixture shape), else
+    the global-routing step log. Returns None when neither exists.
+    """
+    run_dir = Path(run_dir)
+    direct = run_dir / "congestion.rpt"
+    if direct.is_file():
+        return direct
+    for step in sorted(run_dir.glob("*-openroad-globalrouting")):
+        log = step / "openroad-globalrouting.log"
+        if log.is_file():
+            return log
+    return None
+
+
+def hotspots_from_run(run_dir: str | Path) -> list:
+    """Parse ranked congestion hotspots from a run dir's GRT report (arc O-5).
+
+    Empty when no congestion report is present or the report is clean (zero
+    overflow). Imported lazily to keep :mod:`tapewright.spatial` off the hot path
+    for runs that never look at congestion.
+    """
+    report = find_congestion_report(run_dir)
+    if report is None:
+        return []
+    from .spatial import parse_congestion_report
+
+    return parse_congestion_report(report)
+
+
 def signoff_from_metrics(metrics: dict[str, Any]) -> Signoff:
     magic_drc = _int(metrics, "magic__drc_error__count")
     klayout_drc = _int(metrics, "klayout__drc_error__count")
@@ -253,10 +287,15 @@ def ingest_run(
     if area.macro_count is None:
         area.macro_count = macro_count_from_resolved(resolved)
 
+    routing = routing_from_metrics(metrics)
+    # Spatial congestion view (arc O-5): parse the GRT-0096 report from the run
+    # dir; empty for a clean (zero-overflow) or report-less run.
+    routing.hotspots = hotspots_from_run(run_dir)
+
     return RunMetrics(
         timing=timing,
         area=area,
-        routing=routing_from_metrics(metrics),
+        routing=routing,
         signoff=signoff_from_metrics(metrics),
         power=power_from_metrics(metrics),
         provenance=provenance_from_run(run_dir, resolved, librelane_version),
