@@ -186,6 +186,32 @@ def _lint_section(rm: RunMetrics) -> str:
     return "\n".join(["## Synth / lint warnings", "", *rows])
 
 
+_TIMING_TOP_N = 5  # failing paths to show on the card (worst-first)
+
+
+def _timing_section(rm: RunMetrics) -> str:
+    """Render the top-N failing timing paths (observability arc O-4).
+
+    Silent (returns "") when timing met / no STA report was ingested, so a clean
+    run's card is unchanged — the additive hook never adds noise to a clean design.
+    """
+    paths = getattr(rm.timing, "failing_paths", None)
+    if not paths:
+        return ""
+    rows = ["| # | Startpoint | Endpoint | Slack | Kind | Worst-path cells |",
+            "|---|---|---|---|---|---|"]
+    for i, p in enumerate(paths[:_TIMING_TOP_N], start=1):
+        cells = ", ".join(f"`{c}`" for c in p.stages) if p.stages else "—"
+        rows.append(
+            f"| {i} | `{p.startpoint}` | `{p.endpoint}` | {_ns(p.slack_ns, signed=True)} "
+            f"| {p.path_type} | {cells} |"
+        )
+    extra = len(paths) - _TIMING_TOP_N
+    title = "## Failing timing paths"
+    note = f"\n\n_…and {extra} more failing path(s)._" if extra > 0 else ""
+    return "\n".join([title, "", *rows]) + note
+
+
 def _read_section(rm: RunMetrics) -> str:
     outcome = classify(rm)
     recipes = match_recipes(rm)
@@ -230,6 +256,8 @@ def render_card(
             cfg_bits.append(f"`{key}={val}`")
     cfg_line = ", ".join(cfg_bits) if cfg_bits else "—"
 
+    timing_section = _timing_section(rm)
+    timing_block = ["", timing_section] if timing_section else []
     cdc_section = _cdc_section(rm)
     cdc_block = ["", cdc_section] if cdc_section else []
 
@@ -254,6 +282,7 @@ def render_card(
             "## Metrics",
             "",
             _metrics_table(rm),
+            *timing_block,
             *cdc_block,
             *lint_block,
             "",

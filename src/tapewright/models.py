@@ -51,6 +51,30 @@ class FlowError:
 
 
 @dataclass
+class TimingPath:
+    """One static-timing path from OpenROAD ``report_checks`` (arc O-4).
+
+    The WNS/TNS *scalars* on :class:`Timing` say *how bad* timing is; a
+    ``TimingPath`` says *where*: the launching ``startpoint`` and capturing
+    ``endpoint``, the path ``slack_ns`` (negative == setup violation), the coarse
+    ``path_type`` (``reg2reg`` / ``reg2out`` / ``in2reg`` / ``in2out`` / ``other``,
+    derived from the start/end pin kinds), and ``stages`` — the data-path cell
+    *instances* in path order (clock-tree buffers excluded). ``stages`` is what a
+    *path-aware* fix targets: the worst path's own cells, not the whole design.
+
+    Parsed by :mod:`tapewright.timing_paths` from the committed ``.rpt`` text;
+    never re-runs STA.
+    """
+
+    startpoint: str
+    endpoint: str
+    slack_ns: float
+    path_type: str = "other"
+    violated: bool = False  # slack < 0 (setup violation)
+    stages: list[str] = field(default_factory=list)  # data-path cell instances, in order
+
+
+@dataclass
 class Timing:
     """Static-timing summary. Slacks in nanoseconds; negative == violation."""
 
@@ -60,12 +84,21 @@ class Timing:
     hold_violations: Optional[int] = None
     clock_period_ns: Optional[float] = None
     clocks: list[str] = field(default_factory=list)
+    # The setup-violating paths from ``report_checks`` (arc O-4), worst-slack-first.
+    # Empty when timing is met (a clean run) or when no STA report was ingested.
+    # Appended at the END of the struct so sibling arcs editing Timing don't collide.
+    failing_paths: list[TimingPath] = field(default_factory=list)
 
     @property
     def setup_met(self) -> Optional[bool]:
         if self.wns_ns is None:
             return None
         return self.wns_ns >= 0
+
+    @property
+    def worst_path(self) -> Optional[TimingPath]:
+        """The single worst (lowest-slack) failing path, if any were ingested."""
+        return self.failing_paths[0] if self.failing_paths else None
 
 
 @dataclass
