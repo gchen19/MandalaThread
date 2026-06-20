@@ -102,6 +102,16 @@ def _congested(m: RunMetrics) -> bool:
     )
 
 
+def _has_congestion_hotspots(m: RunMetrics) -> bool:
+    """Real GRT routing overflow localized to one or more layers (arc O-5).
+
+    Distinct from :func:`_congested` (a util/DRC *heuristic*): this fires on the
+    actual GRT-0096 overflow parsed into :attr:`Routing.hotspots`, so it only
+    triggers when the router genuinely could not place the demand — the precise,
+    spatial congestion signal."""
+    return bool(getattr(m.routing, "hotspots", None))
+
+
 def _near_zero_cells(m: RunMetrics) -> bool:
     n = m.area.instance_count
     return n is not None and n < SUSPICIOUS_INSTANCE_COUNT
@@ -232,6 +242,17 @@ RECIPES: list[FixRecipe] = [
         propose=_lower_utilisation,
         rationale="Lower core utilisation to give the router room; conservative "
         "5-point step, repeatable.",
+        config_vars=["FP_CORE_UTIL"],
+    ),
+    FixRecipe(
+        name="congestion_hotspot_relief",
+        description="Localized GRT routing overflow (congestion hotspots, arc O-5)",
+        detects=_has_congestion_hotspots,
+        propose=_lower_utilisation,
+        rationale="The GRT-0096 report shows real routing overflow on one or more "
+        "layers — the router could not place the demand. Give it room with a "
+        "conservative 5-point utilisation drop; the worst hotspot layer localizes "
+        "where the relief is needed.",
         config_vars=["FP_CORE_UTIL"],
     ),
     FixRecipe(

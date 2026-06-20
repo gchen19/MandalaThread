@@ -121,6 +121,11 @@ class Routing:
     drc_violations: Optional[int] = None  # routing-stage DRC (not final signoff)
     antenna_violations: Optional[int] = None
     congestion_pct: Optional[float] = None  # overflow/congestion summary if available
+    # Spatial congestion view (observability arc O-5). Ranked routing hotspots
+    # parsed from the OpenROAD GRT-0096 congestion report; empty when the report
+    # is clean (zero overflow everywhere) or absent. See :class:`CongestionHotspot`
+    # and :mod:`tapewright.spatial`.
+    hotspots: list["CongestionHotspot"] = field(default_factory=list)
 
 
 @dataclass
@@ -260,3 +265,53 @@ class RunMetrics:
     @property
     def signoff_clean(self) -> Optional[bool]:
         return self.signoff.clean
+
+
+# ---------------------------------------------------------------------------
+# Observability arc O-5 — spatial congestion / DRC localization.
+# Appended at the end of the module (the Routing field above forward-references
+# CongestionHotspot) to keep the diff additive and easy to rebase.
+# ---------------------------------------------------------------------------
+@dataclass
+class CongestionHotspot:
+    """A routing-congestion hotspot parsed from the OpenROAD GRT-0096 report.
+
+    The committed congestion reports (``tests/fixtures/signoff/*/congestion.rpt``,
+    captured from real LibreLane 3.0.4 / sky130A runs in Arc O-0) are the GRT
+    *layer-summary* table — there is no per-(x,y) tile grid in that surface, so
+    the coarse "region" we can honestly localize to is the **routing layer**
+    (``li1``/``met1``..``met5``). On a dense standard-cell block the local metal
+    layers (``met1``/``met2``) saturate first, so a met1/met2 hotspot *is* the
+    spatial signature of a packed, wiring-dense region (e.g. the dense MAC array
+    in ``congestion_demo``). ``overflow`` is the layer's *total* GRT overflow
+    (the "Total Overflow" column); ``usage_pct`` is the layer's routing-resource
+    usage. Hotspots are ranked by ``overflow`` (ties broken by ``usage_pct``).
+    """
+
+    region: str  # the routing layer the congestion concentrates on, e.g. "met2"
+    overflow: int = 0  # total GRT overflow on this layer (the localization signal)
+    max_h: int = 0  # max horizontal overflow on the layer
+    max_v: int = 0  # max vertical overflow on the layer
+    usage_pct: Optional[float] = None  # routing-resource usage on the layer, 0-100
+    demand: Optional[int] = None  # routed demand on the layer
+    resource: Optional[int] = None  # available routing resource on the layer
+
+
+@dataclass
+class DrcCluster:
+    """A spatial+rule cluster of signoff DRC violations (observability arc O-5).
+
+    ``Signoff.violations`` already carries ``rule``/``location``/``source`` per
+    record; clustering aggregates them by ``(rule, region)`` so "42 DRC
+    violations" becomes the actionable "38 of 42 are the same ``met1`` spacing
+    rule clustered in region R". ``region`` is a coarse spatial bucket derived
+    from each violation's ``location`` (a grid cell over the die when
+    ``(x, y)`` coordinates are present, else the raw location token / ``"—"``).
+    Clusters are ranked by ``count`` descending.
+    """
+
+    rule: str
+    region: str
+    count: int = 0
+    kind: str = "drc"  # carried from the source violations ("drc"|"lvs"|"antenna")
+    source: Optional[str] = None  # "magic" | "klayout" | "netgen" when uniform

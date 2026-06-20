@@ -13,7 +13,8 @@ Tool surface (house style mirrors SilkRoute/DriftPin):
   orchestration — ``harden``, ``iterate_flow``, ``optimize_flow``
   TT gate       — ``tt_gate_status``, ``tt_gate_trigger`` (best-effort, via ``gh``)
   resources     — ``tapewright://report/{path}`` (report card),
-                  ``tapewright://gds-preview/{path}`` (layout PNG)
+                  ``tapewright://gds-preview/{path}`` (layout PNG),
+                  ``tapewright://gds-overlay/{path}`` (hotspot/DRC overlay JSON)
   prompts       — ``explain_violation``, ``explain_failure``
 """
 
@@ -89,6 +90,26 @@ def build_violation_explanation(
         kind_note = f" of kind '{kind}'" if kind else ""
         lines.append(f"No signoff violations{kind_note} were recorded for this run.")
     lines.append("")
+
+    # Spatial localization (arc O-5): cluster DRC violations by (rule, region)
+    # and surface ranked congestion hotspots, so the judgment layer sees *where*
+    # and *what* — not just a flat count.
+    from .spatial import cluster_violations
+
+    clusters = cluster_violations(rm.signoff.violations, kind="drc")
+    if clusters:
+        lines.append("DRC clusters (rule × region, ranked):")
+        for c in clusters:
+            src = f" [{c.source}]" if c.source else ""
+            lines.append(f"- {c.rule}{src} in region {c.region}: ×{c.count}")
+        lines.append("")
+    hotspots = getattr(rm.routing, "hotspots", None) or []
+    if hotspots:
+        lines.append("Routing-congestion hotspots (layer, overflow, ranked):")
+        for h in hotspots:
+            usage = "—" if h.usage_pct is None else f"{h.usage_pct:.1f}%"
+            lines.append(f"- {h.region}: overflow {h.overflow} (usage {usage})")
+        lines.append("")
     if recipes:
         lines.append("The pattern layer already matches these recipes:")
         for r in recipes:
@@ -103,6 +124,43 @@ def build_violation_explanation(
         "rationale. If no config change is appropriate (e.g. an RTL/design bug), say so.",
     ]
     return "\n".join(lines)
+
+
+def build_gds_overlay(run_dir: str, latest: bool = False) -> dict[str, Any]:
+    """Hotspot-overlay metadata for the ``gds-preview`` layout (arc O-5).
+
+    A structured companion to the layout PNG: the ranked congestion hotspots and
+    the clustered DRC violations a viewer can overlay on the render. PNG bytes
+    can't carry this, so it is its own JSON resource (``tapewright://gds-overlay``)
+    keyed to the same run. Pure (no MCP types) so it is unit-testable.
+    """
+    from .spatial import cluster_violations
+
+    rm = ingest.ingest_run(_resolve(run_dir, latest))
+    hotspots = getattr(rm.routing, "hotspots", None) or []
+    clusters = cluster_violations(rm.signoff.violations, kind="drc")
+    return {
+        "run_dir": rm.provenance.run_dir or run_dir,
+        "congestion_hotspots": [
+            {
+                "region": h.region,
+                "overflow": h.overflow,
+                "usage_pct": h.usage_pct,
+                "max_h": h.max_h,
+                "max_v": h.max_v,
+            }
+            for h in hotspots
+        ],
+        "drc_clusters": [
+            {
+                "rule": c.rule,
+                "region": c.region,
+                "count": c.count,
+                "source": c.source,
+            }
+            for c in clusters
+        ],
+    }
 
 
 def build_failure_explanation(
@@ -454,6 +512,16 @@ def build_server():
         if render is None:
             raise ValueError(f"no layout render found under {_resource_path(path)}")
         return render.read_bytes()
+
+    @server.resource(
+        "tapewright://gds-overlay/{path}",
+        name="gds-overlay",
+        description="Hotspot-overlay metadata (congestion + DRC clusters) for the "
+        "gds-preview layout; percent-encode the run-dir path (arc O-5).",
+        mime_type="application/json",
+    )
+    def gds_overlay_resource(path: str) -> str:
+        return json.dumps(build_gds_overlay(str(_resource_path(path))), indent=2)
 
     @server.tool()
     def compare_runs(run_a: str, run_b: str) -> dict:
