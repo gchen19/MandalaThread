@@ -48,7 +48,7 @@ The S-arcs *build* the SoC; the O-arcs *instrument* it, and several O-arcs go fr
 
 | Arc | Capability | Depends on | Vehicle stage | Loop/sandbox | Gating blocker |
 |---|---|---|---|---|---|
-| **S-1 — Memory: external QSPI** | QSPI PSRAM + flash controllers + bus fabric | — | TT block | sandbox sim + harden | QSPI part models |
+| **S-1 — Memory: external QSPI** | QSPI PSRAM + flash controllers + bus fabric | — | **TT block ✅ hardened** | sandbox sim + harden | — (**DONE** 2026-06-20: `designs/qspi_mem/`, clean signoff, 8 tiles / 3×3) |
 | **S-2 — Core + privileged infra** | PicoRV32/VexRiscv + CLINT + traps + minimal PLIC | S-1 (mem to fetch from) | TT block | sandbox sim + harden | core vendoring |
 | **S-3 — Boot from QSPI** | boot ROM + flash→PSRAM/XIP boot | S-1, S-2 | TT block | sandbox sim | off-chip flash/PSRAM model |
 | **S-4 — System verification** | full-chip sim boots RTOS + Spike co-sim + FPGA | S-2, S-3 | bench + FPGA | sandbox + FPGA board | FPGA toolchain (new) |
@@ -74,17 +74,20 @@ whole reason the Caravel requirement (and its ~$15k) falls away (D-012). The cor
 until there's a controller + bus to external memory, so this is still the first dependency — just
 *external* now. Honest caveat: QSPI RAM is **serial/slow**; an I-cache is an optional later add.
 
-**Scope (checklist).**
-- [ ] **QSPI PSRAM controller** + **QSPI flash controller** (start single-/dual-lane, quad later),
-      each mapped into the memory map.
-- [ ] **Behavioral models** (cocotb) for an external QSPI PSRAM part and a SPI/QSPI NOR flash part.
-- [ ] Small on-chip **boot ROM + register-file scratch** (no SRAM macro).
-- [ ] A minimal **Wishbone (or AXI-lite) fabric** + memory map (PSRAM / flash-ctrl / boot-ROM /
-      peripheral windows); document the map.
-- [ ] *(Optional, deferred)* a small **I-cache / line buffer** for the slow QSPI path.
+**Scope (checklist).** *(Implemented in `designs/qspi_mem/`, work order
+`docs/work/10-qspi-memory.md` — DONE 2026-06-20.)*
+- [x] **QSPI PSRAM controller** + **QSPI flash controller** (single-lane SPI-mode;
+      dual/quad later), each mapped into the memory map.
+- [x] **Behavioral models** (cocotb) for an external QSPI PSRAM part and a SPI/QSPI NOR flash part.
+- [x] Small on-chip **boot ROM + register-file scratch** (no SRAM macro).
+- [x] A minimal **Wishbone (classic) fabric** + memory map (boot-ROM / scratch /
+      flash-ctrl / PSRAM windows); map documented.
+- [ ] *(Optional, deferred)* a small **I-cache / line buffer** for the slow QSPI path. **TODO.**
 
-**Acceptance.** The core (S-2 stub) reads/writes the **QSPI PSRAM model** and reads the **QSPI flash
-model** through the fabric, with a documented memory map; the block hardens clean to a TT tile.
+**Acceptance.** ✅ A **core-stub** host master reads/writes the **QSPI PSRAM model** and reads the
+**QSPI flash model** through the fabric, with a documented memory map; the block **hardens clean to
+a TT multi-tile** (8 tiles / declared 3×3, DRC 0 / LVS pass / antenna 0 / WNS 0 ns). The real
+RISC-V master replaces the stub in S-2.
 
 **Gate fixtures (the (clean, mutant) oracle).**
 - *Clean:* a fabric round-trip cocotb test writes then reads every word of the **PSRAM model** → pass;

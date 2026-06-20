@@ -1,0 +1,59 @@
+# Tiny Tapeout project metadata for tt_um_qspi_mem (yaml_version 6, flat pinout).
+# SoC Arc S-1: external QSPI memory subsystem (PSRAM + flash controllers, a
+# Wishbone fabric, on-chip boot ROM + scratch RF). No on-chip SRAM macro (D-014).
+project:
+  title: "TapeWright QSPI Memory Subsystem"
+  author: "George C"
+  discord: ""
+  description: "QSPI PSRAM + flash controllers behind a Wishbone fabric with boot ROM + scratch (SoC Arc S-1)"
+  language: "Verilog"
+  clock_hz: 50000000
+  # Multi-tile: fabric + two QSPI controllers + boot ROM + scratch RF + host port.
+  # MEASURED (O-0 harden, 2026-06-20): DIE 340x340 um = 115600 um2 = 8 of the
+  # 160x100 1x1 tiles; "3x3" is the smallest standard square TT multi-tile that
+  # contains it (9 tiles, ~80% budget). DRC 0 / LVS pass / antenna 0 / WNS 0 ns,
+  # 22617 inst, 40.6% util. See docs/work/10-qspi-memory.md.
+  tiles: "3x3"
+  top_module: "tt_um_qspi_mem"
+  source_files:
+    - "tt_um_qspi_mem.v"
+    - "wb_fabric.v"
+    - "qspi_psram_ctrl.v"
+    - "qspi_flash_ctrl.v"
+    - "boot_rom.v"
+    - "scratch_rf.v"
+    - "host_port.v"
+
+# The pinout. Use the same name as the IO pad on the chip, e.g. ui[0], uo[7].
+pinout:
+  # Inputs: host command data byte. ui[1:0] doubles as the read-byte select;
+  # ui[7:2]==111111 is the STATUS escape (uo_out -> {7'b0, busy}).
+  ui[0]: "cmd_data[0] / rd_byte_sel[0]"
+  ui[1]: "cmd_data[1] / rd_byte_sel[1]"
+  ui[2]: "cmd_data[2]"
+  ui[3]: "cmd_data[3]"
+  ui[4]: "cmd_data[4]"
+  ui[5]: "cmd_data[5]"
+  ui[6]: "cmd_data[6]"
+  ui[7]: "cmd_data[7]"
+  # Outputs: selected read-data byte (or {7'b0,busy} under the STATUS escape)
+  uo[0]: "rdata_byte[0] / busy"
+  uo[1]: "rdata_byte[1]"
+  uo[2]: "rdata_byte[2]"
+  uo[3]: "rdata_byte[3]"
+  uo[4]: "rdata_byte[4]"
+  uo[5]: "rdata_byte[5]"
+  uo[6]: "rdata_byte[6]"
+  uo[7]: "rdata_byte[7]"
+  # Bidirectional pins: QSPI bus + host control strobes
+  uio[0]: "qspi_sclk (out)"
+  uio[1]: "qspi_io0/mosi (out, released to in during read turnaround)"
+  uio[2]: "qspi_io1/miso (in)"
+  uio[3]: "qspi_cs_flash_n (out, active low)"
+  uio[4]: "qspi_cs_psram_n (out, active low)"
+  uio[5]: "host load strobe (in)"
+  uio[6]: "host go strobe (in)"
+  uio[7]: "host we (in, 1=write 0=read)"
+
+# Do not change!
+yaml_version: 6

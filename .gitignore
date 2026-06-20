@@ -23,6 +23,7 @@ config.tapewright.*.json
 
 # cocotb / verilator sim artifacts
 sim_build/
+sim_build_*/
 results.xml
 *.vcd
 *.fst

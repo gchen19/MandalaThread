@@ -1,0 +1,40 @@
+
+===========================================================================
+report_checks -unconstrained
+===========================================================================
+======================= max_ss_100C_1v60 Corner ===================================
+
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: _3123_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout         Cap        Slew       Delay        Time   Description
+---------------------------------------------------------------------------------------------
+                                  0.000000    0.000000   clock clk (rise edge)
+                                  0.000000    0.000000   clock network delay (propagated)
+                                  4.000000    4.000000 ^ input external delay
+     1    0.003364    0.036005    0.018825    4.018825 ^ rst_n (in)
+                                                         rst_n (net)
+                      0.036005    0.000000    4.018825 ^ input1/A (sky130_fd_sc_hd__clkdlybuf4s25_1)
+     1    0.005108    0.106518    0.473343    4.492168 ^ input1/X (sky130_fd_sc_hd__clkdlybuf4s25_1)
+                                                         net1 (net)
+                      0.106518    0.000301    4.492469 ^ fanout340/A (sky130_fd_sc_hd__clkdlybuf4s25_1)
+     5    0.081138    1.283296    1.340122    5.832591 ^ fanout340/X (sky130_fd_sc_hd__clkdlybuf4s25_1)
+                                                         net340 (net)
+                      1.283312    0.003914    5.836505 ^ fanout316/A (sky130_fd_sc_hd__clkdlybuf4s25_1)
+     5    0.047909    0.767074    1.323543    7.160048 ^ fanout316/X (sky130_fd_sc_hd__clkdlybuf4s25_1)
+                                                         net316 (net)
+                      0.767159    0.008257    7.168305 ^ fanout311/A (sky130_fd_sc_hd__clkdlybuf4s25_1)
+     6    0.030672    0.498228    1.015707    8.184012 ^ fanout311/X (sky130_fd_sc_hd__clkdlybuf4s25_1)
+                                                         net311 (net)
+                      0.498247    0.003608    8.187620 ^ fanout309/A (sky130_fd_sc_hd__clkdlybuf4s25_1)
+    10    0.040986    0.659795    1.049583    9.237204 ^ fanout309/X (sky130_fd_sc_hd__clkdlybuf4s25_1)
+                                                         net309 (net)
+                      0.659795    0.001710    9.238913 ^ _2158_/B (sky130_fd_sc_hd__and3b_2)
+     2    0.005515    0.109018    0.580612    9.819525 ^ _2158_/X (sky130_fd_sc_hd__and3b_2)
+                                                         _0798_ (net)
+                      0.109018    0.000279    9.819804 ^ _2160_/C (sky130_fd_sc_hd__and3_2)
+     8    0.029984    0.271525    0.556200   10.376004 ^ _2160_/X (sky130_fd_sc_hd__and3_2)
+                                                         _0799_ (net)
+                      0.271574    0.003669   10.379673 ^ _2161_/B (sky130_fd_sc_hd__and2_2)
