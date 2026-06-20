@@ -164,6 +164,37 @@ class Provenance:
 
 
 @dataclass
+class CosimResult:
+    """Golden-model co-simulation result for a DSP design (observability Arc O-3).
+
+    A DSP testbench can pass/fail on a coarse tolerance and still hide a 1-LSB
+    rounding or a wrong-decimation bug. Co-simulation diffs the RTL output stream
+    against a numpy golden model **sample-by-sample** and records *where* it first
+    diverged — localization is the point, not a binary verdict.
+
+    ``first_divergence`` is the index of the first sample that differs beyond
+    ``tolerance`` (``None`` when the streams match). ``max_abs_error`` is the worst
+    per-sample magnitude seen. A length mismatch (e.g. a wrong decimation factor
+    emits the wrong number of samples) is itself a divergence at the first
+    out-of-range index and is flagged in ``length_mismatch``.
+    """
+
+    matched: bool = False
+    n_samples: int = 0  # samples compared (min of the two stream lengths)
+    tolerance: int = 0  # allowed |rtl - model| per sample (0 == bit-exact)
+    first_divergence: Optional[int] = None  # index of first diverging sample
+    rtl_value: Optional[int] = None  # RTL value at first divergence
+    model_value: Optional[int] = None  # golden-model value at first divergence
+    error_at_divergence: Optional[int] = None  # rtl - model at first divergence
+    max_abs_error: int = 0
+    length_mismatch: Optional[tuple[int, int]] = None  # (rtl_len, model_len) if unequal
+    label: str = ""  # human tag for the report card (e.g. "pdm_cic")
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
 class RunMetrics:
     """The full typed view of one run, assembled from the structured surfaces."""
 

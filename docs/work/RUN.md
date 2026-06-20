@@ -11,9 +11,12 @@ dependency in the build graph (`05←04`, `07←06`, `08←02`, `09←08`).
 
 - **Scope = Local DoD.** A loop runs to the *Local DoD* (lint clean, cocotb +
   `tapewright verify` pass, config/info TT-shaped, docs written, `pytest -q`
-  green). The *Signoff DoD* (`tapewright harden` → DRC0/LVS/antenna, tile-fit) is
-  attempted in-session and, if host nix blocks it (sandbox-only — see memory
-  `tt-gate-local-runner`), is left **unchecked + annotated `DEFERRED: runner`**.
+  green). The *Signoff DoD* (`tapewright harden` → DRC0/LVS/antenna, tile-fit) **now runs
+  in-session** (host nix is a Determinate multi-user daemon as of 2026-06-17 — see memory
+  `tt-gate-local-runner`; ~3 min/run), so a loop should attempt *and complete* it rather than
+  defer. The `DEFERRED: runner` annotations in the launchers below are historical (written
+  under the old sandbox-only nix); only leave a box unchecked if nix is *verified* down.
+  (Picked up by Arc O-0 in [`../observability-roadmap.md`](../observability-roadmap.md).)
 - **Completion promise.** Each loop emits `<promise>…</promise>` only when every
   Local DoD box is checked and signoff is green-or-deferred. Without the promise
   the loop runs forever, so the tag is the stop condition.
@@ -35,7 +38,7 @@ dependency in the build graph (`05←04`, `07←06`, `08←02`, `09←08`).
 ```
 /ralph-loop  Execute docs/work/01-uart.md to its Local Definition of Done. After each step,
 check off completed DoD / task / test-plan boxes in that file and update its Status line.
-Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked and annotate
+Attempt the Signoff DoD; if nix is verified down (it now runs in-session, 2026-06-17), leave those boxes unchecked and annotate
 "DEFERRED: runner". When every Local DoD box is checked and pytest -q is green, emit
 <promise>UART LOCAL DOD COMPLETE</promise>.  --completion-promise "UART LOCAL DOD COMPLETE" --max-iterations 30
 ```
@@ -44,7 +47,7 @@ Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked 
 ```
 /ralph-loop  Execute docs/work/02-spi.md to its Local Definition of Done. After each step,
 check off completed DoD / task / test-plan boxes in that file and update its Status line.
-Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked and annotate
+Attempt the Signoff DoD; if nix is verified down (it now runs in-session, 2026-06-17), leave those boxes unchecked and annotate
 "DEFERRED: runner". When every Local DoD box is checked and pytest -q is green, emit
 <promise>SPI LOCAL DOD COMPLETE</promise>.  --completion-promise "SPI LOCAL DOD COMPLETE" --max-iterations 30
 ```
@@ -53,7 +56,7 @@ Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked 
 ```
 /ralph-loop  Execute docs/work/03-i2c.md to its Local Definition of Done. After each step,
 check off completed DoD / task / test-plan boxes in that file and update its Status line.
-Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked and annotate
+Attempt the Signoff DoD; if nix is verified down (it now runs in-session, 2026-06-17), leave those boxes unchecked and annotate
 "DEFERRED: runner". When every Local DoD box is checked and pytest -q is green, emit
 <promise>I2C LOCAL DOD COMPLETE</promise>.  --completion-promise "I2C LOCAL DOD COMPLETE" --max-iterations 30
 ```
@@ -62,7 +65,7 @@ Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked 
 ```
 /ralph-loop  Execute docs/work/04-i2s.md to its Local Definition of Done. After each step,
 check off completed DoD / task / test-plan boxes in that file and update its Status line.
-Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked and annotate
+Attempt the Signoff DoD; if nix is verified down (it now runs in-session, 2026-06-17), leave those boxes unchecked and annotate
 "DEFERRED: runner". When every Local DoD box is checked and pytest -q is green, emit
 <promise>I2S LOCAL DOD COMPLETE</promise>.  --completion-promise "I2S LOCAL DOD COMPLETE" --max-iterations 30
 ```
@@ -71,7 +74,7 @@ Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked 
 ```
 /ralph-loop  Execute docs/work/06-pdm-cic.md to its Local Definition of Done. After each step,
 check off completed DoD / task / test-plan boxes in that file and update its Status line.
-Attempt the Signoff DoD; if host nix blocks harden, leave those boxes unchecked and annotate
+Attempt the Signoff DoD; if nix is verified down (it now runs in-session, 2026-06-17), leave those boxes unchecked and annotate
 "DEFERRED: runner". When every Local DoD box is checked and pytest -q is green, emit
 <promise>PDM_CIC LOCAL DOD COMPLETE</promise>.  --completion-promise "PDM_CIC LOCAL DOD COMPLETE" --max-iterations 30
 ```
@@ -115,7 +118,7 @@ DoD box is checked and pytest -q is green, emit <promise>SERV LOCAL DOD COMPLETE
 /ralph-loop  Execute docs/work/09-sram-macro.md to its Local Definition of Done. This order
 explicitly authorizes harness changes under src/tapewright/ (macro placement + PDN); keep all
 existing tests green. After each step, check off completed DoD / task / test-plan boxes in
-that file and update its Status line. Attempt the Signoff DoD; if host nix blocks harden,
+that file and update its Status line. Attempt the Signoff DoD; if nix is verified down (it now runs in-session, 2026-06-17),
 leave those boxes unchecked and annotate "DEFERRED: runner". When every Local DoD box is
 checked and pytest -q is green, emit <promise>SRAM LOCAL DOD COMPLETE</promise>.
 --completion-promise "SRAM LOCAL DOD COMPLETE" --max-iterations 50

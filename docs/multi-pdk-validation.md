@@ -10,7 +10,7 @@ this runbook is what makes the *live* promotion turnkey.
 | Stage | What | State |
 |---|---|---|
 | **(a) prep** | validation harness + golden scaffolding, no live run | ✅ **done** — `tests/test_pdk_validation.py` (skipped until the golden exists); this runbook |
-| **(b) live run** | install PDK + harden `gf180_demo` clean on a nix/Docker runner | ⛔ **blocked here** — needs live LibreLane + the GF180 PDK (no `/nix` in this sandbox; memory `tt-gate-local-runner`) |
+| **(b) live run** | install PDK + harden `gf180_demo` clean | ⏳ **PDK-gated** — live LibreLane now runs in-session (host nix daemon, 2026-06-17; memory `tt-gate-local-runner`); the remaining gate is the **GF180 PDK being installed** (only sky130A is present via ciel) |
 | **(c) flip + lock** | capture the golden, flip the flag, update tests | ⏳ pending (b) — a mechanical follow-up, fully specified below |
 
 This split mirrors the backlog Arc 2 loop framing: a loop prepares the harness (a), a
@@ -18,13 +18,16 @@ human/Docker pass does the live run (b), a loop ingests the result and flips the
 **Do not flip the flag without (b)** — a `validated=True` with no proven live close is a lie
 the whole harness then trusts.
 
-## Why (b) is blocked in a sandbox
+## Why (b) is PDK-gated (no longer nix-gated)
 
 TapeWright's recipes mutate flow-level OpenROAD/LibreLane variables that exist across PDKs,
 so the loop is PDK-agnostic in *mechanism* (D-010) — but actually *running* it needs
-LibreLane (Yosys/OpenROAD/Magic/KLayout/Netgen) and the GF180 PDK present. In a plain Claude
-Code sandbox `/nix` is often unmounted (no `nix-shell`, no engines), so the live harden can't
-run; do (b) on the self-hosted runner or a LibreLane Docker image.
+LibreLane (Yosys/OpenROAD/Magic/KLayout/Netgen) **and the GF180 PDK present**. The toolchain
+half is no longer a blocker: host nix runs in-session as of 2026-06-17 (Determinate multi-user
+daemon; memory `tt-gate-local-runner`), so `nix-shell` and a live harden work from a normal
+session. What remains for (b) is **installing the GF180 PDK** (only sky130A is present via
+ciel today) — run (b) in-session once that PDK is in place, or on the self-hosted runner /
+a LibreLane Docker image.
 
 ## (b) Live run — on a nix/Docker runner with the GF180 PDK
 

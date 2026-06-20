@@ -15,8 +15,8 @@ cd ~/TapeWright
 .venv/bin/tapewright version              # CLI -> 0.0.1
 .venv/bin/tapewright pdk                   # P4b: known PDK profiles (sky130/gf180mcu/ihp-sg13g2)
 
-# LibreLane toolchain (run from a shell with nix on PATH; nix is flaky/sandbox-only
-# on this box — see memory tt-gate-local-runner). ~3 min/run:
+# LibreLane toolchain (host nix now runs in-session — Determinate multi-user daemon,
+# fixed 2026-06-17; see memory tt-gate-local-runner). ~3 min/run:
 .venv/bin/tapewright harden  designs/tt_um_tapewright_pwm/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
 .venv/bin/tapewright iterate designs/congestion_demo/config.yaml      --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5
 .venv/bin/tapewright iterate designs/gf180_demo/config.yaml           --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5  # P4b: 2nd PDK
@@ -65,6 +65,8 @@ checklist, acceptance, blockers, and a suggested Ralph-loop framing + completion
 |---|---|
 | [`docs/roadmap.md`](docs/roadmap.md) | post-M5 phased plan (P1–P4 ✅), phase status table |
 | [`docs/backlog.md`](docs/backlog.md) | post-roadmap optional arcs (1–5), scoped for a Ralph loop |
+| [`docs/observability-roadmap.md`](docs/observability-roadmap.md) | **next work**: prove the 9 deferred designs to signoff (O-0) + instrumentation/visibility arcs (O-1..O-8) |
+| [`docs/soc-roadmap.md`](docs/soc-roadmap.md) | **the destination**: RTOS-capable RISC-V SoC — memory → core+CLINT → boot/flash → system-verif+FPGA → full-chip flow → low-power (S-1..S-6); see D-012/D-013/O-D |
 | `tapewright-spec.md` | implementation brief + milestone status (§8) |
 | `docs/decisions.md` | D-001..D-010 (accepted; D-010 = multi-PDK as data) |
 | `src/tapewright/` | package — core: models, ingest, config, patterns, iterate, flow, verify, tiles, steps, mcp_server, cli; **post-M5:** `report`, `guard`, `history`, `judgment`, `optimize`, `ttsubmit`, `pdk` |
@@ -75,9 +77,12 @@ checklist, acceptance, blockers, and a suggested Ralph-loop framing + completion
 
 ## Gotchas (from memory)
 
-- **Host nix is sandbox-only**: usable in the Claude Code Bash sandbox, not for the
-  systemd self-hosted runner. So live LibreLane runs are flaky from a session; the gate's
-  heavy jobs run via Docker on the runner, and TT `precheck` runs GitHub-hosted.
+- **Host nix now runs in-session** (Determinate multi-user daemon, fixed 2026-06-17 via
+  `ops/nix-reinstall.sh` — see memory [[tt-gate-local-runner]]). `nix-shell` and a live
+  `tapewright harden` work from a normal session (~3 min/run). The daemon is global, so the
+  systemd self-hosted runner should now see `/nix` too — **verify on its first job**, don't
+  assume. The TT gate's heavy jobs still run via Docker on the runner; TT `precheck` is
+  GitHub-hosted. (Was previously sandbox-only / private-mount-ns — that blocker is gone.)
 - Concurrent git activity has happened here before — check `git status`/branch before committing.
 - Autonomous self-merge to `main` is blocked unless the user explicitly asks; merging a
   stacked PR's base branch with `--delete-branch` auto-closes (un-reopenably) the

@@ -135,8 +135,9 @@ GF180 as the fallback PDK). Done via **PDK-as-data**, no per-PDK code forks (D-0
 - `tt-submit --pdk` emits the right gate-level cell models per PDK (was hardcoded sky130),
   warning when they're best-effort; new `tapewright pdk` verb + `pdk_profiles` MCP tool.
 - `designs/gf180_demo/` + `tests/test_iterate.py::test_second_pdk_converges_through_same_loop`
-  show a GF180 design closing through the same loop (deterministic; live runs are
-  sandbox-only). Live GF180 close on hardware remains for a future shuttle.
+  show a GF180 design closing through the same loop (deterministic). A live GF180 close is now
+  unblocked toolchain-wise (host nix runs in-session as of 2026-06-17) and waits only on the
+  GF180 PDK being installed; close on hardware remains for a future shuttle.
 
 ### 4c. Richer MCP surface — ✅ done (`feat/mcp-resources`)
 Expose run artifacts as MCP **resources** and broaden the agent-facing surface (`mcp_server.py`):

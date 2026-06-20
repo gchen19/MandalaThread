@@ -17,9 +17,11 @@ Point the loop at one order at a time, e.g.:
 
 The loop re-reads the order each iteration, sees the checked boxes (progress is persisted
 **in the doc**), and continues from the first unchecked item. The **Local DoD** is what a
-single session can finish without hardware; the **Signoff DoD** needs a LibreLane run and may
-be deferred to the self-hosted runner (host nix is sandbox-only — see memory
-`tt-gate-local-runner`).
+single session can finish without hardware; the **Signoff DoD** needs a LibreLane `harden` run,
+which **now runs in-session** (host nix is a Determinate multi-user daemon as of 2026-06-17 —
+see memory `tt-gate-local-runner`; ~3 min/run) or on the self-hosted runner. The nine existing
+orders' Signoff DoD was deferred under the *old* sandbox-only nix and is picked up by Arc O-0 in
+[`../observability-roadmap.md`](../observability-roadmap.md).
 
 ## Build order / dependency graph
 
@@ -113,6 +115,28 @@ domain or an open-drain/async-reset path (`i2c`, `i2s`, `tdm`; observability arc
       the netlist in-session via `tapewright.cdc.netlist_from_verilog` when yosys is
       available. Any `CdcFinding` is a silent metastability / reset-init bug — fix the
       RTL (add the synchronizer / the reset branch), don't suppress the finding.
+
+*DSP DoD — additional, for numeric designs (filters, ADC/DAC, CIC/FIR/decimators;
+observability Arc O-3):* a coarse pass/fail cocotb test can't tell a 1-LSB
+rounding bug from a broken filter, so DSP designs add a **golden-model
+co-simulation** gate on top of the cocotb suite:
+- [ ] `designs/<slug>/model.py` — a numpy reference that is **bit-exact** to the
+  RTL (model the two's-complement accumulator wrap, not a float approximation);
+  reuse the shared cores in [`designs/_common/`](../../designs/_common) (e.g.
+  `cic_decimate`) where one exists.
+- [ ] Capture the RTL output stream **offline** with iverilog and commit it under
+  `tests/fixtures/cosim/` (see `tests/fixtures/cosim/capture/`). **CI runs no
+  simulator at pytest time** — the gate diffs the numpy model against the
+  committed stream, it does *not* shell out to iverilog/cocotb.
+- [ ] A `tests/test_*` (clean, mutant) **oracle**: the clean twin matches the
+  model with **no** divergence; one single-fault mutant per numeric failure class
+  (wrong decimation factor, 1-LSB rounding, missing saturation) is caught **and
+  localized** to its first-divergence sample + error magnitude via
+  `tapewright.verify.diff_streams` → typed `CosimResult`. Localization (the exact
+  sample) is part of the gate — "it diverged" is too weak.
+
+`pdm_cic` and `ds_adc` are the reference implementations of this pattern
+(`tests/test_cosim.py`).
 
 **Non-negotiables for every order:** permissive licenses only (note provenance for any
 vendored RTL); no changes to `src/tapewright/` unless the order explicitly calls for harness

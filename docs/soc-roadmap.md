@@ -1,0 +1,331 @@
+# TapeWright — SoC Capability Roadmap (the penultimate conclusion)
+
+> **Context (2026-06-17).** This is the roadmap toward TapeWright's penultimate goal: an
+> **RTOS-capable RISC-V SoC** — a PicoRV32/VexRiscv-class core + peripherals + clock-domain CPU
+> power states + **external QSPI memory** (flash + PSRAM), that **boots and runs an RTOS**
+> (FreeRTOS / Zephyr). **Two acceptance levels (D-012/D-014):** the **full RTOS SoC is validated in
+> simulation (+ optional FPGA)** — that is sufficient for the goal — and a **TT-tapeable CPU
+> subsystem with external QSPI memory** goes to **real silicon on Tiny Tapeout** to confirm the
+> cores' **functional intent**. **Caravel / full-chip silicon is NO-GO for now** (D-012).
+>
+> It is the companion to [`observability-roadmap.md`](observability-roadmap.md) and
+> [`backlog.md`](backlog.md), same house style (Goal → Why → Scope → Acceptance → Gate fixtures),
+> each entry an independently selectable arc. Where observability arcs (O-*) make the harness
+> *see and debug* a design, **these arcs (S-*) add the SoC *capabilities themselves*** — memory,
+> core+interrupts, boot/flash, system verification, low-power.
+>
+> **Locked decisions feeding this roadmap:**
+> - **Core = PicoRV32 / VexRiscv-class** (D-012). SERV (order 08) stays the tiny-core demo; it
+>   can technically boot Zephyr but is ~kHz-effective — impractical for a usable RTOS.
+> - **Vehicle = Tiny Tapeout for silicon; full SoC sim/FPGA-validated; Caravel NO-GO** (D-012,
+>   **Accepted**). The ~$15k/run ChipFoundry Caravel path isn't justified when sim-tested output
+>   meets the goal (data in D-012 + memory `chipfoundry-caravel-shuttle`, kept for a future
+>   revisit). **What goes to silicon is a TT multi-tile CPU subsystem** (D-014), at TT cost.
+> - **Memory = external QSPI, no on-chip SRAM macros on the silicon path** (D-014). **QSPI flash
+>   for code + QSPI PSRAM for RAM** + small on-chip boot ROM/scratch. This is what shrinks the die
+>   to TT-tapeable and is the direct enabler of the Caravel no-go. On-chip SRAM macro work
+>   (`sram_demo` / O-0 multi-macro) is **demoted to optional/research — off the critical path.**
+> - **Power = clock-domain CPU states in-flow; power-gating/retention is a research spike**
+>   (D-013). Multi-rail / retention / isolation are out of scope for silicon in the open flow.
+> - **Flash + RAM are off-chip** — no on-chip flash *or* (by choice, D-014) SRAM on the silicon
+>   path. Honest caveat: **QSPI RAM is serial/slow; without a cache an RTOS runs sluggishly** —
+>   fine for *functional intent*, not performance (that stays a sim/FPGA story).
+
+## How these arcs relate to the observability roadmap
+
+The S-arcs *build* the SoC; the O-arcs *instrument* it, and several O-arcs go from optional to
+**mandatory at SoC scale**:
+
+| Observability arc | Why it becomes essential for the SoC |
+|---|---|
+| **O-2 / O-3** (waveform/assertion + golden-model verify) | Full-chip sim debugging — "the RTOS hung" needs a failing cycle/signal, not pass/fail. The primary oracle now that the full SoC is sim-validated. |
+| **O-7** (RTL↔netlist LEC) | The honest bridge between **FPGA-validated RTL** and the **TT-taped-out** CPU subsystem (S-4/S-5). |
+| **O-4 / O-5** (timing paths + congestion localization) | The TT CPU subsystem is multi-tile with two QSPI controllers — real timing/congestion a 1×1 tile never shows. |
+| **O-8** (decision log) | Long iterate runs on the subsystem need an auditable trail. |
+| **O-0** (prove `sram_demo`) | **Demoted** — on-chip SRAM is off the critical path (D-014, external QSPI RAM). Keep only as a standalone capability demo. |
+
+## Arc status
+
+| Arc | Capability | Depends on | Vehicle stage | Loop/sandbox | Gating blocker |
+|---|---|---|---|---|---|
+| **S-1 — Memory: external QSPI** | QSPI PSRAM + flash controllers + bus fabric | — | TT block | sandbox sim + harden | QSPI part models |
+| **S-2 — Core + privileged infra** | PicoRV32/VexRiscv + CLINT + traps + minimal PLIC | S-1 (mem to fetch from) | TT block | sandbox sim + harden | core vendoring |
+| **S-3 — Boot from QSPI** | boot ROM + flash→PSRAM/XIP boot | S-1, S-2 | TT block | sandbox sim | off-chip flash/PSRAM model |
+| **S-4 — System verification** | full-chip sim boots RTOS + Spike co-sim + FPGA | S-2, S-3 | bench + FPGA | sandbox + FPGA board | FPGA toolchain (new) |
+| **S-5 — TT silicon: CPU subsystem** | harden core+QSPI subsystem to a TT multi-tile | S-1..S-3 | **TT silicon** | in-session harden | TT tile budget |
+| **S-6 — Low-power subset** | clock gating + WFI + CPU states | S-2 | any | sandbox sim | none (D-013 scope) |
+
+**Suggested order:** S-1 → S-2 → S-3 (build the computer) with **S-6 folded into S-2** (clock
+gating + WFI alongside the core); **S-4 runs continuously** from the moment S-2 exists (the full
+RTOS SoC's acceptance is sim/FPGA, so validate as you integrate); **S-5** hardens the CPU subsystem
+to a TT multi-tile for the silicon functional-intent proof. **Caravel/full-chip is deferred (D-012
+no-go)** — not in this roadmap's critical path.
+
+---
+
+## Arc S-1 — Memory: external QSPI (PSRAM + flash) controllers + a bus fabric
+
+**Goal.** Build the **external-memory subsystem** (D-014): an on-chip **QSPI PSRAM controller** (RAM)
+and **QSPI flash controller** (code), a small on-chip **boot ROM + scratch**, and a **Wishbone /
+AXI-lite fabric** with a clean memory map — **no on-chip SRAM macros.**
+
+**Why.** With RAM off-chip on QSPI PSRAM, the die shrinks to **TT-tapeable** (D-014) — that's the
+whole reason the Caravel requirement (and its ~$15k) falls away (D-012). The core can't fetch or run
+until there's a controller + bus to external memory, so this is still the first dependency — just
+*external* now. Honest caveat: QSPI RAM is **serial/slow**; an I-cache is an optional later add.
+
+**Scope (checklist).**
+- [ ] **QSPI PSRAM controller** + **QSPI flash controller** (start single-/dual-lane, quad later),
+      each mapped into the memory map.
+- [ ] **Behavioral models** (cocotb) for an external QSPI PSRAM part and a SPI/QSPI NOR flash part.
+- [ ] Small on-chip **boot ROM + register-file scratch** (no SRAM macro).
+- [ ] A minimal **Wishbone (or AXI-lite) fabric** + memory map (PSRAM / flash-ctrl / boot-ROM /
+      peripheral windows); document the map.
+- [ ] *(Optional, deferred)* a small **I-cache / line buffer** for the slow QSPI path.
+
+**Acceptance.** The core (S-2 stub) reads/writes the **QSPI PSRAM model** and reads the **QSPI flash
+model** through the fabric, with a documented memory map; the block hardens clean to a TT tile.
+
+**Gate fixtures (the (clean, mutant) oracle).**
+- *Clean:* a fabric round-trip cocotb test writes then reads every word of the **PSRAM model** → pass;
+  a flash read returns the expected image bytes.
+- *Mutant A (address-decode bug):* PSRAM/flash windows alias → the round-trip fails at the **first
+  aliased address** (uses O-2's failing-cycle reporting).
+- *Mutant B (QSPI command/timing bug):* controller issues the wrong opcode or mistimes the dummy
+  cycles → the model returns garbage → **caught as a checked mismatch/timeout**, not a hang.
+
+**Dependencies & blockers.** None upstream. Live harden runs in-session (host nix daemon). The new
+risk is QSPI controller timing against the part models, not macro floorplanning.
+
+**Ralph-loop framing.** `--completion-promise "QSPI PSRAM + flash controllers round-trip their part
+models through a documented memory-mapped fabric and harden to a TT tile; clean/mutant gate pairs
+green"`.
+
+---
+
+## Arc S-2 — Core + privileged infrastructure (the RTOS enabler)
+
+**Goal.** Vendor a **PicoRV32 / VexRiscv-class** RV32IM core and add the **privileged
+infrastructure an RTOS requires**: machine-mode traps/exceptions, the M-mode CSRs, a **CLINT**
+(`mtime`/`mtimecmp` + software interrupt), and a **minimal PLIC** for peripheral interrupts.
+
+**Why.** This is what makes "run an RTOS" *true*. Preemptive scheduling needs a timer interrupt
+(`mtime`) and a trap path; peripheral-driven RTOS work needs external interrupts (PLIC). No
+observability arc substitutes for this — it's missing capability, not missing visibility.
+
+**Scope (checklist).**
+- [ ] Vendor the core (permissive license; note provenance like the SERV order); wrap to the bus
+      fabric (S-1).
+- [ ] **CLINT**: memory-mapped `mtime`/`mtimecmp`, machine timer + software interrupt.
+- [ ] **Traps**: M-mode exception/interrupt entry (`mtvec`, `mepc`, `mcause`, `mstatus`), so the
+      RTOS trap handler installs and fires.
+- [ ] **Minimal PLIC** (or a simpler interrupt aggregator) wiring peripheral IRQs (UART/timer/GPIO).
+- [ ] **GPIO** + a system **timer** block; map all peripherals into the S-1 memory map.
+- [ ] Fold in **S-6** clock gating + `WFI` here (the core's idle path).
+
+**Acceptance.** A bare-metal program takes a **timer interrupt** and an **external (UART) interrupt**
+through the trap path and PLIC; runs from RAM; passes ISA tests for the chosen core's `RV32IM`.
+
+**Gate fixtures (the (clean, mutant) oracle).**
+- *Clean:* `riscv-tests` (or the core's regression) pass; a timer-tick ISR increments a counter at
+  the expected rate; a UART-RX IRQ wakes the handler.
+- *Mutant A (wrong `mtvec` decode):* trap vectors to the wrong handler → ISR-counter test fails.
+- *Mutant B (PLIC priority/claim bug):* two simultaneous IRQs → wrong one serviced; the
+  two-IRQ fixture catches it.
+- *ISA sub-gate:* run against **Spike lockstep** (S-4) — any architectural divergence is a
+  first-divergence instruction, not a vague fail.
+
+**Dependencies & blockers.** S-1 (memory to fetch/run from). Core choice locked (D-012).
+
+**Ralph-loop framing.** `--completion-promise "PicoRV32/VexRiscv-class core takes timer + external
+interrupts through traps/CLINT/PLIC, passes RV32IM ISA tests; clean/mutant gate pairs green"`.
+
+---
+
+## Arc S-3 — Boot from QSPI (flash → PSRAM, on-chip boot ROM)
+
+**Goal.** Boot the SoC from **external QSPI flash into external QSPI PSRAM**: an on-chip **boot ROM**
+copies the firmware image from QSPI flash to QSPI PSRAM (and jumps to it), with **XIP** (execute-in-
+place from flash via a small cache) as a later option.
+
+**Why.** There is **no on-chip flash or SRAM on the silicon path** (D-014) — code lives in external
+QSPI flash, RAM in external QSPI PSRAM. Without a boot ROM + the S-1 controllers the chip has nothing
+to run after reset. Copy-flash-to-PSRAM is the simplest correct first step; XIP is an optimization.
+
+**Scope (checklist).**
+- [ ] **Boot ROM**: reset vector → read flash header → copy `.text`/`.data` from QSPI flash to QSPI
+      PSRAM via the S-1 controllers → jump.
+- [ ] A linker script + image-builder so a firmware `.bin` lands in the flash model (S-1).
+- [ ] (Later) **XIP** path + a tiny I-cache over the slow QSPI flash; defer until copy-boot is proven.
+
+**Acceptance.** From reset, the boot ROM copies a firmware image out of the **QSPI flash model** into
+the **QSPI PSRAM model** and executes it (prints a UART banner); the image flow is reproducible.
+
+**Gate fixtures (the (clean, mutant) oracle).**
+- *Clean:* a "hello" image in the flash model boots → UART banner appears at the expected cycle
+  (O-2 waveform check).
+- *Mutant A (copy length/offset bug):* boot ROM copies the wrong region → the banner is garbled /
+  the jump faults; the boot test fails at the first wrong byte.
+- *Mutant B (QSPI read mismatch):* controller issues the wrong opcode/dummy-cycle count → the flash
+  model returns nothing; **timeout caught**, not a hang.
+
+**Dependencies & blockers.** S-1 (both controllers), S-2. Behavioral flash + PSRAM models now; real
+part choice at board time (D-014).
+
+**Ralph-loop framing.** `--completion-promise "boot ROM copies firmware from the QSPI flash model to
+the QSPI PSRAM model and runs it (UART banner); reproducible image flow; clean/mutant gate pairs
+green"`.
+
+---
+
+## Arc S-4 — System verification: full-chip sim + Spike co-sim + FPGA prototype
+
+**Goal.** Prove the *integrated system* runs an RTOS, with three complementary oracles:
+**(a) full-chip RTL sim** booting a minimal RTOS, **(b) Spike instruction-lockstep co-sim** for ISA
+correctness, and **(c) an FPGA prototype** that boots the RTOS at MHz — bridged to the ASIC netlist
+by **LEC (O-7)**.
+
+**Why.** Unit cocotb tests cannot catch integration, memory-map, interrupt-wiring, driver, or
+firmware bugs — only a full-system boot does. And RTL-simulating an RTOS boot is *minutes of sim per
+millisecond of boot*, so **FPGA is the practical way to iterate firmware/drivers/boot at speed**
+(your instinct — correct).
+
+**FPGA — what it buys and what it does NOT (kept honest).**
+- ✅ Validates **function + firmware + integration + toolchain** at MHz; cheap, re-spinnable.
+- ⚠️ Does **not** validate the ASIC physical implementation: timing closure at the ASIC clock,
+  **SRAM-macro** real behavior/timing, clock-tree/CDC physical effects, DRC/LVS/antenna, power,
+  IO/analog, real flash timing.
+- ⚠️ **FPGA memory ≠ ASIC memory** — RAM maps to BRAM, "flash" to FPGA memory, so the exact memory
+  subsystem you prove on FPGA is *not* the one you tape out (still needs gate-level sim + macro
+  integration on the ASIC side).
+- ⚠️ Different toolchain (Vivado/Quartus, or yosys+nextpnr for ECP5/iCE40) — TapeWright is an
+  ASIC-flow harness, so **FPGA is an adjacent, complementary tool**, not part of the closure loop.
+- 🔗 **LEC (O-7) is the bridge**: it guarantees the RTL you proved on FPGA is logically the netlist
+  you hand to the ASIC flow. *FPGA-green is not silicon-confidence on its own.*
+
+**Scope (checklist).**
+- [ ] A **full-chip cocotb/Verilator bench** that loads an RTOS image and boots it to a known print.
+- [ ] **Spike lockstep co-sim**: compare core retire-by-retire against the ISA model; report
+      first-divergence instruction (reuses O-3's first-divergence pattern at ISA granularity).
+- [ ] An **FPGA target** (pick a board: ECP5/iCE40 via yosys+nextpnr, or a Xilinx board via Vivado):
+      core + fabric + BRAM-as-RAM + a flash image; **boot the RTOS on hardware**.
+- [ ] Wire **O-7 LEC** as the RTL↔ASIC-netlist gate so the FPGA-proven RTL == tapeout RTL.
+- [ ] A minimal **RTOS port** (FreeRTOS or Zephyr): linker script, board file, a periodic task +
+      a UART task + an interrupt-driven task.
+
+**Acceptance.** The RTOS **boots and schedules ≥2 tasks** in (a) full-chip sim **and** (c) on FPGA;
+(b) Spike lockstep shows zero divergence over the boot+scheduler trace; **O-7 LEC equivalent**
+between the FPGA RTL and the synthesized netlist.
+
+**Gate fixtures (the (clean, mutant) oracle).**
+- *Clean:* RTOS boots, the periodic task toggles a GPIO at the timer rate, the UART task echoes →
+  all observed in sim and on FPGA.
+- *Mutant A (scheduler/timer wiring bug):* periodic task never preempts → the GPIO-toggle gate
+  fails (catches an interrupt/CLINT integration bug a unit test misses).
+- *Mutant B (RTL≠netlist):* a synth divergence → **O-7 LEC returns a distinguishing counterexample**
+  (proves the FPGA↔ASIC bridge actually guards).
+
+**Dependencies & blockers.** S-2, S-3. **FPGA toolchain + a board are a new capability** (separate
+from the ASIC flow); pick the board early. This is the arc most worth front-loading.
+
+**Ralph-loop framing.** Loop the sim + Spike + LEC halves; the FPGA bring-up has a human/hardware
+step. `--completion-promise "RTOS boots + schedules ≥2 tasks in full-chip sim and on FPGA; Spike
+lockstep clean; O-7 LEC equivalent RTL↔netlist; clean/mutant gate pairs green"`.
+
+---
+
+## Arc S-5 — TT silicon: harden the CPU subsystem to a Tiny Tapeout multi-tile
+
+**Goal.** Harden the **core + QSPI flash/PSRAM controllers + minimal peripherals** subsystem to a
+**Tiny Tapeout multi-tile** and submit it — the **real-silicon proof of the cores' functional
+intent** (D-012/D-014), at TT cost.
+
+**Why.** With RAM/flash off-chip on QSPI (D-014), the silicon-bound design is just a core + two QSPI
+controllers + UART/GPIO — small enough for a **TT multi-tile**, no full-chip harness, no on-chip SRAM
+macros. **Caravel/full-chip is deferred (D-012 no-go)** — sim+FPGA (S-4) already validate the full
+RTOS SoC; TT silicon only has to prove the *core* runs from external memory in real silicon.
+
+**Scope (checklist).**
+- [ ] Assemble the subsystem (S-1 controllers + S-2 core + S-3 boot ROM + UART/GPIO) on the
+      `tt_um_*` interface; route QSPI flash/PSRAM signals to the TT `uio` pins.
+- [ ] Harden to a **TT multi-tile** clean signoff (DRC0/LVS/antenna0); measure the tile count.
+- [ ] Tile-fit check at the measured tile count; **gate-level cocotb** boots the QSPI-flash image in
+      GL sim (reuse the S-3/S-4 oracle on the gate-level netlist).
+- [ ] `tapewright tt-submit` the subsystem; precheck green on GitHub-hosted CI.
+
+**Acceptance.** The CPU subsystem hardens clean to a TT multi-tile, **boots the QSPI-flash image in
+gate-level sim**, fits the measured tiles, and produces a TT-submission bundle (precheck green).
+(Physical bring-up of that tile on returned silicon is the functional-intent proof.)
+
+**Gate fixtures (the (clean, mutant) oracle).**
+- *Clean:* GL-sim boots the same image as S-4 (UART banner); DRC0/LVS/antenna0; precheck green.
+- *Mutant A (tile overflow):* the subsystem exceeds the declared tiles → **`fits_tt_tile` fails
+  loudly**, not a late placement abort.
+- *Mutant B (QSPI pin-mux misroute):* a flash/PSRAM signal mis-mapped to the wrong `uio` pin → GL sim
+  fails to fetch from flash; caught before submission.
+
+**Dependencies & blockers.** S-1..S-3 (and ideally S-4 sim-green first). Live TT-multi-tile harden
+runs in-session (host nix daemon); the only spend is the TT tile (~$150–300), not a full-chip run.
+
+**Ralph-loop framing.** Loop assemble + harden + GL-sim + tt-submit; the physical submission is a
+human step. `--completion-promise "CPU subsystem hardens clean to a TT multi-tile, boots the QSPI
+image in GL sim, fits its tiles, tt-submit bundle precheck-green; clean/mutant gate pairs green"`.
+
+---
+
+## Arc S-6 — Low-power subset: clock gating + WFI + CPU states *(fold into S-2)*
+
+**Goal.** Implement the **clock-domain CPU power states** the open flow supports (D-013): clock
+gating, **`WFI`/sleep as an architectural clock gate**, per-peripheral clock enables, and a
+**stopped-clock deep-sleep with wake-on-interrupt** — software-visible to the RTOS idle hook.
+
+**Why.** This is the *achievable, honest* version of "power handling / CPU states." It gives a
+legitimate RTOS power story (*active → clock-gated idle → deep sleep → wake on timer*) without
+promising the multi-rail power-gating/retention the open flow can't deliver (D-013, out of scope).
+
+**Scope (checklist).**
+- [ ] Clock-gate the core on `WFI`; resume on any pending interrupt.
+- [ ] Per-peripheral **clock-enable** registers (software gates idle blocks).
+- [ ] A **deep-sleep** state that stops the core clock entirely, woken by a timer/GPIO interrupt.
+- [ ] Confirm OpenROAD **ICG insertion** keeps the gated design clean through signoff.
+
+**Acceptance (mirrors D-013).** An RTOS idle hook drives `WFI` → a **measured clock-gated state in
+gate-level sim**, with observable active↔idle↔deep-sleep transitions and correct wake on a timer
+interrupt.
+
+**Gate fixtures (the (clean, mutant) oracle).**
+- *Clean:* idle hook → core clock toggles cease in the gated region (GL-sim/VCD shows the gate);
+  timer IRQ wakes within spec.
+- *Mutant A (wake path gated off):* the wake interrupt is also gated → the core never wakes; the
+  wake-latency gate fails (catches a fatal "sleep forever" bug).
+- *Mutant B (gate enable inverted):* clock runs when it should stop → no power state; the
+  toggle-ceases assertion fails.
+
+**Dependencies & blockers.** S-2 (the core's idle path). None beyond D-013's scope.
+
+**Ralph-loop framing.** `--completion-promise "WFI/clock-gating CPU states (active/idle/deep-sleep)
+with correct wake-on-interrupt, clean through signoff; clean/mutant gate pairs green"`.
+
+---
+
+## Sequencing, scope honesty & the final test
+
+- **Build the computer first:** S-1 (external QSPI memory) → S-2 (core + interrupts, with S-6 folded
+  in) → S-3 (QSPI boot). These run in-session (host nix daemon) on TT-scale blocks.
+- **Validate the *full* SoC in sim/FPGA:** S-4 starts the moment S-2 exists — full-chip sim + Spike +
+  FPGA in parallel with integration. **The full RTOS SoC's acceptance is sim/FPGA, not silicon**
+  (D-012). FPGA is high-leverage but functional-only — LEC (O-7) is the bridge to the TT netlist.
+- **Prove the core in TT silicon:** S-5 hardens the **core + QSPI subsystem to a TT multi-tile**
+  (~$150–300). **Caravel/full-chip is deferred (D-012 no-go)** — revisit only if budget/goal change
+  (ChipFoundry data in D-012 + memory `chipfoundry-caravel-shuttle`).
+- **Honest scope boundaries:** **both flash and RAM are off-chip on QSPI** (D-014) — no on-chip SRAM
+  macros on the silicon path; **QSPI RAM is slow, so RTOS-at-speed is a sim/FPGA story**, not the TT
+  proof. Power is the **clock-domain subset** only (D-013 — no power-gating/retention).
+- **Two acceptance levels (D-012):** the **full RTOS SoC** is *accepted in simulation (+FPGA)*; the
+  **silicon proof** is a *TT CPU-subsystem tile that boots from external QSPI in real silicon*,
+  confirming the cores' functional intent. Neither requires a full-chip tapeout.
+
+All arcs honor the standing invariants (structured surfaces over log-scraping, conservative
+guard-checked changes, branch → PR → human merge, declare — don't fake — any verified blocker) and
+the **(clean, mutant) oracle** gate discipline from
+[`observability-roadmap.md`](observability-roadmap.md).
