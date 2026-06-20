@@ -1,0 +1,225 @@
+"""Gate for observability arc O-1: structured synth/lint warning ingestion.
+
+The (clean, mutant) oracle (roadmap "Gate philosophy"): each rule is proven by a
+*pair* — a mutant carrying exactly one injected fault that must be caught *and
+localized* (right rule, right ``file:line:signal``), and a clean twin that must be
+**silent** (zero warnings, no false positive). A detector that detects nothing
+passes a clean-only test; the mutant half rules that out, and the coordinate
+assert rules out a detector that flags the wrong place.
+
+CRITICAL CI CONSTRAINT: yosys is NOT on PATH on the CI runner (nix-only). So these
+always-run tests parse the **committed** logs under ``tests/fixtures/lintwarn/``
+(captured offline once: yosys synth logs for latch/undriven/multidriven, verilator
+``--lint-only`` logs for truncate/implicit). The live tests that re-run a tool are
+skipped when that tool is absent.
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+from tapewright import lintwarn
+from tapewright.lintwarn import (
+    RULE_IMPLICIT_NET,
+    RULE_INFERRED_LATCH,
+    RULE_MULTI_DRIVEN,
+    RULE_UNDRIVEN_NET,
+    RULE_WIDTH_TRUNCATION,
+    LintWarning,
+    escalating_warnings,
+    has_blocking_lint,
+    parse_log_file,
+)
+
+FIX = Path(__file__).parent / "fixtures" / "lintwarn"
+
+# (rule, mutant log fixture, clean log fixture, expected signal, expected line).
+# line is None where the source surface doesn't report one for that class.
+CASES = [
+    (RULE_INFERRED_LATCH, "latch_mutant.yosys.log", "latch_clean.yosys.log", "q", 8),
+    (RULE_WIDTH_TRUNCATION, "truncate_mutant.verilator.log",
+     "truncate_clean.verilator.log", "y", 8),
+    (RULE_UNDRIVEN_NET, "undriven_mutant.yosys.log", "undriven_clean.yosys.log",
+     "scratch", None),
+    (RULE_MULTI_DRIVEN, "multidriven_mutant.yosys.log",
+     "multidriven_clean.yosys.log", "q", None),
+    (RULE_IMPLICIT_NET, "implicit_mutant.verilator.log",
+     "implicit_clean.verilator.log", "tmp", 8),
+]
+
+
+@pytest.mark.parametrize("rule,mutant,clean,signal,line", CASES,
+                         ids=[c[0] for c in CASES])
+def test_mutant_trips_exactly_its_rule(rule, mutant, clean, signal, line):
+    """Each mutant trips exactly its rule, localized to file:line:signal."""
+    warnings = parse_log_file(FIX / mutant)
+    # Exactly one rule class is present (no cross-contamination).
+    rules = {w.rule for w in warnings}
+    assert rules == {rule}, f"{mutant} tripped {rules}, expected just {{{rule}}}"
+    # And exactly one warning of it (per-bit yosys spam is collapsed to one).
+    of_rule = [w for w in warnings if w.rule == rule]
+    assert len(of_rule) == 1, f"{mutant}: expected one {rule}, got {of_rule}"
+    w = of_rule[0]
+    # Localization is part of the oracle.
+    assert w.signal == signal, f"{mutant}: signal {w.signal!r} != {signal!r}"
+    if line is not None:
+        assert w.line == line, f"{mutant}: line {w.line} != {line}"
+        assert w.file == mutant.split(".")[0] + ".v", f"{mutant}: file {w.file!r}"
+
+
+@pytest.mark.parametrize("rule,mutant,clean,signal,line", CASES,
+                         ids=[c[0] for c in CASES])
+def test_clean_twin_is_silent(rule, mutant, clean, signal, line):
+    """Every clean twin produces zero warnings — no false positive."""
+    warnings = parse_log_file(FIX / clean)
+    assert warnings == [], f"{clean} must be silent, got {warnings}"
+
+
+def test_latch_mutant_trips_pre_harden_gate():
+    """The latch mutant trips the pre-harden gate (an escalating class)."""
+    warnings = parse_log_file(FIX / "latch_mutant.yosys.log")
+    assert has_blocking_lint(warnings) is True
+    blocking = escalating_warnings(warnings)
+    assert len(blocking) == 1 and blocking[0].rule == RULE_INFERRED_LATCH
+
+
+def test_lower_signal_rules_do_not_block():
+    """Truncation / implicit net inform but don't trip the pre-harden gate."""
+    for fx in ("truncate_mutant.verilator.log", "implicit_mutant.verilator.log"):
+        warnings = parse_log_file(FIX / fx)
+        assert warnings, f"{fx} should still produce a (non-blocking) warning"
+        assert has_blocking_lint(warnings) is False, f"{fx} must not block"
+
+
+def test_undriven_and_multidriven_block():
+    """Undriven and multiply-driven nets are escalating (real functional bugs)."""
+    assert has_blocking_lint(parse_log_file(FIX / "undriven_mutant.yosys.log"))
+    assert has_blocking_lint(parse_log_file(FIX / "multidriven_mutant.yosys.log"))
+
+
+def test_no_latch_inferred_negative_form_is_not_matched():
+    """The clean twin's 'No latch inferred ...' line must not be parsed as a latch."""
+    text = (FIX / "latch_clean.yosys.log").read_text()
+    assert "No latch inferred" in text  # guard the fixture itself
+    assert lintwarn.parse_yosys_log(text) == []
+
+
+def test_location_string_is_file_line_signal():
+    w = LintWarning(rule=RULE_INFERRED_LATCH, file="latch_mutant.v", line=8, signal="q")
+    assert w.location == "latch_mutant.v:8:q"
+
+
+# --- classify escalation (arc O-1 plumbing into the outcome classifier) ------
+def test_escalating_lint_blocks_clean_classification():
+    """A signoff-clean + timing-met run with an inferred latch is NOT CLEAN."""
+    from tapewright.models import RunMetrics, Signoff, Timing
+    from tapewright.patterns import classify, OutcomeClass
+
+    clean_run = RunMetrics(
+        timing=Timing(wns_ns=0.0),
+        signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
+    )
+    assert classify(clean_run) is OutcomeClass.CLEAN  # baseline: would be clean
+
+    clean_run.lint = parse_log_file(FIX / "latch_mutant.yosys.log")
+    assert classify(clean_run) is OutcomeClass.NEEDS_JUDGMENT
+
+
+def test_nonescalating_lint_does_not_block_clean():
+    """A width truncation does not by itself downgrade an otherwise-clean run."""
+    from tapewright.models import RunMetrics, Signoff, Timing
+    from tapewright.patterns import classify, OutcomeClass
+
+    rm = RunMetrics(
+        timing=Timing(wns_ns=0.0),
+        signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
+        lint=parse_log_file(FIX / "truncate_mutant.verilator.log"),
+    )
+    assert classify(rm) is OutcomeClass.CLEAN
+
+
+# --- iterate pre-harden gate -------------------------------------------------
+def test_iterate_lint_gate_blocks_harden_on_latch():
+    """iterate refuses to harden when the lint gate finds an escalating warning."""
+    from tapewright.iterate import iterate
+    from tapewright.models import OutcomeClass
+
+    calls = {"n": 0}
+
+    def run_fn(config):  # pragma: no cover - must NOT be called
+        calls["n"] += 1
+        raise AssertionError("harden must not run when lint gate blocks")
+
+    result = iterate(
+        run_fn, {}, budget=3,
+        lint_fn=lambda: parse_log_file(FIX / "latch_mutant.yosys.log"),
+    )
+    assert calls["n"] == 0
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert not result.converged
+    assert result.iterations[-1].decision == "lint_failed"
+    assert "inferred_latch" in result.iterations[-1].rationale
+
+
+def test_iterate_lint_gate_passes_clean_rtl():
+    """A lint-clean design proceeds to harden (gate doesn't block)."""
+    from tapewright.flow import RunResult
+    from tapewright.iterate import iterate
+    from tapewright.models import RunMetrics, Signoff, Timing
+
+    clean_metrics = RunMetrics(
+        timing=Timing(wns_ns=0.0),
+        signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
+    )
+    ran = {"n": 0}
+
+    def run_fn(config):
+        ran["n"] += 1
+        return RunResult(success=True, returncode=0, metrics=clean_metrics)
+
+    result = iterate(
+        run_fn, {}, budget=2,
+        lint_fn=lambda: parse_log_file(FIX / "latch_clean.yosys.log"),
+    )
+    assert ran["n"] == 1
+    assert result.converged
+
+
+# --- report card render ------------------------------------------------------
+def test_lint_section_renders_escalating_flag():
+    from tapewright.models import RunMetrics
+    from tapewright.report import _lint_section
+
+    rm = RunMetrics(lint=parse_log_file(FIX / "latch_mutant.yosys.log"))
+    section = _lint_section(rm)
+    assert "Synth / lint warnings" in section
+    assert "inferred_latch" in section
+    assert "latch_mutant.v:8:q" in section
+    assert "⚠" in section  # escalating class is flagged
+
+
+def test_lint_section_silent_when_clean():
+    from tapewright.models import RunMetrics
+    from tapewright.report import _lint_section
+
+    assert _lint_section(RunMetrics()) == ""
+
+
+# --- live tool (skipped on CI: tool not on PATH) -----------------------------
+@pytest.mark.skipif(shutil.which("yosys") is None, reason="yosys not on PATH (nix-only)")
+def test_live_yosys_matches_committed_latch_fixture():
+    """When yosys is present, re-synthesizing reproduces the committed finding."""
+    warnings = lintwarn.run_yosys_lint(FIX / "latch_mutant.v")
+    latch = [w for w in warnings if w.rule == RULE_INFERRED_LATCH]
+    assert any(w.signal == "q" for w in latch)
+
+
+@pytest.mark.skipif(shutil.which("verilator") is None,
+                    reason="verilator not on PATH")
+def test_live_verilator_matches_committed_implicit_fixture():
+    warnings = lintwarn.run_verilator_lint(FIX / "implicit_mutant.v")
+    impl = [w for w in warnings if w.rule == RULE_IMPLICIT_NET]
+    assert any(w.signal == "tmp" for w in impl)

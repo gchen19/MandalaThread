@@ -164,6 +164,28 @@ def _cdc_section(rm: RunMetrics) -> str:
     return "\n".join(["## CDC / reset-domain lint", "", *rows])
 
 
+def _lint_section(rm: RunMetrics) -> str:
+    """Render structured synth/lint warnings (observability arc O-1).
+
+    Silent (returns "") when there are none, so a lint-clean run's card is
+    unchanged. Escalating classes (inferred latch / undriven / multiply-driven
+    net) are flagged ⚠ — they're functional bugs no physical metric reveals.
+    """
+    warnings = getattr(rm, "lint", None)
+    if not warnings:
+        return ""
+    from .lintwarn import ESCALATING_RULES
+
+    rows = ["| Severity | Rule | Location (file:line:signal) | Message |",
+            "|---|---|---|---|"]
+    for w in warnings:
+        flag = "⚠ " if w.rule in ESCALATING_RULES else ""
+        rows.append(
+            f"| {flag}{w.severity} | `{w.rule}` | `{w.location}` | {w.message} |"
+        )
+    return "\n".join(["## Synth / lint warnings", "", *rows])
+
+
 def _read_section(rm: RunMetrics) -> str:
     outcome = classify(rm)
     recipes = match_recipes(rm)
@@ -211,6 +233,9 @@ def render_card(
     cdc_section = _cdc_section(rm)
     cdc_block = ["", cdc_section] if cdc_section else []
 
+    lint_section = _lint_section(rm)
+    lint_block = ["", lint_section] if lint_section else []
+
     return "\n".join(
         [
             f"# {emoji} {headline} — {title}",
@@ -230,6 +255,7 @@ def render_card(
             "",
             _metrics_table(rm),
             *cdc_block,
+            *lint_block,
             "",
             "## TapeWright's read",
             "",
@@ -385,7 +411,8 @@ def _decisions_section(result: "IterateResult") -> str:
                 f"- **Iteration {n} — `{it.decision}`:** {it.rationale} "
                 f"_Applied:_ {_proposes(it.config_changes)}"
             )
-        elif it.decision in ("escalate", "flow_error", "revert", "verify_failed") and it.rationale:
+        elif it.decision in ("escalate", "flow_error", "revert", "verify_failed",
+                             "lint_failed", "lec_failed") and it.rationale:
             lines.append(f"- **Iteration {n} — {it.decision}:** {it.rationale}")
     return "\n".join(lines) if lines else "_No config changes were needed._"
 
