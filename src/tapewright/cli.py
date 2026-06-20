@@ -99,8 +99,31 @@ def cmd_history(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
+    """Parse a cocotb JUnit results.xml; with --vcd/--coverage, also recover the
+    localized failures, a waveform slice, and the functional-coverage summary
+    (observability arc O-2)."""
+    from .verify import parse_coverage, parse_failures, vcd_window
+
     results = parse_junit(args.results_xml)
-    _print(results.to_dict())
+    out: dict = {"results": results.to_dict()}
+
+    failures = parse_failures(args.results_xml)
+    if failures:
+        out["failures"] = [f.to_dict() for f in failures]
+        if args.vcd:
+            first = failures[0]
+            sigs = args.signal or ([first.signal] if first.signal else [])
+            if sigs:
+                win = vcd_window(
+                    args.vcd, sigs, cycle=first.cycle,
+                    clock_period=args.clock_period,
+                    center_time=int(first.time) if first.time is not None else None,
+                )
+                out["waveform"] = win.to_text()
+    if args.coverage:
+        out["coverage"] = parse_coverage(args.coverage).to_dict()
+
+    _print(out)
     return 0 if results.passed else 1
 
 
@@ -345,8 +368,16 @@ def build_parser() -> argparse.ArgumentParser:
     hist.add_argument("design", help="design dir (holds .tapewright/history.jsonl)")
     hist.set_defaults(func=cmd_history)
 
-    v = sub.add_parser("verify", help="parse a cocotb JUnit results.xml")
+    v = sub.add_parser(
+        "verify", help="parse a cocotb JUnit results.xml (+ optional waveform/coverage)"
+    )
     v.add_argument("results_xml")
+    v.add_argument("--vcd", help="VCD to slice around the first failure (arc O-2)")
+    v.add_argument("--signal", action="append",
+                   help="signal to include in the waveform slice (repeatable)")
+    v.add_argument("--clock-period", type=int,
+                   help="VCD clock period (timescale units) to map a failing cycle to time")
+    v.add_argument("--coverage", help="functional-coverage summary JSON to ingest (arc O-2)")
     v.set_defaults(func=cmd_verify)
 
     lec = sub.add_parser(

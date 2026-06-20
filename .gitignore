@@ -27,6 +27,9 @@ results.xml
 *.vcd
 *.fst
 dump.*
+# ...but the committed Arc O-2 verify fixtures (captured offline, parsed by CI
+# with no simulator) are intentional inputs, not transient artifacts.
+!tests/fixtures/verify/*.vcd
 
 # Claude Code local/transient state (per-machine, never commit)
 .claude/ralph-loop.local.md

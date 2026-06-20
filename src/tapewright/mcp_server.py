@@ -7,13 +7,14 @@ missing (``pip install 'tapewright[mcp]'``).
 
 Tool surface (house style mirrors SilkRoute/DriftPin):
   introspection — ``get_metrics``, ``get_violations``, ``classify_run``,
-                  ``parse_verification``, ``mutate_config``, ``report``,
-                  ``compare_runs``, ``propose_judgment``, ``pdk_profiles``, ``version``
+                  ``parse_verification``, ``parse_failures``, ``parse_coverage``,
+                  ``mutate_config``, ``report``, ``compare_runs``,
+                  ``propose_judgment``, ``pdk_profiles``, ``version``
   orchestration — ``harden``, ``iterate_flow``, ``optimize_flow``
   TT gate       — ``tt_gate_status``, ``tt_gate_trigger`` (best-effort, via ``gh``)
   resources     — ``tapewright://report/{path}`` (report card),
                   ``tapewright://gds-preview/{path}`` (layout PNG)
-  prompts       — ``explain_violation``
+  prompts       — ``explain_violation``, ``explain_failure``
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from urllib.parse import unquote
 from . import __version__, ingest
 from .config import mutate_config as _mutate_config
 from .patterns import classify, match_recipes, pdk_recipe_warnings
-from .verify import parse_junit
+from .verify import parse_coverage, parse_failures, parse_junit
 
 
 def _resolve(run_dir: str, latest: bool) -> Path:
@@ -100,6 +101,75 @@ def build_violation_explanation(
         "Explain the most likely root cause, then propose ONE bounded config change "
         "(a single LibreLane variable + value) to try next, with a one-sentence "
         "rationale. If no config change is appropriate (e.g. an RTL/design bug), say so.",
+    ]
+    return "\n".join(lines)
+
+
+def build_failure_explanation(
+    results_xml: str,
+    vcd: Optional[str] = None,
+    signals: Optional[list[str]] = None,
+    clock_period: Optional[int] = None,
+    coverage: Optional[str] = None,
+) -> str:
+    """Assemble an ``explain_violation``-style prompt for a *functional* failure
+    (observability arc O-2) — the testbench analogue of the signoff brief.
+
+    Parses the cocotb JUnit into localized :class:`~tapewright.verify.TestFailure`
+    records, slices the VCD around the first failure (when ``vcd`` is given), and
+    folds in a coverage summary if present, then asks the model for the root
+    cause and one bounded RTL/testbench fix. Pure (no MCP types) so it is unit
+    testable; the MCP ``@prompt`` is a thin wrapper.
+    """
+    from .verify import (
+        format_coverage,
+        format_test_failure,
+        parse_coverage,
+        parse_failures,
+        vcd_window,
+    )
+
+    failures = parse_failures(results_xml)
+    lines = [
+        "You are TapeWright's judgment layer reviewing a functional (cocotb) "
+        "verification result.",
+        f"Results: {results_xml}",
+        "",
+    ]
+    if not failures:
+        lines.append("All testcases passed — no functional failure was recorded.")
+    else:
+        lines.append("Localized failures:")
+        for f in failures:
+            lines.append(f"- {format_test_failure(f)}")
+        lines.append("")
+        first = failures[0]
+        if vcd and (first.cycle is not None or first.time is not None):
+            sigs = signals or ([first.signal] if first.signal else [])
+            if sigs:
+                win = vcd_window(
+                    vcd, sigs,
+                    cycle=first.cycle,
+                    clock_period=clock_period,
+                    center_time=int(first.time) if first.time is not None else None,
+                )
+                if win.times:
+                    lines += [
+                        "Waveform around the first failure:",
+                        "```",
+                        win.to_text(),
+                        "```",
+                        "",
+                    ]
+    if coverage:
+        cov = parse_coverage(coverage)
+        lines += [f"Functional coverage: {format_coverage(cov)}", ""]
+    lines += [
+        "Explain the most likely root cause of the failure at the reported "
+        "cycle/signal (an off-by-one, a reset/enable mistiming, a width "
+        "truncation, …), then propose ONE bounded fix (an RTL edit or a "
+        "testbench correction) with a one-sentence rationale. If coverage is "
+        "incomplete, note which bin to exercise next.",
     ]
     return "\n".join(lines)
 
@@ -230,6 +300,18 @@ def build_server():
     def parse_verification(results_xml: str) -> dict:
         """Parse a cocotb JUnit results.xml into structured pass/fail."""
         return parse_junit(results_xml).to_dict()
+
+    @server.tool()
+    def parse_failures_tool(results_xml: str) -> list[dict]:
+        """Localized functional failures (arc O-2): cycle/time + signal +
+        expected/got recovered from a cocotb JUnit results.xml."""
+        return [f.to_dict() for f in parse_failures(results_xml)]
+
+    @server.tool()
+    def parse_coverage_tool(coverage_json: str) -> dict:
+        """Functional-coverage summary (arc O-2): points hit/total, by-bin, and
+        the names of the unhit bins."""
+        return parse_coverage(coverage_json).to_dict()
 
     @server.tool()
     def report(
@@ -398,6 +480,22 @@ def build_server():
         """A structured brief asking the model to explain a run's signoff
         violation(s) and propose one bounded fix. ``kind`` filters drc/lvs/antenna."""
         return build_violation_explanation(run_dir, latest=latest, kind=kind)
+
+    @server.prompt()
+    def explain_failure(
+        results_xml: str,
+        vcd: Optional[str] = None,
+        signals: Optional[list[str]] = None,
+        clock_period: Optional[int] = None,
+        coverage: Optional[str] = None,
+    ) -> str:
+        """A structured brief (arc O-2) asking the model to explain a *functional*
+        cocotb failure at its localized cycle/signal — with the waveform slice and
+        coverage folded in — and propose one bounded RTL/testbench fix."""
+        return build_failure_explanation(
+            results_xml, vcd=vcd, signals=signals,
+            clock_period=clock_period, coverage=coverage,
+        )
 
     return server
 

@@ -69,7 +69,7 @@ gates run in-session or on the runner.
 |---|---|---|---|---|---|
 | **O-0 — Prove the deferred designs** | Convert 9 Local-DoD designs to clean signoff | — | **DONE (2026-06-20): 8/9 clean in-session; sram_demo precise blocker filed** | ~3 min/design | **Yes** (in-session now) |
 | **O-1 — Structured synth/lint warnings** | Typed yosys/verilator warnings pre-harden | 1 | **DONE (2026-06-20)** | seconds | **Yes — fully** |
-| **O-2 — Assertion/waveform-aware verify** | Pass/fail → failing-cycle + signal trace + coverage | 1 | No | seconds | **Yes — fully** |
+| **O-2 — Assertion/waveform-aware verify** | Pass/fail → failing-cycle + signal trace + coverage | 1 | No | seconds | **DONE (2026-06-20): typed `TestFailure`/`Coverage` + VCD slice; off-by-one + 3/4-coverage oracle green** |
 | **O-3 — Golden-model co-sim** | numpy reference vs RTL for DSP designs | 1 | No | seconds | **Yes — fully** |
 | **O-4 — Critical-path / timing-path ingest** | WNS scalar → failing endpoints + path detail | 2 | Parse no / gen yes | sec (parse) + harden | **DONE (2026-06-20): parser + model + report + path-aware recipe; fresh induced report captured in-session** |
 | **O-5 — Spatial congestion / DRC localization** | Scalar → hotspot map + clustered violations | 2 | Parse no / gen yes | sec (parse) + harden | **Yes** |
@@ -225,13 +225,22 @@ identification. The failing cycle + a few surrounding signals is the most useful
 artifact, and it's all sandbox-doable (iverilog + cocotb already produce it).
 
 **Scope (checklist).**
-- [ ] Extend `verify.py`: parse JUnit `<failure>` bodies into a typed `TestFailure`
-      (`test, cycle/time, signal, expected, got, message`).
-- [ ] VCD/FST window extractor: given a failure time, emit the N signals × M cycles slice as a
-      compact text table for the agent / report card.
-- [ ] Ingest a coverage summary if present → typed `Coverage(points_hit, points_total, by_bin)`.
-- [ ] Render failure + coverage on the report card; expose via an `explain_violation`-style MCP
-      prompt for *functional* (not just physical) failures.
+- [x] Extend `verify.py`: parse JUnit `<failure>` bodies into a typed `TestFailure`
+      (`test, cycle/time, signal, expected, got, message`) via `parse_failures` /
+      `parse_failure_message` (tolerant of varied assertion wordings).
+- [x] VCD/FST window extractor (`vcd_window` → `VcdWindow.to_text()`): given a failure
+      cycle/time, emit the N signals × M sample slice as a compact text table for the
+      agent / report card (level-hold semantics; decimal-collapses clean binary vectors).
+- [x] Ingest a coverage summary if present → typed
+      `Coverage(points_hit, points_total, by_bin)` with `missing_bins` / `complete`.
+- [x] Render failure + coverage + waveform on the report card (`report.render_verify_section`,
+      one additive hook); expose via `mcp_server.explain_failure` prompt + `parse_failures` /
+      `parse_coverage` MCP tools and the extended `tapewright verify --vcd/--coverage` CLI.
+
+**Status (2026-06-20): DONE.** Gate is `tests/test_verify_o2.py` (13 tests) over committed
+fixtures under `tests/fixtures/verify/` (cocotb-shaped JUnit + VCD + coverage JSON, captured
+offline by `capture.sh`). CI parses the committed files — no simulator at pytest time; the live
+capture path is `skipif(iverilog absent)`.
 
 **Gate fixtures (the (clean, mutant) oracle).** Toy = an 8-bit counter + cocotb test under
 `tests/fixtures/verify/`:
