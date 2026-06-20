@@ -1,0 +1,39 @@
+# LibreLane config for tt_um_qspi_boot (SoC Arc S-3; work order
+# docs/work/12-qspi-boot.md). Classic flow, SKY130.
+#
+# A PicoRV32 RV32IM core that boots from external QSPI flash into external QSPI
+# PSRAM via an on-chip boot ROM: boot_rom (bootloader) + the S-1 QSPI flash/PSRAM
+# controllers + GPIO + UART-TX, on a Wishbone fabric. No on-chip SRAM macro
+# (D-014): the application's RAM is the external QSPI PSRAM; the boot ROM is a
+# small logic array. The PicoRV32 core dominates the cell area, so this is a
+# multi-tile block; the harden run measures the true tile count.
+#
+# ROM_INIT stays at its default ("" => zero-init boot ROM) for harden, mirroring
+# rv32_core's RAM_INIT: the netlist structure is identical with or without an init
+# image (init values become tie cells), and the GL-sim boot oracle (S-5) reloads
+# the real bootloader + flash image at sim time.
+DESIGN_NAME: tt_um_qspi_boot
+
+VERILOG_FILES:
+  - dir::src/tt_um_qspi_boot.v
+  - dir::src/qspi_boot_soc.v
+  - dir::src/qspi_boot_bus.v
+  - dir::src/pico_wb_bridge.v
+  - dir::src/boot_rom.v
+  - dir::src/qspi_flash_ctrl.v
+  - dir::src/qspi_psram_ctrl.v
+  - dir::src/gpio.v
+  - dir::src/uart_tx.v
+  - dir::src/picorv32.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 30        # ~33 MHz (PicoRV32 is the critical path, mirrors S-2)
+
+# The PicoRV32 core is the dominant area (thousands of cells); the boot ROM is a
+# small logic array (no SRAM macro, D-014). Die sized to a generous TT-class area
+# at ~40% density; the harden run reports the true tile count.
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 900, 900]
+PL_TARGET_DENSITY_PCT: 40
+
+PDK: sky130A

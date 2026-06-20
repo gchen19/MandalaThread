@@ -1,0 +1,60 @@
+# Tiny Tapeout project metadata for tt_um_qspi_boot (yaml_version 6, flat pinout).
+# SoC Arc S-3: boot from QSPI flash into QSPI PSRAM via an on-chip boot ROM.
+# A PicoRV32 core + boot ROM (bootloader) + the S-1 QSPI flash/PSRAM controllers
+# + GPIO + UART-TX. No on-chip SRAM macro (D-014): the app's RAM is external QSPI.
+project:
+  title: "TapeWright QSPI Boot SoC"
+  author: "George C"
+  discord: ""
+  description: "PicoRV32 SoC that boots from QSPI flash into QSPI PSRAM via an on-chip boot ROM, then prints a UART banner (SoC Arc S-3)"
+  language: "Verilog"
+  clock_hz: 33000000
+  # Multi-tile: PicoRV32 core + boot ROM + 2 QSPI controllers + GPIO + UART-TX.
+  # The core dominates the cell area (mirrors S-2 rv32_core). Declared generously;
+  # the harden run (optional for S-3 — acceptance is sim) measures the true count.
+  tiles: "8x2"
+  top_module: "tt_um_qspi_boot"
+  source_files:
+    - "tt_um_qspi_boot.v"
+    - "qspi_boot_soc.v"
+    - "qspi_boot_bus.v"
+    - "pico_wb_bridge.v"
+    - "boot_rom.v"
+    - "qspi_flash_ctrl.v"
+    - "qspi_psram_ctrl.v"
+    - "gpio.v"
+    - "uart_tx.v"
+    - "picorv32.v"
+
+# The pinout. Use the same name as the IO pad on the chip, e.g. ui[0], uo[7].
+pinout:
+  # Inputs: reserved (future console RX). Tied off in the top.
+  ui[0]: "reserved"
+  ui[1]: "reserved"
+  ui[2]: "reserved"
+  ui[3]: "reserved"
+  ui[4]: "reserved"
+  ui[5]: "reserved"
+  ui[6]: "reserved"
+  ui[7]: "reserved"
+  # Outputs: GPIO (boot/run progress); uo[7]=DONE flag, uo[6:0]=heartbeat
+  uo[0]: "gpio_out[0] / heartbeat[0]"
+  uo[1]: "gpio_out[1] / heartbeat[1]"
+  uo[2]: "gpio_out[2] / heartbeat[2]"
+  uo[3]: "gpio_out[3] / heartbeat[3]"
+  uo[4]: "gpio_out[4] / heartbeat[4]"
+  uo[5]: "gpio_out[5] / heartbeat[5]"
+  uo[6]: "gpio_out[6] / heartbeat[6]"
+  uo[7]: "gpio_out[7] / DONE flag"
+  # Bidirectional pins: shared QSPI bus + UART banner + trap observability
+  uio[0]: "qspi_sclk (out)"
+  uio[1]: "qspi_io0/mosi (out, released to in during read turnaround)"
+  uio[2]: "qspi_io1/miso (in)"
+  uio[3]: "qspi_cs_flash_n (out, active low)"
+  uio[4]: "qspi_cs_psram_n (out, active low)"
+  uio[5]: "uart_tx banner (out, idle high)"
+  uio[6]: "trap (out, core trapped)"
+  uio[7]: "reserved (out, 0)"
+
+# Do not change!
+yaml_version: 6

@@ -50,7 +50,7 @@ The S-arcs *build* the SoC; the O-arcs *instrument* it, and several O-arcs go fr
 |---|---|---|---|---|---|
 | **S-1 — Memory: external QSPI** | QSPI PSRAM + flash controllers + bus fabric | — | **TT block ✅ hardened** | sandbox sim + harden | — (**DONE** 2026-06-20: `designs/qspi_mem/`, clean signoff, 8 tiles / 3×3) |
 | **S-2 — Core + privileged infra** | PicoRV32/VexRiscv + CLINT + traps + minimal PLIC | S-1 (mem to fetch from) | **TT block — Local DoD ✅** | sandbox sim + harden | — (**Local DoD DONE** 2026-06-20: `designs/rv32_core/`, PicoRV32 RV32IM + CLINT + PLIC + GPIO/timer/UART, clean+4 mutants green; signoff in `docs/work/11-rv32-core.md`) |
-| **S-3 — Boot from QSPI** | boot ROM + flash→PSRAM/XIP boot | S-1, S-2 | TT block | sandbox sim | off-chip flash/PSRAM model |
+| **S-3 — Boot from QSPI** | boot ROM + flash→PSRAM/XIP boot | S-1, S-2 | **TT block — Local DoD ✅** | sandbox sim | — (**Local DoD DONE** 2026-06-20: `designs/qspi_boot/`, copy-boot via on-chip bootloader ROM, clean banner + 2 mutants green; harden deferred to S-5; ADR D-016; `docs/work/12-qspi-boot.md`) |
 | **S-4 — System verification** | full-chip sim boots RTOS + Spike co-sim + FPGA | S-2, S-3 | bench + FPGA | sandbox + FPGA board | FPGA toolchain (new) |
 | **S-5 — TT silicon: CPU subsystem** | harden core+QSPI subsystem to a TT multi-tile | S-1..S-3 | **TT silicon** | in-session harden | TT tile budget |
 | **S-6 — Low-power subset** | clock gating + WFI + CPU states | S-2 | **folded into S-2 ✅** | sandbox sim | — (**DONE** 2026-06-20: clock gating + WFI/deep-sleep in `designs/rv32_core/`, clean+2 S-6 mutants green; ICG signoff in `docs/work/11-rv32-core.md`) |
@@ -158,14 +158,20 @@ place from flash via a small cache) as a later option.
 QSPI flash, RAM in external QSPI PSRAM. Without a boot ROM + the S-1 controllers the chip has nothing
 to run after reset. Copy-flash-to-PSRAM is the simplest correct first step; XIP is an optimization.
 
-**Scope (checklist).**
-- [ ] **Boot ROM**: reset vector → read flash header → copy `.text`/`.data` from QSPI flash to QSPI
-      PSRAM via the S-1 controllers → jump.
-- [ ] A linker script + image-builder so a firmware `.bin` lands in the flash model (S-1).
+**Scope (checklist).** *(Implemented in `designs/qspi_boot/`, work order
+`docs/work/12-qspi-boot.md` — Local DoD DONE 2026-06-20. Copy-boot via an on-chip
+bootloader ROM in a new subsystem, ADR D-016.)*
+- [x] **Boot ROM**: reset vector → read flash header → copy `.text`/`.data` from QSPI flash to QSPI
+      PSRAM via the S-1 controllers → jump. *(`src/boot_rom.v` + bootloader `boot/boot.S`.)*
+- [x] A linker script + image-builder so a firmware `.bin` lands in the flash model (S-1).
+      *(`fw/app.ld`, `boot/bin2img.py`; committed boot-ROM hex + flash image under `test/`.)*
 - [ ] (Later) **XIP** path + a tiny I-cache over the slow QSPI flash; defer until copy-boot is proven.
+      **TODO — deferred; copy-boot proven first.**
 
-**Acceptance.** From reset, the boot ROM copies a firmware image out of the **QSPI flash model** into
-the **QSPI PSRAM model** and executes it (prints a UART banner); the image flow is reproducible.
+**Acceptance.** ✅ From reset, the boot ROM copies a firmware image out of the **QSPI flash model**
+into the **QSPI PSRAM model** and executes it (the banner `TW-BOOT OK\n` appears on UART-TX at the
+expected cycle, GPIO DONE raised); the image flow is reproducible (committed hex/bin). Clean + both
+mutants green (SIM=icarus). The TT-silicon harden is **Arc S-5** (S-3's bar is "boots in sim", D-012).
 
 **Gate fixtures (the (clean, mutant) oracle).**
 - *Clean:* a "hello" image in the flash model boots → UART banner appears at the expected cycle

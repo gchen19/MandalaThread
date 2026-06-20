@@ -354,6 +354,49 @@ QSPI memory the core fetches from).)*
 
 ---
 
+## D-016 — SoC boot: copy-boot via an on-chip bootloader ROM, in a new `qspi_boot` subsystem
+**Status:** Accepted (2026-06-20) · implements **D-014** boot path · **Affects:** `docs/soc-roadmap.md`
+arc S-3, `designs/qspi_boot/`
+
+**Decision.** S-3 boots by **copying the application from QSPI flash into QSPI PSRAM** with a
+**first-stage bootloader held in an on-chip boot ROM**, assembled as a **new `designs/qspi_boot/`
+subsystem** (rather than extending `designs/rv32_core/`). The boot ROM holds a small RISC-V
+bootloader (`boot/boot.S`); the core's reset vector points at it; it reads a 16-byte image header
+from flash, copies the payload into PSRAM word-by-word through the S-1 controllers, and jumps to the
+entry in PSRAM. **XIP + an I-cache is deferred** (copy-boot first, per the roadmap).
+
+**Why a new subsystem (not extend rv32_core):**
+- `rv32_core` (S-2) boots from a flop RAM preloaded by `$readmemh` — a sim/signoff convenience that
+  is *not* the silicon path. S-3 is a structurally different top (boot ROM + two QSPI controllers +
+  UART-TX, no flop firmware RAM), so a new subsystem keeps S-2's clean signoff intact and gives S-5
+  a single, self-contained assembly target. The roadmap explicitly allows either.
+- Shared RTL (`picorv32.v`, `pico_wb_bridge.v`, the QSPI controllers, `gpio.v`) is **copied in** with
+  provenance noted in the work order — same-repo vendoring, mirroring how S-2 reused the S-1 fabric
+  precedent. The boot ROM, UART-TX, bus fabric, SoC top, bootloader and app are new.
+
+**Why a bootloader-in-ROM (software copy) vs. a hardware copy FSM:** a RISC-V copy loop is auditable
+(disassembles to ~25 instructions), reuses the existing memory-mapped controllers verbatim, and is
+the realistic silicon boot path. It needs no writable on-chip RAM (the bootloader is pure-register
+assembly, no stack) — every load is from flash/ROM, every store is to PSRAM.
+
+**Flash image word-endianness convention (recorded so it is not a silent trap).** The S-1 flash model
+assembles a 32-bit read **big-endian** from image bytes. To make a `lw` return a target word value V,
+the image lays V down big-endian. For the payload, the target word is the native little-endian app
+word `LE(app.bin)`, laid down big-endian by `boot/bin2img.py`; the bootloader copies the flash-read
+word straight into PSRAM and the PSRAM model round-trips it unchanged, so app byte order is preserved
+end-to-end (flash -> PSRAM -> core fetch). This is a property of the *behavioral model's* read
+assembly; a real part + a quad-lane controller would re-derive the convention at board time (D-014).
+
+**Acceptance (sim, per D-012 S-3 level).** Clean: the banner `TW-BOOT OK\n` appears on UART-TX at the
+expected boot cycle and a GPIO DONE flag is raised. Two single-fault mutants are caught and localized:
+a bootloader copy bug (banner diverges at the first wrong byte) and a QSPI read-timing bug (flash
+returns nothing -> bounded timeout, not a hang). The TT-silicon harden is S-5 (sim is S-3's bar).
+
+*(Relates to D-012 (sim acceptance level), D-014 (external QSPI flash+PSRAM, no on-chip SRAM),
+D-015 (the PicoRV32 core being booted).)*
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).

@@ -1,0 +1,9 @@
+# build artifacts (the committed hex/bin under test/fw_hex and test/flash_img stay)
+boot/*.elf
+boot/*.bin
+fw/*.elf
+fw/*.bin
+test/sim_build_*/
+test/results.xml
+test/__pycache__/
+test/*.vcd
