@@ -1,0 +1,4 @@
+# Firmware build intermediates — the committed deliverable is the $readmemh hex
+# under ../test/fw_hex/, regenerable from these sources via `make all`.
+*.elf
+*.bin

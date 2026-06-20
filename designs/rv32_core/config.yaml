@@ -1,0 +1,41 @@
+# LibreLane config for tt_um_rv32_core (SoC Arc S-2 + S-6; work order
+# docs/work/11-rv32-core.md). Classic flow, SKY130.
+#
+# A PicoRV32 RV32IM core + CLINT + minimal PLIC + GPIO/timer/UART-RX + a 4 KiB
+# flop RAM (no SRAM macro, D-014) + WFI/deep-sleep clock gating. This is a
+# multi-tile subsystem (the core alone is ~thousands of cells), so the die starts
+# at a generous TT-class area; the harden run measures the true tile count.
+#
+# RAM_INIT stays at its default ("" => zero-init RAM) for harden — the netlist
+# structure is identical with or without an init image (init values become tie
+# cells), and the GL-sim oracle reloads a real image at sim time. On the silicon
+# path code/RAM move to external QSPI (Arc S-3/S-5) and this RAM shrinks to a
+# boot scratch.
+DESIGN_NAME: tt_um_rv32_core
+
+VERILOG_FILES:
+  - dir::src/tt_um_rv32_core.v
+  - dir::src/rv32_soc.v
+  - dir::src/rv32_bus.v
+  - dir::src/pico_wb_bridge.v
+  - dir::src/dp_ram.v
+  - dir::src/clint.v
+  - dir::src/plic.v
+  - dir::src/gpio.v
+  - dir::src/mtimer.v
+  - dir::src/uart_rx.v
+  - dir::src/pwrmgt.v
+  - dir::src/clkgate.v
+  - dir::src/picorv32/picorv32.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 30        # ~33 MHz (PicoRV32 is the critical path)
+
+# The 2 KiB RAM is a flop array (no SRAM macro, D-014) and dominates the cell
+# area, so this is a large multi-tile block. Die sized to the measured cell area
+# (~1.1 M um^2) at ~40% density; the harden run reports the true tile count.
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 1700, 1700]
+PL_TARGET_DENSITY_PCT: 40
+
+PDK: sky130A

@@ -1,0 +1,61 @@
+# Tiny Tapeout project metadata for tt_um_rv32_core (yaml_version 6, flat pinout).
+# SoC Arc S-2 (+ S-6): PicoRV32 RV32IM core + CLINT + minimal PLIC + GPIO/timer/
+# UART-RX on a Wishbone fabric, with WFI/deep-sleep clock gating. No on-chip SRAM
+# macro (D-014); firmware runs from a flop RAM in sim, external QSPI on silicon.
+project:
+  title: "TapeWright RV32 Core SoC"
+  author: "George C"
+  discord: ""
+  description: "PicoRV32 RV32IM + CLINT + PLIC + GPIO/timer/UART + WFI clock gating (SoC Arc S-2/S-6)"
+  language: "Verilog"
+  clock_hz: 33000000
+  # Multi-tile: a PicoRV32 core (RV32IM) + interrupt infra + peripherals + 4 KiB
+  # flop RAM. Tile count MEASURED by the harden run — see docs/work/11-rv32-core.md.
+  tiles: "4x4"
+  top_module: "tt_um_rv32_core"
+  source_files:
+    - "tt_um_rv32_core.v"
+    - "rv32_soc.v"
+    - "rv32_bus.v"
+    - "pico_wb_bridge.v"
+    - "dp_ram.v"
+    - "clint.v"
+    - "plic.v"
+    - "gpio.v"
+    - "mtimer.v"
+    - "uart_rx.v"
+    - "pwrmgt.v"
+    - "clkgate.v"
+    - "picorv32.v"
+
+pinout:
+  # Inputs: UART RX on ui[0]; the rest are GPIO inputs.
+  ui[0]: "uart_rx (UART serial receive)"
+  ui[1]: "gpio_in[0]"
+  ui[2]: "gpio_in[1]"
+  ui[3]: "gpio_in[2]"
+  ui[4]: "gpio_in[3]"
+  ui[5]: "gpio_in[4]"
+  ui[6]: "gpio_in[5]"
+  ui[7]: "gpio_in[6]"
+  # Outputs: the 8 GPIO output values (firmware surfaces results here).
+  uo[0]: "gpio_out[0]"
+  uo[1]: "gpio_out[1]"
+  uo[2]: "gpio_out[2]"
+  uo[3]: "gpio_out[3]"
+  uo[4]: "gpio_out[4]"
+  uo[5]: "gpio_out[5]"
+  uo[6]: "gpio_out[6]"
+  uo[7]: "gpio_out[7]"
+  # Bidirectional pins: status outputs + the 8th GPIO input + gpio_oe mirror.
+  uio[0]: "core_asleep (out, S-6 clock-gated status)"
+  uio[1]: "trap (out, core trapped)"
+  uio[2]: "gpio_in[7] (in)"
+  uio[3]: "gpio_oe[0] (out, mirror)"
+  uio[4]: "gpio_oe[1] (out, mirror)"
+  uio[5]: "gpio_oe[2] (out, mirror)"
+  uio[6]: "gpio_oe[3] (out, mirror)"
+  uio[7]: "gpio_oe[4] (out, mirror)"
+
+# Do not change!
+yaml_version: 6

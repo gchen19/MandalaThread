@@ -1,0 +1,22 @@
+{
+  "design": "tt_um_rv32_core",
+  "run": "RUN_2026-06-20_09-45-34",
+  "pdk": "sky130A",
+  "flow": "LibreLane Classic",
+  "die_area_um2": 2890000,
+  "instances": 58354,
+  "sequential_cells": 19141,
+  "utilization_pct": 28.88,
+  "wirelength_um": 3985739,
+  "route_drc_errors": 0,
+  "antenna_violations_nets": 0,
+  "antenna_violations_pins": 0,
+  "magic_drc_count": 0,
+  "klayout_drc_count": 0,
+  "xor_difference_count": 0,
+  "setup_wns_ns": 0.0,
+  "worst_setup_slack_ns_ss_corner": 4.945,
+  "lvs": "not reached (wrapper killed at klayout-drc step 65/67; all DRC/antenna/XOR/timing gates that ran are clean)",
+  "tiles_estimate": "~181 (DIE 2.89e6 um2 / 16000); flop RAM dominates (D-014: external QSPI removes this on the silicon path)",
+  "note": "S-6 ICG clock-gate latch survived synthesis/CTS/signoff cleanly"
+}

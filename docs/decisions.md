@@ -307,6 +307,53 @@ behavioral model stands in until then.)*
 
 ---
 
+## D-015 — SoC core: PicoRV32 (RV32IM) for the S-2 CPU subsystem
+**Status:** Accepted (2026-06-20) · implements **D-012** core choice · **Affects:** `docs/soc-roadmap.md`
+arcs S-2/S-5/S-6, `designs/rv32_core/`
+
+**Decision.** The S-2 core is **PicoRV32** (YosysHQ, Claire Xenia Wolf), configured **RV32IM**,
+vendored verbatim at pinned commit `87c89acc18994c8cf9a2311e871818e87d304568`, **ISC** license. It is
+wrapped as a Wishbone master onto an extended version of the S-1 fabric and surrounded by standard
+**CLINT** (mtime/mtimecmp + msip) and a **minimal PLIC** (priority/claim) interrupt infrastructure.
+This implements the "PicoRV32 / VexRiscv-class" core named in **D-012**.
+
+**Why PicoRV32 over VexRiscv** (both permissive, both named acceptable in D-012):
+- **Vendoring cleanliness.** PicoRV32 is a *single hand-written `picorv32.v`* (~3000 lines) copied
+  verbatim — clean provenance, trivially re-pinnable. VexRiscv is **SpinalHDL/Scala-generated**: you
+  either vendor a large machine-generated Verilog netlist (opaque provenance, regenerate-to-change)
+  or add a JVM/SpinalHDL build dependency. PicoRV32 mirrors the SERV vendoring precedent (order 08).
+- **Hardening in the open flow.** PicoRV32 is small and synthesis-friendly with no vendor-specific
+  constructs; it hardens cleanly on sky130/OpenROAD at a modest tile count. VexRiscv's generated
+  netlist is larger and less predictable through the open flow.
+- **TT multi-tile area budget.** Smaller core ⇒ more tile headroom for the CLINT/PLIC/peripherals on
+  the silicon-bound subsystem (S-5).
+- **RV32IM + interrupts/traps an RTOS needs.** `ENABLE_MUL`/`ENABLE_DIV` give RV32IM; `ENABLE_IRQ`
+  gives vectored trap entry, a pending-cause, masking, and return — sufficient for preemptive RTOS
+  scheduling driven by the CLINT timer + PLIC external interrupts.
+
+**The honest caveat (recorded, not hidden).** PicoRV32 uses its **own IRQ ABI** (fixed entry at
+`PROGADDR_IRQ`, the pending-IRQ bitmap in custom q-register `q1`, `retirq`/`maskirq`) rather than the
+**standard RISC-V CSR** trap path (`mtvec`/`mepc`/`mcause`/`mstatus`) the roadmap's S-2 text names.
+It is *functionally* the same trap infrastructure (`PROGADDR_IRQ` plays the role of `mtvec`), and the
+CLINT/PLIC are standard SiFive-layout memory-mapped blocks — only the **delivery into the core** uses
+PicoRV32's lines. **Consequence:** a stock RTOS port (S-4) must target PicoRV32's IRQ ABI, or we
+revisit VexRiscv if a CSR-native trap path becomes a hard requirement. This is the single deliberate
+trade vs. the roadmap wording; it does not block the RTOS goal (FreeRTOS/Zephyr both have PicoRV32
+ports).
+
+**Provenance.** `designs/rv32_core/src/picorv32/picorv32.v` + `PROVENANCE.md` (ISC, pinned commit
+above, unmodified). The trap-stub custom-opcode macros (`fw/custom_ops.S`) are a reduced copy of the
+upstream public-domain `firmware/custom_ops.S`.
+
+**Alternatives.** (1) **VexRiscv** — *deferred* (vendoring/toolchain weight; revisit if standard-CSR
+traps become mandatory). (2) **SERV** (order 08) — too slow for a usable RTOS (D-012). (3) **Ibex** —
+heavier, would pull the on-chip-SRAM path D-014 explicitly avoids.
+
+*(Relates to D-012 (core class + TT vehicle), D-013 (S-6 clock-gating power scope), D-014 (external
+QSPI memory the core fetches from).)*
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).
