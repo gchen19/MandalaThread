@@ -26,6 +26,7 @@ from .tiles import fits_tt_tile, tile_utilisation
 
 if TYPE_CHECKING:  # avoid a runtime import cycle (flow lazy-imports this module)
     from .iterate import IterateResult
+    from .verify import Coverage, TestFailure, VcdWindow
 
 # Verdict banner per outcome: (emoji, headline).
 _VERDICT = {
@@ -162,6 +163,51 @@ def _cdc_section(rm: RunMetrics) -> str:
             f"| {f.detail} |"
         )
     return "\n".join(["## CDC / reset-domain lint", "", *rows])
+
+
+def render_verify_section(
+    failures: "list[TestFailure]",
+    coverage: "Optional[Coverage]" = None,
+    window: "Optional[VcdWindow]" = None,
+) -> str:
+    """Render functional-verify findings (observability arc O-2) as a card section.
+
+    Three sub-parts, each silent when empty so a clean pass adds no noise:
+    a localized-failure table (cycle/time + signal + expected/got), the waveform
+    slice around the first failure as a fenced text table, and a coverage line
+    that **names the missing bins**. Returns "" when there is nothing to show —
+    the additive hook never alters a clean, full-coverage run's card.
+    """
+    from .verify import format_coverage  # local import: avoids a load-time cycle
+
+    parts: list[str] = []
+    if failures:
+        rows = ["| Test | When | Signal | Expected | Got |", "|---|---|---|---|---|"]
+        for f in failures:
+            when = (
+                f"cycle {f.cycle}" if f.cycle is not None
+                else (f"t={f.time}{f.time_unit or ''}" if f.time is not None else "—")
+            )
+            rows.append(
+                f"| `{f.test or '—'}` | {when} | `{f.signal or '—'}` | "
+                f"{_dash(f.expected)} | {_dash(f.got)} |"
+            )
+        parts += ["### Functional failures", "", *rows, ""]
+    if window is not None and window.times:
+        unit = f" ({window.timescale})" if window.timescale else ""
+        parts += [
+            f"### Waveform around failure{unit}",
+            "",
+            "```",
+            window.to_text(),
+            "```",
+            "",
+        ]
+    if coverage is not None and coverage.points_total:
+        parts += ["### Functional coverage", "", format_coverage(coverage), ""]
+    if not parts:
+        return ""
+    return "\n".join(["## Functional verification", "", *parts]).rstrip()
 
 
 def _read_section(rm: RunMetrics) -> str:

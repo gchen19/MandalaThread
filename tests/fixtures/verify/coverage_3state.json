@@ -1,0 +1,11 @@
+{
+  "point": "fsm.state",
+  "points_total": 4,
+  "points_hit": 3,
+  "by_bin": {
+    "IDLE": 1,
+    "LOAD": 1,
+    "RUN": 1,
+    "DONE": 0
+  }
+}
