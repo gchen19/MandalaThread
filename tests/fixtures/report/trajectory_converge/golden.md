@@ -12,8 +12,9 @@
 
 ## Decisions
 
-- **Iteration 1 — `congestion_lower_util`:** Lower core utilisation to give the router room; conservative 5-point step, repeatable. _Applied:_ `FP_CORE_UTIL=65`
-- **Iteration 2 — `congestion_lower_util`:** Lower core utilisation to give the router room; conservative 5-point step, repeatable. _Applied:_ `FP_CORE_UTIL=60`
+- **Iteration 1 — `congestion_lower_util`** _(confidence ●●●)_ Lower core utilisation to give the router room; conservative 5-point step, repeatable. _Applied:_ `FP_CORE_UTIL=65`
+- **Iteration 2 — `congestion_lower_util`** _(confidence ●●●)_ Lower core utilisation to give the router room; conservative 5-point step, repeatable. _Applied:_ `FP_CORE_UTIL=60`
+- **Iteration 3 — `accepted`** _(confidence ●●●)_
 
 ## Verdict
 

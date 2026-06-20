@@ -10,7 +10,7 @@
 
 ## Decisions
 
-- **Iteration 1 — escalate:** setup_relax_clock: A large setup gap exceeds what a resizer fixes; relaxing the clock target is a deliberate PPA tradeoff — surface, don't auto-apply.
+- **Iteration 1 — `escalate`** _(confidence ●○○)_ setup_relax_clock: A large setup gap exceeds what a resizer fixes; relaxing the clock target is a deliberate PPA tradeoff — surface, don't auto-apply.
 
 ## Verdict
 

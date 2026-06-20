@@ -534,19 +534,66 @@ def _trajectory_table(result: "IterateResult") -> str:
     return "\n".join(out)
 
 
+_CONFIDENCE_MARK = {"high": "●●●", "medium": "●●○", "low": "●○○"}
+
+
 def _decisions_section(result: "IterateResult") -> str:
-    lines = []
+    """Render the per-iteration decision trail (observability arc O-8).
+
+    Each iteration becomes one auditable line carrying the chosen recipe, a
+    coarse confidence, the regression-guard outcome, and (for a config-mutating
+    fix) the change it applied. The guard outcome is surfaced explicitly so the
+    **revert** case NAMES the regressed metric on the card — a trail that omits
+    the revert fails the O-8 falsifiability twin. Distilled via
+    :func:`tapewright.history.decision_from_iteration` so the card and
+    ``tapewright why`` share exactly one decision model.
+    """
+    from .history import decision_from_iteration
+
+    lines: list[str] = []
     for it in result.iterations:
-        n = it.index + 1
-        if it.config_changes:
-            lines.append(
-                f"- **Iteration {n} — `{it.decision}`:** {it.rationale} "
-                f"_Applied:_ {_proposes(it.config_changes)}"
-            )
-        elif it.decision in ("escalate", "flow_error", "revert", "verify_failed",
-                             "lint_failed", "lec_failed") and it.rationale:
-            lines.append(f"- **Iteration {n} — {it.decision}:** {it.rationale}")
+        d = decision_from_iteration(it)
+        n = d.index + 1
+        conf = _CONFIDENCE_MARK.get(d.confidence, d.confidence)
+        head = f"- **Iteration {n} — `{d.recipe}`** _(confidence {conf})_"
+        body = f" {d.rationale}".rstrip() if d.rationale else ""
+        applied = (
+            f" _Applied:_ {_proposes(d.alternatives)}" if d.alternatives else ""
+        )
+        guard = "" if d.guard_result == "ok" else f" ⟲ **guard:** {d.guard_result}"
+        lines.append(head + body + applied + guard)
     return "\n".join(lines) if lines else "_No config changes were needed._"
+
+
+def _runtime_section(result: "IterateResult") -> str:
+    """Render the slowest steps of the final run (observability arc O-8).
+
+    Uses the final run's :class:`~tapewright.models.Provenance` per-step timing
+    (parsed from each step's ``process_stats.json``). Silent (returns "") when no
+    per-step timing was ingested — a constructed/fixture-less run's card is
+    unchanged. A pathologically slow step is often a bad-config symptom no PPA
+    metric reveals, so the slowest step is named first.
+    """
+    final = getattr(result, "final_run", None)
+    metrics = getattr(final, "metrics", None) if final is not None else None
+    prov = getattr(metrics, "provenance", None) if metrics is not None else None
+    if prov is None or not getattr(prov, "per_step_runtime", None):
+        return ""
+    slowest = prov.slowest_steps[:_TIMING_TOP_N]
+    peaks = {s: m for s, m in prov.per_step_peak_mem.items()}
+    total = prov.total_runtime_s
+    rows = ["| Step | Runtime | Peak RSS |", "|---|---|---|"]
+    for step, secs in slowest:
+        mem = peaks.get(step)
+        mem_s = "—" if mem is None else f"{mem:,.0f} MiB"
+        rows.append(f"| `{step}` | {secs:.3f} s | {mem_s} |")
+    head = "## Slowest steps (final run)"
+    note = (
+        f"\n\n_Total wall-time across {len(prov.per_step_runtime)} timed step(s): "
+        f"{total:.3f} s._"
+        if total is not None else ""
+    )
+    return "\n".join([head, "", *rows]) + note
 
 
 def _verdict_line(result: "IterateResult") -> str:
@@ -598,6 +645,11 @@ def render_trajectory(
         "",
         _decisions_section(result),
         "",
+    ]
+    runtime_section = _runtime_section(result)
+    if runtime_section:
+        parts += [runtime_section, ""]
+    parts += [
         "## Verdict",
         "",
         _verdict_line(result),
