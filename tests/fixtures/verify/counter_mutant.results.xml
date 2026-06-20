@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="results">
+  <testsuite name="counter_tb" package="counter_tb" tests="1">
+    <testcase name="test_count_sequence" classname="counter_tb" time="0.0">
+      <failure message="AssertionError: count mismatch at cycle 255: signal count expected 255 got 254">Traceback (most recent call last):
+  File &quot;test_counter.py&quot;, line 42, in test_count_sequence
+    assert dut.count.value == cycle, f&quot;count mismatch at cycle {cycle}: signal count expected {cycle} got {int(dut.count.value)}&quot;
+AssertionError: count mismatch at cycle 255: signal count expected 255 got 254
+</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

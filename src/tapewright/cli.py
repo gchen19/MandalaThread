@@ -99,9 +99,78 @@ def cmd_history(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
+    """Parse a cocotb JUnit results.xml; with --vcd/--coverage, also recover the
+    localized failures, a waveform slice, and the functional-coverage summary
+    (observability arc O-2)."""
+    from .verify import parse_coverage, parse_failures, vcd_window
+
     results = parse_junit(args.results_xml)
-    _print(results.to_dict())
+    out: dict = {"results": results.to_dict()}
+
+    failures = parse_failures(args.results_xml)
+    if failures:
+        out["failures"] = [f.to_dict() for f in failures]
+        if args.vcd:
+            first = failures[0]
+            sigs = args.signal or ([first.signal] if first.signal else [])
+            if sigs:
+                win = vcd_window(
+                    args.vcd, sigs, cycle=first.cycle,
+                    clock_period=args.clock_period,
+                    center_time=int(first.time) if first.time is not None else None,
+                )
+                out["waveform"] = win.to_text()
+    if args.coverage:
+        out["coverage"] = parse_coverage(args.coverage).to_dict()
+
+    _print(out)
     return 0 if results.passed else 1
+
+
+def cmd_lint(args: argparse.Namespace) -> int:
+    """Structured synth/lint warning ingestion (observability arc O-1).
+
+    Parses a captured yosys / verilator / iverilog log (``log``, works anywhere —
+    no tool on PATH needed) into typed warnings, or, with ``--verilog`` and a tool
+    on PATH, runs the tool live first. Exits non-zero iff an *escalating* class
+    (inferred latch / undriven / multiply-driven net) is present, so it is usable
+    as a pre-harden gate from a shell.
+    """
+    from .lintwarn import (
+        has_blocking_lint,
+        parse_log_file,
+        run_verilator_lint,
+        run_yosys_lint,
+        summarize,
+    )
+
+    if args.verilog:
+        tool = args.tool
+        try:
+            if tool == "verilator":
+                warnings = run_verilator_lint(args.verilog)
+            else:
+                warnings = run_yosys_lint(args.verilog)
+        except FileNotFoundError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+    elif args.log:
+        warnings = parse_log_file(args.log)
+    else:
+        print("pass a <log> file, or --verilog <v> [--tool yosys|verilator]",
+              file=sys.stderr)
+        return 2
+
+    blocking = has_blocking_lint(warnings)
+    _print(
+        {
+            "summary": summarize(warnings),
+            "blocking": blocking,
+            "warnings": [w.to_dict() for w in warnings],
+            "count": len(warnings),
+        }
+    )
+    return 1 if blocking else 0
 
 
 def cmd_cdc(args: argparse.Namespace) -> int:
@@ -167,9 +236,14 @@ def cmd_iterate(args: argparse.Namespace) -> int:
         cmd = shlex.split(args.verify_cmd)
         vdir = args.verify_dir or (runner.design_dir / "test")
         verify_fn = lambda: run_cocotb(cmd, vdir)  # noqa: E731
+    lint_fn = None
+    if getattr(args, "lint_log", None):
+        from .lintwarn import parse_log_file
+
+        lint_fn = lambda: parse_log_file(args.lint_log)  # noqa: E731
     result = iterate(
         runner.run, load_config(args.config), budget=args.budget,
-        judge=judge, verify_fn=verify_fn,
+        judge=judge, verify_fn=verify_fn, lint_fn=lint_fn,
     )
     card = report.write_trajectory(
         result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
@@ -294,8 +368,16 @@ def build_parser() -> argparse.ArgumentParser:
     hist.add_argument("design", help="design dir (holds .tapewright/history.jsonl)")
     hist.set_defaults(func=cmd_history)
 
-    v = sub.add_parser("verify", help="parse a cocotb JUnit results.xml")
+    v = sub.add_parser(
+        "verify", help="parse a cocotb JUnit results.xml (+ optional waveform/coverage)"
+    )
     v.add_argument("results_xml")
+    v.add_argument("--vcd", help="VCD to slice around the first failure (arc O-2)")
+    v.add_argument("--signal", action="append",
+                   help="signal to include in the waveform slice (repeatable)")
+    v.add_argument("--clock-period", type=int,
+                   help="VCD clock period (timescale units) to map a failing cycle to time")
+    v.add_argument("--coverage", help="functional-coverage summary JSON to ingest (arc O-2)")
     v.set_defaults(func=cmd_verify)
 
     lec = sub.add_parser(
@@ -313,6 +395,16 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--pdk-root", help="PDK root (e.g. ~/.ciel)")
         sp.add_argument("--no-nix", action="store_true",
                         help="call librelane directly (already inside the env)")
+
+    lint = sub.add_parser(
+        "lint", help="structured synth/lint warning ingestion (arc O-1)"
+    )
+    lint.add_argument("log", nargs="?",
+                      help="captured yosys/verilator/iverilog log (works without tools)")
+    lint.add_argument("--verilog", help="Verilog to lint live (needs the tool on PATH)")
+    lint.add_argument("--tool", choices=["yosys", "verilator"], default="verilator",
+                      help="tool to run with --verilog (default: verilator)")
+    lint.set_defaults(func=cmd_lint)
 
     cdc = sub.add_parser("cdc", help="CDC / reset-domain / X-prop lint (arc O-6)")
     cdc.add_argument("--netlist", help="captured yosys-JSON netlist (works without yosys)")
@@ -333,6 +425,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="cocotb test command to gate hardening, e.g. 'make SIM=icarus'")
     it.add_argument("--verify-dir",
                     help="dir to run --verify-cmd in (default: <design>/test)")
+    it.add_argument("--lint-log",
+                    help="captured synth/lint log to gate on pre-harden (arc O-1); "
+                         "an escalating warning blocks the harden")
     it.set_defaults(func=cmd_iterate)
 
     opt = sub.add_parser("optimize", help="sweep params for PPA; report the Pareto frontier")

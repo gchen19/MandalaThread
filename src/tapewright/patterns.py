@@ -18,6 +18,7 @@ OpenROAD/LibreLane flow variables that exist across PDKs, but their numeric tuni
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
@@ -79,6 +80,20 @@ def _large_setup_violation(m: RunMetrics) -> bool:
     return wns is not None and wns < -SMALL_SETUP_SLACK_NS
 
 
+def _path_aware_setup(m: RunMetrics) -> bool:
+    """A small setup violation *with* a localized worst path to scope the fix to.
+
+    Path-aware variant of ``_small_setup_violation``: it additionally requires that
+    the ingested ``report_checks`` gave us the worst failing path's cells, so the
+    repair can be constrained to that path (arc O-4). Falls back to the plain
+    resizer recipe when no path detail was ingested.
+    """
+    if not _small_setup_violation(m):
+        return False
+    wp = m.timing.worst_path
+    return wp is not None and bool(wp.stages)
+
+
 def _congested(m: RunMetrics) -> bool:
     util = m.area.utilization_pct
     drc = m.routing.drc_violations
@@ -138,6 +153,37 @@ def _lower_utilisation(m: RunMetrics) -> dict[str, Any]:
         return {"FP_CORE_UTIL": max(5, int(current) - 5)}
     except (TypeError, ValueError):
         return {}
+
+
+def _path_aware_setup_fix(m: RunMetrics) -> dict[str, Any]:
+    """Path-aware setup repair scoped to the *worst failing path's* cells (arc O-4).
+
+    The plain ``setup_slack_resizer`` recipe turns on the global post-GRT
+    timing-repair pass. This recipe is *path-aware*: it reads the worst failing
+    :class:`~tapewright.models.TimingPath` (from the ingested ``report_checks``) and
+    constrains the repair to that path's own cells via ``RSZ_DONT_TOUCH_RX`` — the
+    OpenROAD/LibreLane don't-touch *exclusion* regex that protects everything
+    **except** the worst path, so the resizer spends its effort where the violation
+    actually is instead of perturbing the whole design.
+
+    Conservative & auditable: it only proposes when a worst path with named stages
+    exists, and it never relaxes the clock (no PPA tradeoff). The proposed
+    don't-touch regex names the exact cells, so a reviewer can see precisely what
+    the resizer is allowed to touch.
+    """
+    wp = m.timing.worst_path
+    if wp is None or not wp.stages:
+        return {}
+    # Protect everything whose name is NOT one of the worst-path cells: an anchored
+    # negative-lookahead over the path's instance names. The resizer is then free to
+    # resize only the listed cells. (Names are STA leaf-instance names, e.g. _061_.)
+    escaped = "|".join(re.escape(c) for c in wp.stages)
+    dont_touch = f"^(?!({escaped})$).*$"
+    return {
+        "RUN_POST_GRT_RESIZER_TIMING": True,
+        "RUN_POST_GRT_DESIGN_REPAIR": True,
+        "RSZ_DONT_TOUCH_RX": dont_touch,
+    }
 
 
 def _macro_halo_relief(m: RunMetrics) -> dict[str, Any]:
@@ -220,6 +266,21 @@ RECIPES: list[FixRecipe] = [
         auto=False,
     ),
     FixRecipe(
+        name="setup_path_aware_resizer",
+        description="Small negative setup slack with a localized worst path (arc O-4)",
+        detects=_path_aware_setup,
+        propose=_path_aware_setup_fix,
+        rationale="A small setup gap with a known worst path: scope the post-GRT "
+        "resizer to that path's own cells (via an RSZ_DONT_TOUCH_RX that protects "
+        "everything else) so repair effort lands on the actual violation, not the "
+        "whole design — no clock relaxation.",
+        config_vars=[
+            "RUN_POST_GRT_RESIZER_TIMING",
+            "RUN_POST_GRT_DESIGN_REPAIR",
+            "RSZ_DONT_TOUCH_RX",
+        ],
+    ),
+    FixRecipe(
         name="macro_halo_relief",
         description="Hard macro present with routing congestion around it",
         detects=_macro_congestion,
@@ -240,6 +301,32 @@ RECIPES: list[FixRecipe] = [
 def match_recipes(metrics: RunMetrics) -> list[FixRecipe]:
     """All recipes whose detector fires for this run."""
     return [r for r in RECIPES if r.matches(metrics)]
+
+
+# --- path-aware fix verification (arc O-4 recipe sub-gate) -----------------
+
+def fix_targets_worst_path(proposal: dict[str, Any], metrics: RunMetrics) -> bool:
+    """Does a path-aware ``proposal`` actually scope to the worst path's cells?
+
+    The recipe sub-gate from the O-4 gate philosophy: a fix that *helps a
+    different path* must fail. The proposal scopes via ``RSZ_DONT_TOUCH_RX`` (a
+    don't-touch regex that protects everything **except** the targeted cells), so
+    we verify that every worst-path cell is left resizable by the regex and at
+    least one off-path cell is protected — i.e. the fix is aimed at *this* path,
+    not the whole design and not some other path.
+    """
+    wp = metrics.timing.worst_path
+    if wp is None or not wp.stages:
+        return False
+    rx = proposal.get("RSZ_DONT_TOUCH_RX")
+    if not rx:
+        return False
+    pat = re.compile(rx)
+    # "don't-touch" matches => protected (NOT resized). Worst-path cells must be
+    # resizable (not matched); an off-path sentinel must be protected (matched).
+    on_path_resizable = all(not pat.match(c) for c in wp.stages)
+    off_path_protected = bool(pat.match("__some_other_cell__"))
+    return on_path_resizable and off_path_protected
 
 
 # --- per-PDK validation (roadmap P4b) --------------------------------------
@@ -283,6 +370,16 @@ def classify(metrics: RunMetrics) -> OutcomeClass:
     ``FLOW_ERROR`` is decided by the flow wrapper (did the flow finish?), not
     here — this function assumes a completed run whose metrics were ingested.
     """
+    # Structured lint escalation (observability arc O-1): an inferred latch /
+    # undriven / multiply-driven net is a functional RTL bug no physical metric
+    # will reveal — a run can be "signoff clean + timing met" and still be wrong.
+    # Such a run must not be reported CLEAN; surface it to judgment. Lower-signal
+    # lint (width truncation, implicit net) informs the report but doesn't escalate.
+    from .lintwarn import escalating_warnings
+
+    if escalating_warnings(getattr(metrics, "lint", []) or []):
+        return OutcomeClass.NEEDS_JUDGMENT
+
     clean_signoff = metrics.signoff.clean
     setup_met = metrics.timing.setup_met
     if clean_signoff and setup_met:

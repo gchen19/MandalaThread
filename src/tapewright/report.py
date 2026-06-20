@@ -26,6 +26,7 @@ from .tiles import fits_tt_tile, tile_utilisation
 
 if TYPE_CHECKING:  # avoid a runtime import cycle (flow lazy-imports this module)
     from .iterate import IterateResult
+    from .verify import Coverage, TestFailure, VcdWindow
 
 # Verdict banner per outcome: (emoji, headline).
 _VERDICT = {
@@ -218,6 +219,99 @@ def _congestion_section(rm: RunMetrics) -> str:
     return "\n".join(parts)
 
 
+def render_verify_section(
+    failures: "list[TestFailure]",
+    coverage: "Optional[Coverage]" = None,
+    window: "Optional[VcdWindow]" = None,
+) -> str:
+    """Render functional-verify findings (observability arc O-2) as a card section.
+
+    Three sub-parts, each silent when empty so a clean pass adds no noise:
+    a localized-failure table (cycle/time + signal + expected/got), the waveform
+    slice around the first failure as a fenced text table, and a coverage line
+    that **names the missing bins**. Returns "" when there is nothing to show —
+    the additive hook never alters a clean, full-coverage run's card.
+    """
+    from .verify import format_coverage  # local import: avoids a load-time cycle
+
+    parts: list[str] = []
+    if failures:
+        rows = ["| Test | When | Signal | Expected | Got |", "|---|---|---|---|---|"]
+        for f in failures:
+            when = (
+                f"cycle {f.cycle}" if f.cycle is not None
+                else (f"t={f.time}{f.time_unit or ''}" if f.time is not None else "—")
+            )
+            rows.append(
+                f"| `{f.test or '—'}` | {when} | `{f.signal or '—'}` | "
+                f"{_dash(f.expected)} | {_dash(f.got)} |"
+            )
+        parts += ["### Functional failures", "", *rows, ""]
+    if window is not None and window.times:
+        unit = f" ({window.timescale})" if window.timescale else ""
+        parts += [
+            f"### Waveform around failure{unit}",
+            "",
+            "```",
+            window.to_text(),
+            "```",
+            "",
+        ]
+    if coverage is not None and coverage.points_total:
+        parts += ["### Functional coverage", "", format_coverage(coverage), ""]
+    if not parts:
+        return ""
+    return "\n".join(["## Functional verification", "", *parts]).rstrip()
+
+
+def _lint_section(rm: RunMetrics) -> str:
+    """Render structured synth/lint warnings (observability arc O-1).
+
+    Silent (returns "") when there are none, so a lint-clean run's card is
+    unchanged. Escalating classes (inferred latch / undriven / multiply-driven
+    net) are flagged ⚠ — they're functional bugs no physical metric reveals.
+    """
+    warnings = getattr(rm, "lint", None)
+    if not warnings:
+        return ""
+    from .lintwarn import ESCALATING_RULES
+
+    rows = ["| Severity | Rule | Location (file:line:signal) | Message |",
+            "|---|---|---|---|"]
+    for w in warnings:
+        flag = "⚠ " if w.rule in ESCALATING_RULES else ""
+        rows.append(
+            f"| {flag}{w.severity} | `{w.rule}` | `{w.location}` | {w.message} |"
+        )
+    return "\n".join(["## Synth / lint warnings", "", *rows])
+
+
+_TIMING_TOP_N = 5  # failing paths to show on the card (worst-first)
+
+
+def _timing_section(rm: RunMetrics) -> str:
+    """Render the top-N failing timing paths (observability arc O-4).
+
+    Silent (returns "") when timing met / no STA report was ingested, so a clean
+    run's card is unchanged — the additive hook never adds noise to a clean design.
+    """
+    paths = getattr(rm.timing, "failing_paths", None)
+    if not paths:
+        return ""
+    rows = ["| # | Startpoint | Endpoint | Slack | Kind | Worst-path cells |",
+            "|---|---|---|---|---|---|"]
+    for i, p in enumerate(paths[:_TIMING_TOP_N], start=1):
+        cells = ", ".join(f"`{c}`" for c in p.stages) if p.stages else "—"
+        rows.append(
+            f"| {i} | `{p.startpoint}` | `{p.endpoint}` | {_ns(p.slack_ns, signed=True)} "
+            f"| {p.path_type} | {cells} |"
+        )
+    extra = len(paths) - _TIMING_TOP_N
+    title = "## Failing timing paths"
+    note = f"\n\n_…and {extra} more failing path(s)._" if extra > 0 else ""
+    return "\n".join([title, "", *rows]) + note
+
+
 def _read_section(rm: RunMetrics) -> str:
     outcome = classify(rm)
     recipes = match_recipes(rm)
@@ -262,11 +356,15 @@ def render_card(
             cfg_bits.append(f"`{key}={val}`")
     cfg_line = ", ".join(cfg_bits) if cfg_bits else "—"
 
+    timing_section = _timing_section(rm)
+    timing_block = ["", timing_section] if timing_section else []
     cdc_section = _cdc_section(rm)
     cdc_block = ["", cdc_section] if cdc_section else []
 
     congestion_section = _congestion_section(rm)
     congestion_block = ["", congestion_section] if congestion_section else []
+    lint_section = _lint_section(rm)
+    lint_block = ["", lint_section] if lint_section else []
 
     return "\n".join(
         [
@@ -286,8 +384,10 @@ def render_card(
             "## Metrics",
             "",
             _metrics_table(rm),
+            *timing_block,
             *cdc_block,
             *congestion_block,
+            *lint_block,
             "",
             "## TapeWright's read",
             "",
@@ -443,7 +543,8 @@ def _decisions_section(result: "IterateResult") -> str:
                 f"- **Iteration {n} — `{it.decision}`:** {it.rationale} "
                 f"_Applied:_ {_proposes(it.config_changes)}"
             )
-        elif it.decision in ("escalate", "flow_error", "revert", "verify_failed") and it.rationale:
+        elif it.decision in ("escalate", "flow_error", "revert", "verify_failed",
+                             "lint_failed", "lec_failed") and it.rationale:
             lines.append(f"- **Iteration {n} — {it.decision}:** {it.rationale}")
     return "\n".join(lines) if lines else "_No config changes were needed._"
 

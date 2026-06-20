@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="results">
+  <testsuite name="counter_tb" package="counter_tb" tests="1">
+    <testcase name="test_count_sequence" classname="counter_tb" time="0.0"/>
+  </testsuite>
+</testsuites>
