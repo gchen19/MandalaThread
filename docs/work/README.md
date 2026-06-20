@@ -106,6 +106,16 @@ cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/<slug>/test SIM=
 - [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0.
 - [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at the declared tile count.
 
+*Multi-clock / async-reset DoD — additional, for any design with a second clock
+domain or an open-drain/async-reset path (`i2c`, `i2s`, `tdm`; observability arc O-6):*
+- [ ] `tapewright cdc --netlist <captured.json>` is **silent** (zero findings) — every
+      clock-domain crossing goes through a 2-FF synchronizer and every state register
+      has a reset path. The check is structural over a captured yosys netlist (the
+      generic-FF `write_json`), so it runs on CI where yosys is not on PATH; regenerate
+      the netlist in-session via `tapewright.cdc.netlist_from_verilog` when yosys is
+      available. Any `CdcFinding` is a silent metastability / reset-init bug — fix the
+      RTL (add the synchronizer / the reset branch), don't suppress the finding.
+
 *DSP DoD — additional, for numeric designs (filters, ADC/DAC, CIC/FIR/decimators;
 observability Arc O-3):* a coarse pass/fail cocotb test can't tell a 1-LSB
 rounding bug from a broken filter, so DSP designs add a **golden-model

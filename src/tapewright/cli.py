@@ -67,6 +67,7 @@ def cmd_classify(args: argparse.Namespace) -> int:
                 for r in match_recipes(rm)
             ],
             "pdk_warnings": pdk_recipe_warnings(rm),
+            "cdc_findings": [vars(f) for f in rm.cdc],  # arc O-6 lint surface
             "summary": _brief(rm),
         }
     )
@@ -101,6 +102,28 @@ def cmd_verify(args: argparse.Namespace) -> int:
     results = parse_junit(args.results_xml)
     _print(results.to_dict())
     return 0 if results.passed else 1
+
+
+def cmd_cdc(args: argparse.Namespace) -> int:
+    """CDC / reset-domain / X-prop lint (observability arc O-6).
+
+    Parses a captured yosys-JSON netlist (``--netlist``, works anywhere) or, when
+    yosys is on PATH, synthesizes from Verilog (``--verilog --top``).
+    """
+    from .cdc import analyze_netlist_file, analyze_verilog
+
+    if args.netlist:
+        findings = analyze_netlist_file(args.netlist)
+    elif args.verilog:
+        if not args.top:
+            print("--verilog requires --top", file=sys.stderr)
+            return 2
+        findings = analyze_verilog(args.verilog, args.top)
+    else:
+        print("pass --netlist <json> or --verilog <v> --top <module>", file=sys.stderr)
+        return 2
+    _print({"findings": [vars(f) for f in findings], "count": len(findings)})
+    return 1 if findings else 0
 
 
 def cmd_lec(args: argparse.Namespace) -> int:
@@ -290,6 +313,12 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--pdk-root", help="PDK root (e.g. ~/.ciel)")
         sp.add_argument("--no-nix", action="store_true",
                         help="call librelane directly (already inside the env)")
+
+    cdc = sub.add_parser("cdc", help="CDC / reset-domain / X-prop lint (arc O-6)")
+    cdc.add_argument("--netlist", help="captured yosys-JSON netlist (works without yosys)")
+    cdc.add_argument("--verilog", help="Verilog to synthesize (needs yosys on PATH)")
+    cdc.add_argument("--top", help="top module (with --verilog)")
+    cdc.set_defaults(func=cmd_cdc)
 
     h = sub.add_parser("harden", help="run the full flow once")
     _flow_args(h)
