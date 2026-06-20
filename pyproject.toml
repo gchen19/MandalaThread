@@ -33,8 +33,10 @@ Issues = "https://github.com/gchen19/TapeWright/issues"
 [project.optional-dependencies]
 # The MCP server surface (only needed to run `tapewright-mcp`).
 mcp = ["mcp>=1.0"]
-# Developer tooling.
-dev = ["pytest>=8"]
+# Developer tooling. numpy backs the DSP golden-model co-sim gate (Arc O-3:
+# tests/test_cosim.py + designs/*/model.py); it is a test/design dependency, not
+# a runtime dependency of the tapewright core.
+dev = ["pytest>=8", "numpy>=1.24"]
 
 [project.scripts]
 tapewright = "tapewright.cli:main"

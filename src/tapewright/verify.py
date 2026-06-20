@@ -16,7 +16,9 @@ import subprocess
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional, Sequence
+
+from .models import CosimResult
 
 
 @dataclass
@@ -116,3 +118,97 @@ def run_cocotb(
             f"cocotb did not produce {xml_path}; check the test command/SIM setup"
         )
     return parse_junit(xml_path)
+
+
+# ---------------------------------------------------------------------------
+# Golden-model co-simulation (observability Arc O-3)
+#
+# A DSP design's correctness is *numeric*: a coarse pass/fail can't tell a 1-LSB
+# rounding bug from a broken filter. ``diff_streams`` compares the RTL output
+# stream against a numpy/Python golden model **sample-by-sample** and reports the
+# first divergence + error magnitude — the localization an agent needs to find
+# the bug. It takes plain int sequences so the core keeps no numpy dependency;
+# the designs supply the golden model (see ``designs/_common``).
+# ---------------------------------------------------------------------------
+
+
+def diff_streams(
+    rtl: Sequence[int] | Iterable[int],
+    model: Sequence[int] | Iterable[int],
+    *,
+    tolerance: int = 0,
+    label: str = "",
+) -> CosimResult:
+    """Diff an RTL output stream against a golden-model stream, sample-by-sample.
+
+    Returns a typed :class:`~tapewright.models.CosimResult` recording the first
+    sample where ``abs(rtl[i] - model[i]) > tolerance`` (``tolerance=0`` == bit
+    exact), the values + error there, and the worst error magnitude. A length
+    mismatch (a wrong-decimation bug emits the wrong sample count) is itself
+    flagged and, if no earlier value divergence exists, reported as the first
+    out-of-range index. ``matched`` is True only when the streams are equal in
+    length *and* agree within tolerance everywhere.
+    """
+    rtl = [int(x) for x in rtl]
+    model = [int(x) for x in model]
+    n = min(len(rtl), len(model))
+
+    res = CosimResult(n_samples=n, tolerance=tolerance, label=label)
+    if len(rtl) != len(model):
+        res.length_mismatch = (len(rtl), len(model))
+
+    for i in range(n):
+        err = rtl[i] - model[i]
+        mag = abs(err)
+        if mag > res.max_abs_error:
+            res.max_abs_error = mag
+        if mag > tolerance and res.first_divergence is None:
+            res.first_divergence = i
+            res.rtl_value = rtl[i]
+            res.model_value = model[i]
+            res.error_at_divergence = err
+
+    # No value divergence in the overlap, but the streams are different lengths:
+    # localize the divergence at the first index the shorter stream lacks.
+    if res.first_divergence is None and res.length_mismatch is not None:
+        res.first_divergence = n
+        longer = rtl if len(rtl) > len(model) else model
+        res.rtl_value = rtl[n] if n < len(rtl) else None
+        res.model_value = model[n] if n < len(model) else None
+        if res.rtl_value is not None and res.model_value is not None:
+            res.error_at_divergence = res.rtl_value - res.model_value
+
+    res.matched = res.first_divergence is None and res.length_mismatch is None
+    return res
+
+
+def load_stream(path: str | Path) -> list[int]:
+    """Load a one-integer-per-line output-stream fixture (``# ...`` lines ignored)."""
+    out: list[int] = []
+    for line in Path(path).read_text().splitlines():
+        s = line.strip()
+        if s and not s.startswith("#"):
+            out.append(int(s))
+    return out
+
+
+def format_cosim_result(res: CosimResult) -> str:
+    """One-line, report-card-friendly summary of a co-sim diff (Arc O-3).
+
+    Kept here next to ``diff_streams`` (rather than bloating ``report.py``) so any
+    surface that has a :class:`~tapewright.models.CosimResult` can render it the
+    same way: a clean PASS, or the localized first-divergence coordinate.
+    """
+    tag = f"{res.label}: " if res.label else ""
+    if res.matched:
+        return f"{tag}co-sim PASS — {res.n_samples} samples match golden model (tol={res.tolerance})"
+    parts = [f"{tag}co-sim FAIL"]
+    if res.first_divergence is not None:
+        parts.append(
+            f"first divergence @ sample {res.first_divergence} "
+            f"(rtl={res.rtl_value}, model={res.model_value}, err={res.error_at_divergence})"
+        )
+    if res.length_mismatch is not None:
+        parts.append(f"length {res.length_mismatch[0]} vs {res.length_mismatch[1]}")
+    parts.append(f"max|err|={res.max_abs_error}")
+    return "; ".join(parts)
