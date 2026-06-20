@@ -6,9 +6,11 @@ project:
   description: "Vendored SERV bit-serial RV32I core + on-chip ROM firmware + GPIO"
   language: "Verilog"
   clock_hz: 40000000
-  # PLACEHOLDER: SERV is likely the first multi-tile design. The ACTUAL tile count
-  # is measured on the runner via `tapewright metrics --latest` and recorded here.
-  tiles: "1x1"
+  # MEASURED (O-0, 2026-06-20): 1x1 overflows at 617% util; hardened clean at
+  # DIE_AREA 410x410 um (168100 um2 ~= 11 of the 160x100 1x1 tiles). The "4x4"
+  # below is the smallest *standard* TT multi-tile that contains it (4x4 = 16 tiles
+  # ~ 640x510 um). The flat 410x410 die used for signoff is set in config.yaml.
+  tiles: "4x4"
   top_module: "tt_um_serv"
   source_files:
     - "tt_um_serv.v"

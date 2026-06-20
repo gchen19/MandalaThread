@@ -42,10 +42,22 @@ module tt_um_sram_demo (
     wire [7:0]  din0   = ui_in;
     wire [7:0]  dout0;
 
+`ifdef USE_POWER_PINS
+    // The macro's vccd1/vssd1 are `inout` supply ports. Connect them to the
+    // top-level PDN nets by *name* (VPWR/VGND — the sky130 std-cell power nets,
+    // resolved config VDD_PIN/GND_PIN). LibreLane's set-power-connections step
+    // (16-odb-setpowerconnections) reads these net names from the post-synth
+    // netlist and PDN generation then wires the macro pins straight onto the
+    // grid. A 1'b1/1'b0 literal instead would short the tristate port (verilator
+    // PORTSHORT) and leave the netlist tied to a constant bit (KeyError on '1').
+    wire VPWR;
+    wire VGND;
+`endif
+
     sky130_sram_1kbyte_1rw1r_8x1024_8 sram (
 `ifdef USE_POWER_PINS
-        .vccd1 (1'b1),
-        .vssd1 (1'b0),
+        .vccd1 (VPWR),
+        .vssd1 (VGND),
 `endif
         .clk0   (clk),
         .csb0   (csb0),

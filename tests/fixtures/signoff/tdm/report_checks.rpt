@@ -1,0 +1,101 @@
+
+===========================================================================
+report_checks -unconstrained
+===========================================================================
+======================= nom_tt_025C_1v80 Corner ===================================
+
+Startpoint: uio_in[0] (input port clocked by clk)
+Endpoint: uio_out[4] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout         Cap        Slew       Delay        Time   Description
+---------------------------------------------------------------------------------------------
+                                  0.000000    0.000000   clock clk (rise edge)
+                                  0.000000    0.000000   clock network delay (propagated)
+                                  4.000000    4.000000 ^ input external delay
+     1    0.003937    0.024673    0.014314    4.014314 ^ uio_in[0] (in)
+                                                         uio_in[0] (net)
+                      0.024673    0.000000    4.014314 ^ input10/A (sky130_fd_sc_hd__clkdlybuf4s25_1)
+     2    0.012919    0.139296    0.306145    4.320460 ^ input10/X (sky130_fd_sc_hd__clkdlybuf4s25_1)
+                                                         net10 (net)
+                      0.139296    0.000378    4.320837 ^ fanout37/A (sky130_fd_sc_hd__clkdlybuf4s25_1)
+    10    0.073152    0.728034    0.755127    5.075964 ^ fanout37/X (sky130_fd_sc_hd__clkdlybuf4s25_1)
+                                                         net37 (net)
+                      0.728058    0.003611    5.079576 ^ _255_/S0 (sky130_fd_sc_hd__mux4_2)
+     1    0.007141    0.094291    0.610270    5.689846 v _255_/X (sky130_fd_sc_hd__mux4_2)
+                                                         net14 (net)
+                      0.094291    0.000284    5.690129 v output14/A (sky130_fd_sc_hd__clkdlybuf4s25_1)
+     1    0.035169    0.261360    0.440319    6.130449 v output14/X (sky130_fd_sc_hd__clkdlybuf4s25_1)
+                                                         uio_out[4] (net)
+                      0.261361    0.000986    6.131435 v uio_out[4] (out)
+                                              6.131435   data arrival time
+
+                                 20.000000   20.000000   clock clk (rise edge)
+                                  0.000000   20.000000   clock network delay (propagated)
+                                 -0.250000   19.750002   clock uncertainty
+                                  0.000000   19.750002   clock reconvergence pessimism
+                                 -4.000000   15.750001   output external delay
+                                             15.750001   data required time
+---------------------------------------------------------------------------------------------
+                                             15.750001   data required time
+                                             -6.131435   data arrival time
+---------------------------------------------------------------------------------------------
+                                              9.618566   slack (MET)
+
+
+
+
+===========================================================================
+report_checks --slack_max -0.01
+============================================================================
+======================= nom_tt_025C_1v80 Corner ===================================
+
+No paths found.
+
+
+===========================================================================
+ report_check_types -max_slew -max_cap -max_fanout -violators
+============================================================================
+======================= nom_tt_025C_1v80 Corner ===================================
+
+max fanout
+
+Pin                                   Limit Fanout  Slack
+---------------------------------------------------------
+clkbuf_0_clk/X                           10     16     -6 (VIOLATED)
+
+
+
+===========================================================================
+report_parasitic_annotation -report_unannotated
+============================================================================
+Found 17 unannotated drivers.
+ ena
+ uio_in[4]
+ uio_in[5]
+ uio_in[6]
+ uio_in[7]
+ tt_um_tdm/HI
+ tt_um_tdm_50/HI
+ tt_um_tdm_51/HI
+ tt_um_tdm_52/HI
+ tt_um_tdm_53/HI
+ tt_um_tdm_54/HI
+ tt_um_tdm_55/HI
+ tt_um_tdm_56/HI
+ tt_um_tdm_57/LO
+ tt_um_tdm_58/LO
+ tt_um_tdm_59/LO
+ tt_um_tdm_60/LO
+Found 0 partially unannotated drivers.
+
+===========================================================================
+max slew violation count 0
+max fanout violation count 1
+max cap violation count 0
+============================================================================
+
+===========================================================================
+check_setup -verbose -unconstrained_endpoints -multiple_clock -no_clock -no_input_delay -loops -generated_clocks
+===========================================================================

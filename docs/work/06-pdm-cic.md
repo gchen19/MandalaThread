@@ -1,6 +1,6 @@
 # PDM mic + CIC decimator — scoped work order
 
-**Status:** LOCAL DOD COMPLETE (signoff deferred to runner — no nix/LibreLane in sandbox) · **Design dir:** designs/pdm_cic/ · **Depends on:** none · **Est. tiles:** 1×1 · **Loop:** ralph
+**Status:** SIGNOFF COMPLETE (hardened clean in-session, O-0, 2026-06-20: DRC 0 / LVS pass / antenna 0 / WNS 0 ns; 1×1 tile, 2241 inst, 52.6% util — after a `cic_decimator.v` synth-check fix, see below) · **Design dir:** designs/pdm_cic/ · **Depends on:** none · **Tiles:** 1×1 (measured) · **Loop:** ralph
 
 ## Goal
 
@@ -28,9 +28,17 @@ density), and hardened to a clean LibreLane signoff on a single 1×1 tile.
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
-*Signoff DoD — may defer to the self-hosted runner:*
-- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0. — DEFERRED: runner
-- [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at 1×1. — DEFERRED: runner
+*Signoff DoD (hardened in-session, O-0 2026-06-20):*
+- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/pdm_cic/`
+- [x] tile-fit: `fits_tt_tile` true at **1×1** (die 16000 µm² = 1 tile; 2241 inst, 52.6% util).
+
+> **O-0 synth-check fix (2026-06-20).** First harden aborted at yosys `YosysSynthChecks`
+> (`synthesis__check_error__count = 2`, "Drivers conflicting with a constant driver"). Root
+> cause in the shared `src/cic_decimator.v`: the comb cascade ran a `for` loop over an
+> `integer` index inside `always @(*)`, which yosys infers as a 32-bit register with
+> constant high bits. Refactored that cascade to a `genvar generate` of continuous assigns
+> (behaviourally identical — cocotb 5/5 still pass) and sized the decimation counter to
+> `$clog2(R)` bits. Now `0 problems`. The same file is reused by `ds_adc` (order 07).
 
 *Component-specific:*
 - [x] **PDM clock generated** by counter division of `clk` (output waveform + 1-cycle
@@ -100,8 +108,8 @@ testbench can also poll by watching the readback change. Tie off every truly unu
 - [x] Lint clean — `iverilog -Wall -g2012` on both files (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
 - [x] Run cocotb: `make SIM=icarus`: 5/5 PASS.
 - [x] Verify: `.venv/bin/tapewright verify designs/pdm_cic/test/results.xml` → pass.
-- [ ] Harden: `.venv/bin/tapewright harden designs/pdm_cic/config.yaml ...`. — DEFERRED: runner
-- [ ] Introspect: `tapewright metrics`/`classify designs/pdm_cic --latest`. — DEFERRED: runner
+- [x] Harden: `.venv/bin/tapewright harden designs/pdm_cic/config.yaml ...` → clean (O-0, 2026-06-20).
+- [x] Introspect: `tapewright metrics`/`classify designs/pdm_cic --latest` → `clean`; 1×1.
 - [x] Write `README.md` and `docs/info.md` (PDM clocking, CIC structure, bit growth, two-byte readout).
 - [x] Confirm `.venv/bin/pytest -q` is still green.
 

@@ -6,7 +6,7 @@ project:
   description: "First-order delta-sigma ADC; on-chip 100% digital, external RC loop filter"
   language: "Verilog"
   clock_hz: 50000000
-  tiles: "1x1"
+  tiles: "2x1"  # MEASURED (O-0, 2026-06-20): 1x1 overflowed at 167%, hardened clean at 2x1
   top_module: "tt_um_ds_adc"
   source_files:
     - "tt_um_ds_adc.v"

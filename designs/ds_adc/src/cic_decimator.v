@@ -39,24 +39,36 @@ module cic_decimator #(
     output reg               sample_out_valid
 );
     integer i, j;
+    genvar gi;
 
     // ---- N integrator stages, at the input (high) rate ----
     reg [ACC_W-1:0] integ [0:N-1];
     wire [ACC_W-1:0] in_ext = {{(ACC_W-IN_W){1'b0}}, in_data};   // zero-extend
 
     // ---- decimation counter / strobe ----
-    reg  [31:0] dcnt;
+    // Sized to exactly the bits needed to count 0..R-1. A fixed 32-bit counter
+    // leaves the high bits constant-0, which yosys's synth `check` pass reports
+    // as "drivers conflicting with a constant driver" (a fatal LibreLane
+    // YosysSynthChecks problem), so size it to $clog2(R).
+    localparam integer DCNT_W = (R > 1) ? $clog2(R) : 1;
+    reg  [DCNT_W-1:0] dcnt;
     wire decim_stb = in_valid && (dcnt == R-1);
 
     // ---- N comb stages, at the decimated rate (M-deep differential delay) ----
     reg [ACC_W-1:0] comb_delay [0:N-1][0:M-1];
-    // combinational comb cascade: cx[0]=last integrator, cx[i+1]=stage-i output
-    reg [ACC_W-1:0] cx [0:N];
-    always @(*) begin
-        cx[0] = integ[N-1];
-        for (i = 0; i < N; i = i + 1)
-            cx[i+1] = cx[i] - comb_delay[i][M-1];
-    end
+    // combinational comb cascade: cx[0]=last integrator, cx[i+1]=stage-i output.
+    // Built with a `generate` (not a procedural `for` over an `integer` loop var):
+    // a shared `integer i` driven inside an `always @(*)` is inferred by yosys as
+    // a 32-bit register whose constant high bits "conflict with a constant driver"
+    // — a fatal LibreLane YosysSynthChecks problem. A genvar cascade of continuous
+    // assigns is behaviourally identical and synth-clean.
+    wire [ACC_W-1:0] cx [0:N];
+    assign cx[0] = integ[N-1];
+    generate
+        for (gi = 0; gi < N; gi = gi + 1) begin : g_comb
+            assign cx[gi+1] = cx[gi] - comb_delay[gi][M-1];
+        end
+    endgenerate
 
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -64,7 +76,7 @@ module cic_decimator #(
                 integ[i] <= {ACC_W{1'b0}};
                 for (j = 0; j < M; j = j + 1) comb_delay[i][j] <= {ACC_W{1'b0}};
             end
-            dcnt <= 32'd0;
+            dcnt <= {DCNT_W{1'b0}};
             sample_out <= {ACC_W{1'b0}};
             sample_out_valid <= 1'b0;
         end else begin
@@ -76,7 +88,7 @@ module cic_decimator #(
                 for (i = 1; i < N; i = i + 1)
                     integ[i] <= integ[i] + integ[i-1];
                 // decimation counter
-                dcnt <= (dcnt == R-1) ? 32'd0 : dcnt + 32'd1;
+                dcnt <= (dcnt == R-1) ? {DCNT_W{1'b0}} : dcnt + {{(DCNT_W-1){1'b0}}, 1'b1};
             end
 
             if (decim_stb) begin
