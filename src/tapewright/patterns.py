@@ -349,6 +349,16 @@ def classify(metrics: RunMetrics) -> OutcomeClass:
     ``FLOW_ERROR`` is decided by the flow wrapper (did the flow finish?), not
     here — this function assumes a completed run whose metrics were ingested.
     """
+    # Structured lint escalation (observability arc O-1): an inferred latch /
+    # undriven / multiply-driven net is a functional RTL bug no physical metric
+    # will reveal — a run can be "signoff clean + timing met" and still be wrong.
+    # Such a run must not be reported CLEAN; surface it to judgment. Lower-signal
+    # lint (width truncation, implicit net) informs the report but doesn't escalate.
+    from .lintwarn import escalating_warnings
+
+    if escalating_warnings(getattr(metrics, "lint", []) or []):
+        return OutcomeClass.NEEDS_JUDGMENT
+
     clean_signoff = metrics.signoff.clean
     setup_met = metrics.timing.setup_met
     if clean_signoff and setup_met:

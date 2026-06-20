@@ -14,7 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
 from enum import Enum
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:  # avoid an import cycle; LintWarning lives in lintwarn.py
+    from .lintwarn import LintWarning
 
 
 class OutcomeClass(str, Enum):
@@ -244,6 +247,12 @@ class RunMetrics:
     # The raw aggregated metrics dict, kept verbatim for traceability and for
     # any key we do not yet model.
     raw: dict[str, Any] = field(default_factory=dict)
+    # Structured synth/lint warnings (observability arc O-1). Empty for a run
+    # ingested without a lint pass; populated by parsing a captured yosys /
+    # verilator log (:mod:`tapewright.lintwarn`). Kept last so sibling arcs can
+    # append their own fields without colliding. Imported lazily inside the
+    # default factory to avoid an import cycle at module load.
+    lint: "list[LintWarning]" = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

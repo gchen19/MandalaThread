@@ -23,6 +23,7 @@ from .flow import RunResult
 from .guard import check_regression
 from .judgment import JudgeFn, build_context
 from .lec import LecResult
+from .lintwarn import LintWarning, escalating_warnings
 from .models import OutcomeClass, RunMetrics
 from .patterns import (
     classify,
@@ -35,6 +36,7 @@ from .verify import TestResults
 RunFn = Callable[[dict[str, Any]], RunResult]
 VerifyFn = Callable[[], TestResults]  # P3b: () -> TestResults (the RTL gate)
 LecFn = Callable[[], LecResult]  # O-7: () -> LecResult (RTL<->netlist equivalence)
+LintFn = Callable[[], list[LintWarning]]  # O-1: () -> lint warnings (pre-harden gate)
 
 
 @dataclass
@@ -86,6 +88,7 @@ def iterate(
     judge: Optional[JudgeFn] = None,
     verify_fn: Optional[VerifyFn] = None,
     lec_fn: Optional[LecFn] = None,
+    lint_fn: Optional[LintFn] = None,
 ) -> IterateResult:
     """Run the closed loop until clean signoff, judgment, error, or budget.
 
@@ -102,6 +105,13 @@ def iterate(
     in. Like ``verify_fn`` it runs *once before hardening* and, if the netlist is
     not equivalent to the RTL, surfaces the distinguishing counterexample and
     escalates rather than hardening logic that synthesis silently changed.
+
+    ``lint_fn`` (O-1): a structured synth/lint gate run *once before hardening* —
+    the cheapest gate (seconds, pure parsing). If it finds an *escalating* class
+    (inferred latch / undriven / multiply-driven net), the loop surfaces the
+    localized warnings and escalates rather than spending a ~3-min harden on RTL
+    that is functionally wrong. Lower-signal warnings (truncation / implicit net)
+    do not block.
     """
     config = dict(base_config)
     history: list[Iteration] = []
@@ -111,6 +121,29 @@ def iterate(
     pre_fix_metrics: RunMetrics | None = None
     pre_fix_config: dict[str, Any] | None = None
     pre_fix_decision = ""
+
+    # Lint gate (O-1): the cheapest pre-harden gate — refuse to harden RTL with a
+    # latch / undriven / multiply-driven net (functional bugs no physical metric
+    # reveals). Runs first because it's seconds, not the verify gate's full sim.
+    if lint_fn is not None:
+        warnings = lint_fn()
+        blocking = escalating_warnings(warnings)
+        if blocking:
+            located = "; ".join(f"{w.rule}@{w.location}" for w in blocking)
+            history.append(
+                Iteration(
+                    0, OutcomeClass.NEEDS_JUDGMENT, "lint_failed",
+                    metrics_summary={
+                        "lint_warnings": len(warnings),
+                        "lint_blocking": len(blocking),
+                    },
+                    rationale=f"structured lint flagged {len(blocking)} blocking "
+                    f"warning(s) before hardening: {located}. These are functional "
+                    f"RTL bugs no physical metric reveals — fix the RTL, don't spend "
+                    f"a harden on it.",
+                )
+            )
+            return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, None)
 
     # Verification gate (P3b): fail fast on broken RTL before any hardening.
     if verify_fn is not None:

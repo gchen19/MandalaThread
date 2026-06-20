@@ -68,7 +68,7 @@ gates run in-session or on the runner.
 | Arc | Theme | Tier | Live flow? | Gate cost | Loop-suitable? |
 |---|---|---|---|---|---|
 | **O-0 — Prove the deferred designs** | Convert 9 Local-DoD designs to clean signoff | — | **DONE (2026-06-20): 8/9 clean in-session; sram_demo precise blocker filed** | ~3 min/design | **Yes** (in-session now) |
-| **O-1 — Structured synth/lint warnings** | Typed yosys/verilator warnings pre-harden | 1 | No | seconds | **Yes — fully** |
+| **O-1 — Structured synth/lint warnings** | Typed yosys/verilator warnings pre-harden | 1 | **DONE (2026-06-20)** | seconds | **Yes — fully** |
 | **O-2 — Assertion/waveform-aware verify** | Pass/fail → failing-cycle + signal trace + coverage | 1 | No | seconds | **Yes — fully** |
 | **O-3 — Golden-model co-sim** | numpy reference vs RTL for DSP designs | 1 | No | seconds | **Yes — fully** |
 | **O-4 — Critical-path / timing-path ingest** | WNS scalar → failing endpoints + path detail | 2 | Parse no / gen yes | sec (parse) + harden | **DONE (2026-06-20): parser + model + report + path-aware recipe; fresh induced report captured in-session** |
@@ -169,14 +169,21 @@ and surface them in `classify` and the report card — especially the high-signa
 run** — pure parsing of structured tool output. Highest bug-catch ROI in the roadmap.
 
 **Scope (checklist).**
-- [ ] New `tapewright.lintwarn` (or extend `ingest`): a `LintWarning` dataclass
-      (`severity, rule, file, line, signal, message`) + parsers for the yosys log and verilator
-      `--lint-only` output.
-- [ ] Add `lint: list[LintWarning]` to `RunMetrics`/`models.py`; plumb into `classify` so
-      latch/undriven/multi-driven escalate visibly (don't silently pass).
-- [ ] Render a warnings section in `report.py`; `tapewright lint <log>` CLI verb.
-- [ ] Wire a **pre-harden lint gate** alongside the cocotb gate in `verify`/`iterate` so a
-      latch-inferring design is flagged before a 3-min harden is spent on it.
+- [x] New `tapewright.lintwarn` (2026-06-20): a `LintWarning` dataclass
+      (`severity, rule, file, line, signal, message`) + parsers for the yosys synth log
+      (`inferred_latch` / `undriven_net` / `multi_driven`) and the verilator `--lint-only`
+      output (`width_truncation` / `implicit_net`; iverilog implicit-net fallback). Per-bit
+      yosys spam (`q [3]`, `q [2]`, …) is collapsed to one warning per signal.
+- [x] Added `lint: list[LintWarning]` to `RunMetrics` (appended last) — the dataclass lives in
+      `lintwarn.py`, imported under `TYPE_CHECKING` to avoid a cycle. `classify` now escalates a
+      signoff-clean+timing-met run to `NEEDS_JUDGMENT` when an *escalating* class
+      (latch/undriven/multi-driven) is present; truncation/implicit inform but don't block.
+- [x] `_lint_section` in `report.py` (silent when clean; ⚠ flag on escalating classes) wired into
+      the card; `tapewright lint <log>` CLI verb (parses committed logs anywhere; `--verilog`
+      runs the tool live where present; exits non-zero iff a blocking class is found).
+- [x] Pre-harden **lint gate** in `iterate` (`lint_fn`, runs first — seconds, before the cocotb
+      verify gate): an escalating warning surfaces the localized findings and escalates instead
+      of spending a ~3-min harden. CLI: `tapewright iterate --lint-log <log>`.
 
 **Gate fixtures (the (clean, mutant) oracle).** Five ~10-line modules, one smell each, each with
 a clean twin; `tests/fixtures/lintwarn/`:
@@ -193,6 +200,12 @@ Every clean twin must produce **zero** warnings (no false positive).
 
 **Acceptance.** Each mutant trips exactly its warning class with `file:line:signal`; every clean
 twin is silent; the latch mutant trips the pre-harden gate; covered by `tests/test_lintwarn.py`.
+**Met (2026-06-20):** all five (clean, mutant) pairs green in `tests/test_lintwarn.py` — each
+mutant trips exactly its rule with the right `file:line:signal`, each clean twin is silent, the
+latch mutant blocks the `iterate` lint gate (harden never runs), and an escalating warning
+downgrades an otherwise-CLEAN run. yosys/verilator are NOT invoked at pytest time (logs captured
+offline, committed under `tests/fixtures/lintwarn/`); the live re-synth tests are `skipif`-guarded
+on the tool's PATH and confirmed against real yosys 0.62 / verilator 5.048 in-session.
 
 **Dependencies & blockers.** None — sandbox iverilog; yosys output parses from captured logs.
 
