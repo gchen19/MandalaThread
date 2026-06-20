@@ -1,0 +1,23 @@
+# LibreLane config for tt_um_qspi_mem (SoC Arc S-1; work order docs/work/10-qspi-memory.md).
+# Classic flow, SKY130. The subsystem (fabric + 2 QSPI controllers + boot ROM +
+# scratch RF + host port) is larger than a peripheral, so the die starts at a
+# generous TT-class area; the harden run measures the true tile count.
+DESIGN_NAME: tt_um_qspi_mem
+
+VERILOG_FILES:
+  - dir::src/tt_um_qspi_mem.v
+  - dir::src/wb_fabric.v
+  - dir::src/qspi_psram_ctrl.v
+  - dir::src/qspi_flash_ctrl.v
+  - dir::src/boot_rom.v
+  - dir::src/scratch_rf.v
+  - dir::src/host_port.v
+
+CLOCK_PORT: clk
+CLOCK_PERIOD: 20        # 50 MHz
+
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 340, 340]
+PL_TARGET_DENSITY_PCT: 45
+
+PDK: sky130A
