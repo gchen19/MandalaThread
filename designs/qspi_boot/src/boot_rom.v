@@ -13,6 +13,15 @@
  * passed by the test/harden config; if empty the ROM resets to 0 (the core then
  * traps immediately — a deliberate, observable state).
  *
+ * SoC Arc S-5 silicon bake: when `ROM_INIT_HEX` is defined (the LibreLane harden
+ * passes the bootloader hex via VERILOG_DEFINES, a parse-time literal), $readmemh is
+ * the SOLE memory initializer — the zero-fill loop is excluded on that path. This is
+ * load-bearing: yosys lowers the zero loop and $readmemh to separate $meminit cells
+ * and merges them by priority (not initial-block order) after flatten, so a zero loop
+ * would override $readmemh and bake an ALL-ZERO ROM (the core would trap on its first
+ * fetch in GL sim). See ADR D-017 + docs/work/13 (GL-boot fix). RTL sim never defines
+ * the macro, so it keeps the zero-loop + ROM_INIT-param path below.
+ *
  * Provenance: original to TapeWright; mirrors the dp_ram pattern from
  * designs/rv32_core/src/dp_ram.v made read-only.
  */
@@ -37,23 +46,33 @@ module boot_rom #(
     reg [31:0] mem [0:WORDS-1];
     integer i;
     initial begin
+`ifdef ROM_INIT_HEX
+        // Synthesis bake path (SoC Arc S-5): yosys executes $readmemh only when the
+        // filename is a STRING LITERAL at parse time, so SYNTH_PARAMETERS (a
+        // post-parse chparam) cannot bake the ROM — the harden passes the bootloader
+        // hex via VERILOG_DEFINES (`ROM_INIT_HEX="...boot.hex"`) instead, which IS a
+        // parse-time literal. The booted netlist then holds the real bootloader as
+        // constant logic (the silicon ROM is fixed at synthesis; unlike rv32_core's
+        // flop RAM it cannot be reloaded in GL). See config_signoff.yaml + ADR D-017.
+        //
+        // CRITICAL (D-017 GL-boot fix): do NOT also run the zero-fill loop on this
+        // path. RTL `initial` blocks apply assignments sequentially, so a zero loop
+        // followed by $readmemh leaves the hex words in place — but yosys lowers each
+        // statement to a separate `$meminit` port and merges them by *priority*, not
+        // source order, after `flatten`. The 256-word zero `$meminit` then overrides
+        // the `$readmemh` `$meminit`, baking the ROM to ALL ZEROS — the synthesized
+        // first instruction reads 0x00000000 (an illegal insn), so the PicoRV32 traps
+        // on its first fetch in GL sim (PC never leaves 0x0). Letting $readmemh be the
+        // SOLE memory initializer makes the baked ROM match the RTL contents. RTL sim
+        // never defines this macro, so the cocotb ROM_INIT param path below is
+        // unaffected. (Any address $readmemh does not cover stays 0 via SETUNDEF at
+        // synth / Verilator --x-initial 0 in GL — the bootloader is fully covered.)
+        $readmemh(`ROM_INIT_HEX, mem);
+`else
         for (i = 0; i < WORDS; i = i + 1) mem[i] = 32'd0;
         if (ROM_INIT != "") begin
             // Simulation / param-driven path (cocotb passes ROM_INIT, a hex path).
             $readmemh(ROM_INIT, mem);
-        end
-`ifdef ROM_INIT_HEX
-        else begin
-            // Synthesis bake path (SoC Arc S-5): yosys executes $readmemh only when
-            // the filename is a STRING LITERAL at parse time, so SYNTH_PARAMETERS
-            // (a post-parse chparam) cannot bake the ROM — the harden passes the
-            // bootloader hex via VERILOG_DEFINES (`ROM_INIT_HEX="...boot.hex"`)
-            // instead, which IS a parse-time literal. The booted netlist then holds
-            // the real bootloader as constant logic (the silicon ROM is fixed at
-            // synthesis; unlike rv32_core's flop RAM it cannot be reloaded in GL).
-            // See config_signoff.yaml + ADR D-017. RTL sim never defines this macro,
-            // so the cocotb ROM_INIT param remains the single source there.
-            $readmemh(`ROM_INIT_HEX, mem);
         end
 `endif
     end
