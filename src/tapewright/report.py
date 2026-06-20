@@ -139,6 +139,31 @@ def _proposes(changes: dict) -> str:
     return ", ".join(f"`{k}={v}`" for k, v in changes.items())
 
 
+def _cdc_section(rm: RunMetrics) -> str:
+    """Render CDC / reset-init lint findings (observability arc O-6).
+
+    Silent (returns "") when there are none, so a single-clock, fully-reset run's
+    card is unchanged — the additive hook never adds noise to a clean design.
+    """
+    findings = getattr(rm, "cdc", None)
+    if not findings:
+        return ""
+    label = {"cdc": "CDC", "reset_init": "reset-init"}
+    rows = ["| Class | Signal | Clocks | Synchronizer | Detail |",
+            "|---|---|---|---|---|"]
+    for f in findings:
+        clocks = (
+            f"{f.src_clock} → {f.dst_clock}"
+            if f.kind == "cdc" else _dash(f.dst_clock)
+        )
+        sync = {True: "✅ present", False: "❌ missing", None: "—"}[f.synchronizer_present]
+        rows.append(
+            f"| {label.get(f.kind, f.kind)} | `{f.signal}` | {clocks} | {sync} "
+            f"| {f.detail} |"
+        )
+    return "\n".join(["## CDC / reset-domain lint", "", *rows])
+
+
 def _read_section(rm: RunMetrics) -> str:
     outcome = classify(rm)
     recipes = match_recipes(rm)
@@ -183,6 +208,9 @@ def render_card(
             cfg_bits.append(f"`{key}={val}`")
     cfg_line = ", ".join(cfg_bits) if cfg_bits else "—"
 
+    cdc_section = _cdc_section(rm)
+    cdc_block = ["", cdc_section] if cdc_section else []
+
     return "\n".join(
         [
             f"# {emoji} {headline} — {title}",
@@ -201,6 +229,7 @@ def render_card(
             "## Metrics",
             "",
             _metrics_table(rm),
+            *cdc_block,
             "",
             "## TapeWright's read",
             "",
