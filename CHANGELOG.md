@@ -7,6 +7,77 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## [Unreleased]
 
+Post-roadmap work landed since **0.1.0**: a **peripheral / IP design library** that
+exercises previously-untested I/O and integration paths (bidirectional tristate,
+open-drain, multi-clock generation, third-party RTL vendoring, a hardened SRAM macro),
+plus the optional **backlog arcs** (release/first-silicon/multi-PDK/analog) and signoff
+infrastructure hardening. The harness itself (`src/tapewright`) is unchanged except for
+the signoff diagnostics fix below.
+
+**Reproducibility pins** (per [`RELEASING.md`](RELEASING.md)): silicon-relevant artifacts
+continue to use LibreLane **3.0.4** (nix-eda) and PDK **SKY130A** (ciel); only sky130 is
+`validated` (see D-010). Designs reaching their **Local DoD** are verified with cocotb on
+Icarus Verilog (`SIM=icarus`) in the sandbox; live LibreLane hardening of any new design
+(notably the SRAM macro, work order 09 sub-deliverable C) is **deferred to the runner**.
+
+### Added
+- **Peripheral / IP design library** under `designs/` — each design carries RTL, a
+  cocotb testbench (green on Icarus), a `config.yaml`, and a `yaml_version: 6`
+  `info.yaml`, and each is driven to its **Local DoD**:
+  - **UART** (`designs/uart/`, work order 01): 8N1 with independent TX and a
+    16×-oversampling RX (double-FF sync, start-detect → mid-bit sample → stop check);
+    cocotb 4/4 (TX timing, RX waveform, loopback, framing-error injection).
+  - **SPI** (`designs/spi/`, work order 02): runtime-configurable dual-role 8-bit
+    master/slave, MSB-first, all four CPOL/CPHA modes; **dynamic MISO tristate** when
+    de-selected (the bidirectional-`uio` path under test); cocotb 4/4.
+  - **I²C** (`designs/i2c/`, work order 03): 7-bit-address master+slave with **true
+    open-drain** (lines only driven low or released, bus sensed from the resolved
+    `uio_in`), ACK sampling, and clock-stretch handling; cocotb 9/9.
+  - **I²S** (`designs/i2s/`, work order 04): Philips-standard TX/RX **clock master**
+    (BCLK + LRCLK counter-divided from `clk`, single clock domain, no CDC); cocotb 4/4.
+  - **TDM** (`designs/tdm/`, work order 05): parameterized N-slot framer/deframer
+    reusing the I²S clock generator; generic over `NUM_SLOTS`/`SLOT_WIDTH` (passes at 4
+    and 2 — the area-sweep companion); cocotb 3/3.
+  - **PDM mic + CIC** (`designs/pdm_cic/`, work order 06): a reusable, PDK-agnostic
+    `cic_decimator.v` (Hogenauer bit-growth sizing) and a first consumer that divides
+    `pdm_clk` from `clk`; cocotb 5/5 (DC gain, low-frequency tracking, no-overflow).
+  - **First-order Δ-Σ ADC** (`designs/ds_adc/`, work order 07): a digital-only on-chip
+    delta-sigma ADC (1-bit comparator-in / feedback-out pins, external RC loop filter)
+    **reusing `cic_decimator.v` verbatim** with compile-time OSR presets; cocotb 3/3.
+  - **SERV RV32I** (`designs/serv_riscv/`, work order 08): the RISC-V on-ramp — Olof
+    Kindgren's **SERV** (ISC) vendored verbatim into `src/serv/` at a pinned commit
+    (provenance recorded), wrapped with on-chip ROM firmware and GPIO MMIO; the first
+    design integrating silicon-proven third-party RTL.
+  - **SRAM macro** (`designs/sram_demo/`, work order 09): a byte-wide window wrapping the
+    sky130A-packaged `sky130_sram_1kbyte_1rw1r_8x1024_8` OpenRAM macro via the LibreLane
+    3.x `MACROS` dict; sub-deliverables A (macro investigation), B (design + config), and
+    D (the **one order that touches `src/tapewright/`**, explicitly authorized) landed;
+    cocotb 4/4. Live hardening with the macro (C) is deferred to the runner.
+- **Optional backlog arcs** (`docs/backlog.md`), each scoped and either delivered or
+  staged with its blocker declared:
+  - **Arc 5 — release hygiene:** the **0.1.0** CHANGELOG backfill (P1–P4) and version cut.
+  - **Arc 1 — first silicon:** `docs/arc1-first-silicon.md` runbook (verified `tt-submit`
+    + closure path); web-app submit/payment remain the human gate (deadline 2026-09-07).
+  - **Arc 2 — live multi-PDK validation:** staged validation harness + golden scaffolding
+    (`docs/multi-pdk-validation.md`); the live GF180/IHP flag flip stays runner-gated.
+  - **Arc 4 — analog/MS/RF:** ADR **D-011** (`docs/mixed-signal-analog-rf.md`) deciding
+    analog as an opt-in *assist* extension (never auto-layout).
+- **Ralph-loop work-order launchers** (`docs/work/`): the nine sequenced work orders and
+  ready-to-fire `/ralph-loop` launchers (`docs/work/RUN.md`) used to drive the library.
+
+### Changed
+- **README** refreshed for the post-0.1.0 state — the four post-roadmap arcs, the
+  peripheral design library, the updated test count, and the gate green on **stock
+  GitHub-hosted** runners (Tiny Tapeout's default).
+
+### Fixed
+- **Signoff reaches the toolchain again:** `ops/nix-reinstall.sh` performs a durable
+  Determinate **multi-user** nix install (systemd-managed daemon, store in the host root
+  namespace; refuses to run from a sandbox mount namespace) and configures the FOSSi
+  Foundation binary cache so the EDA closure is fetched prebuilt. `tapewright harden` now
+  surfaces the flow classification + captured stderr tail on failure instead of hiding it
+  behind `flow_error: "unknown"`.
+
 ## [0.1.0] — 2026-06-15
 
 Completes the post-bootstrap roadmap (Phases **P1–P4**; see [`docs/roadmap.md`](docs/roadmap.md)).
