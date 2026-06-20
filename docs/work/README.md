@@ -106,6 +106,28 @@ cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/<slug>/test SIM=
 - [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0.
 - [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at the declared tile count.
 
+*DSP DoD — additional, for numeric designs (filters, ADC/DAC, CIC/FIR/decimators;
+observability Arc O-3):* a coarse pass/fail cocotb test can't tell a 1-LSB
+rounding bug from a broken filter, so DSP designs add a **golden-model
+co-simulation** gate on top of the cocotb suite:
+- [ ] `designs/<slug>/model.py` — a numpy reference that is **bit-exact** to the
+  RTL (model the two's-complement accumulator wrap, not a float approximation);
+  reuse the shared cores in [`designs/_common/`](../../designs/_common) (e.g.
+  `cic_decimate`) where one exists.
+- [ ] Capture the RTL output stream **offline** with iverilog and commit it under
+  `tests/fixtures/cosim/` (see `tests/fixtures/cosim/capture/`). **CI runs no
+  simulator at pytest time** — the gate diffs the numpy model against the
+  committed stream, it does *not* shell out to iverilog/cocotb.
+- [ ] A `tests/test_*` (clean, mutant) **oracle**: the clean twin matches the
+  model with **no** divergence; one single-fault mutant per numeric failure class
+  (wrong decimation factor, 1-LSB rounding, missing saturation) is caught **and
+  localized** to its first-divergence sample + error magnitude via
+  `tapewright.verify.diff_streams` → typed `CosimResult`. Localization (the exact
+  sample) is part of the gate — "it diverged" is too weak.
+
+`pdm_cic` and `ds_adc` are the reference implementations of this pattern
+(`tests/test_cosim.py`).
+
 **Non-negotiables for every order:** permissive licenses only (note provenance for any
 vendored RTL); no changes to `src/tapewright/` unless the order explicitly calls for harness
 work; keep `tt_um_*` naming and `yaml_version: 6`; convert any relative dates to absolute.
