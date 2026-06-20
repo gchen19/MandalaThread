@@ -407,8 +407,10 @@ D-015 (the PicoRV32 core being booted).)*
 1. **Tightened, TT-grid-aligned floorplan** — `DIE_AREA [0,0,800,500]` (= 25 of the 160×100 µm 1×1
    tiles, a **5×5** multi-tile) at `PL_TARGET_DENSITY_PCT 55`. The S-3 config's generous 900×900 at
    26% util was a de-risk; the S-5 config reports the **honest measured tile count** (matches the
-   serv_riscv O-0 precedent: harden tight at ~50% util, then `tiles_needed(die)`). **Measured: 25
-   tiles, 51.96% util, 73 728 instances, 0 macros, DRC 0 / LVS pass / antenna 0 / WNS 0 ns.**
+   serv_riscv O-0 precedent: harden tight at ~50% util, then `tiles_needed(die)`). **Measured
+   (boot-fixed re-harden, 2026-06-20): 25 tiles, 52.75% util, 73 084 instances, 0 macros, DRC 0 /
+   LVS pass / antenna 0 / WNS 0 ns.** (The original 2026-06-20 harden reported 73 728 inst / 51.98%
+   util before the ROM-bake fix in point 3; the all-zero ROM synthesized to slightly more logic.)
 
 2. **Bootloader baked into the boot ROM via `VERILOG_DEFINES`, not `SYNTH_PARAMETERS`.** yosys runs
    `$readmemh` only when the filename is a **string literal at parse time**, so a post-parse
@@ -424,16 +426,36 @@ D-015 (the PicoRV32 core being booted).)*
    path (`VERILOG_DEFINES` is not `dir::`-expanded); the committed config carries a `REPLACE_WITH_ABS`
    placeholder and the harden command rewrites it (see `docs/work/13-tt-silicon-subsystem.md`).
 
-**Honest caveat (open blocker).** The hardened netlist closes clean and is LVS-equivalent to the RTL,
-and the ROM bake is confirmed in synth (`$meminit` present), but the **GL-sim boot oracle does not yet
-produce the UART banner** — the PicoRV32 subsystem **traps immediately** in gate-level sim (the `trap`
-pin asserts within ~50 cycles) under both iverilog and Verilator (`--x-initial 0`), after the two
-standard GL fixes were applied (drop `USE_POWER_PINS` — the LibreLane netlist instances cells without
-power pins, so defining it floats every supply to X; and zero-init flops for PicoRV32's unreset
-register file). Root cause is a gate-level functional-model interaction in the first-fetch / ROM-read
-path that still needs waveform tracing. **The GL-boot half of S-5's acceptance is a precise blocker**
-(see `docs/work/13`); the RTL boot oracle, both pin-mux/tile mutants, clean signoff, tile-fit and the
-tt-submit bundle are all green.
+3. **The zero-init loop must NOT run on the bake path** *(GL-boot fix, added 2026-06-20)*. The boot ROM
+   originally did `for (i…) mem[i]=0;` **then** `$readmemh(`ROM_INIT_HEX, mem)` in one `initial` block.
+   In RTL sim this is correct — `initial`-block statements apply in source order, so the hex words
+   land last and survive. **yosys does not preserve that ordering.** It lowers each statement to a
+   separate `$meminit` cell and, after `flatten`, `memory_collect` merges them by *priority* (not
+   source order). The 256-word zero `$meminit` then **overrode** the `$readmemh` `$meminit`, baking the
+   ROM to **all zeros** — confirmed by synthesizing `boot_rom.v` standalone (`write_verilog` showed
+   `mem[0]=32'd0` for every word; the first bootloader word `0x020002B7` appeared nowhere). The
+   synthesized ROM's first read returns `0x00000000`, an **illegal RISC-V instruction**, so PicoRV32
+   traps on its very first fetch and PC never leaves `0x0` — exactly the "traps immediately at ~cycle
+   25" symptom (verified by hierarchical probe of the flattened netlist: `mem_rdata_q=0x00000000`,
+   `reg_pc` stuck at 0). **Fix:** guard the zero-fill loop under `` `else `` so that when
+   `ROM_INIT_HEX` is defined (the synth bake path only), `$readmemh` is the **sole** memory
+   initializer and yields a single unambiguous `$meminit`. Re-synthesis then bakes the real words
+   (`mem[0]=0x020002B7`, …); the re-hardened netlist **boots in GL sim**, emitting `TW-BOOT OK` on
+   UART-TX at **cycle 17420** with GPIO DONE raised — the identical oracle/cycle as the RTL run. RTL
+   sim is unaffected (it never defines `ROM_INIT_HEX`, so it keeps the zero-loop + `ROM_INIT`-param
+   path, which RTL `initial` ordering handles correctly). The fix is **testbench-independent** — it is
+   an RTL/synth change in `src/boot_rom.v` that makes the *silicon* ROM contents correct.
+
+**GL-boot status: ✅ GREEN (blocker closed 2026-06-20).** The two earlier-applied GL fixes (drop
+`USE_POWER_PINS` — this LibreLane netlist instances cells without power pins, so defining it floats
+every supply to X; and Verilator `--x-initial 0 --x-assign 0` to deterministically boot PicoRV32's
+unreset register file) were necessary but **not sufficient** on their own — the all-zero ROM bake
+above was the true root cause. With all three fixes the re-hardened netlist closes clean
+(DRC 0 / LVS pass / antenna 0 / WNS 0; 25 tiles, 52.75% util, 73 084 inst) **and** boots in GL sim.
+The committed GL-boot gate is `designs/qspi_boot/test/Makefile.gl.vlt` (Verilator) running the same
+`test_qspi_boot.py` oracle that gates the RTL; `tb_gl_probe.v` is the committed diagnostic that
+localized the divergence (flat-netlist hierarchical probe of `mem_rdata_q` / `reg_pc` / `trap`). GL/
+cocotb runs locally, not in the `pytest -q` gate.
 
 *(Relates to D-012 (TT-silicon functional-intent proof), D-014 (off-chip QSPI, no on-chip SRAM macro
 → logic ROM fixed at synth), D-016 (the boot subsystem being hardened).)*
