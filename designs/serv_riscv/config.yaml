@@ -2,6 +2,11 @@
 # Vendored SERV bit-serial RV32I core + on-chip ROM firmware + GPIO MMIO.
 # SERV is bit-serial (deep, narrow) — start at a TT 1x1 tile and MEASURE; grow to
 # a 2-tile DIE_AREA (e.g. [0,0,320,100]) on the runner if 1x1 overflows.
+#
+# MEASURED (O-0, 2026-06-20): a 1x1 tile overflows hard — global placement aborts
+# at 617% utilization ([GPL-0301]). The flop-based register file + on-chip ROM make
+# SERV far larger than one tile, so the die is grown to ~410x410 um (~10.5 1x1
+# tiles) for a comfortable ~50% utilization. ACTUAL TILE COUNT: ~11 (1x1 tiles).
 DESIGN_NAME: tt_um_serv
 
 VERILOG_FILES:
@@ -27,7 +32,7 @@ CLOCK_PORT: clk
 CLOCK_PERIOD: 25        # 40 MHz — conservative for the bit-serial datapath
 
 FP_SIZING: absolute
-DIE_AREA: [0, 0, 160, 100]
+DIE_AREA: [0, 0, 410, 410]
 PL_TARGET_DENSITY_PCT: 50
 
 PDK: sky130A

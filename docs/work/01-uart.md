@@ -1,6 +1,6 @@
 # UART (TX+RX) — scoped work order
 
-**Status:** LOCAL DOD COMPLETE (signoff deferred to runner — no nix/LibreLane in sandbox) · **Design dir:** designs/uart/ · **Depends on:** none · **Est. tiles:** 1×1 · **Loop:** ralph
+**Status:** SIGNOFF COMPLETE (hardened clean in-session, O-0, 2026-06-20: DRC 0 / LVS pass / antenna 0 / WNS 0 ns; 1×1 tile, 2600 inst, 34.4% util) · **Design dir:** designs/uart/ · **Depends on:** none · **Tiles:** 1×1 (measured) · **Loop:** ralph
 
 ## Goal
 
@@ -20,9 +20,9 @@ hardened to a clean LibreLane signoff on a single 1×1 tile.
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
-*Signoff DoD — may defer to the self-hosted runner:*
-- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0. — DEFERRED: runner
-- [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at 1×1. — DEFERRED: runner
+*Signoff DoD (hardened in-session, O-0 2026-06-20):*
+- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/uart/`
+- [x] tile-fit: `fits_tt_tile` true at **1×1** (die 16000 µm² = 1 tile; 2600 inst, 34.4% util).
 
 *Component-specific:*
 - [x] TX serializes 8N1 correctly at the configured divisor (start=0, 8 data LSB-first, stop=1). — `test_tx_frame`
@@ -79,9 +79,9 @@ unused bit with a `wire _unused = &{...}` line.
 - [x] Lint clean — `iverilog -Wall -g2012` clean (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
 - [x] Run cocotb — `make SIM=icarus` (verilator unavailable in sandbox): 4/4 PASS.
 - [x] Verify: `.venv/bin/tapewright verify designs/uart/test/results.xml` → pass.
-- [ ] Harden: `.venv/bin/tapewright harden designs/uart/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel`. — DEFERRED: runner
-- [ ] Introspect: `.venv/bin/tapewright metrics designs/uart --latest` and
-      `.venv/bin/tapewright classify designs/uart --latest`; confirm clean signoff + tile-fit. — DEFERRED: runner
+- [x] Harden: `.venv/bin/tapewright harden designs/uart/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel` → clean (O-0, 2026-06-20).
+- [x] Introspect: `.venv/bin/tapewright metrics designs/uart --latest` and
+      `.venv/bin/tapewright classify designs/uart --latest` → `clean`; DRC 0 / LVS pass / antenna 0; 1×1 tile.
 - [x] Write `README.md` (one-paragraph what/how) and `docs/info.md` (TT how-it-works / how-to-test).
 - [x] Confirm `.venv/bin/pytest -q` is still green.
 

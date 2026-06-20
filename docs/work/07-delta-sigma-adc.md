@@ -1,6 +1,6 @@
 # Δ-Σ ADC (external RC, digital on-chip) — scoped work order
 
-**Status:** LOCAL DOD COMPLETE (signoff deferred to runner — no nix/LibreLane in sandbox) · **Design dir:** designs/ds_adc/ · **Depends on:** 06-pdm-cic (cic_decimator) · **Est. tiles:** 1×1 · **Loop:** ralph
+**Status:** SIGNOFF COMPLETE (hardened clean in-session, O-0, 2026-06-20: DRC 0 / LVS pass / antenna 0 / WNS 0 ns; **2×1 tile**, 3372 inst, 85.0% util — grown from 1×1, see below) · **Design dir:** designs/ds_adc/ · **Depends on:** 06-pdm-cic (cic_decimator) · **Tiles:** 2×1 (measured) · **Loop:** ralph
 
 ## Goal
 
@@ -61,9 +61,18 @@ summing resistors and the RC integrator. The comparator and DAC are *pins*, not 
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
-*Signoff DoD — may defer to the self-hosted runner:*
-- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0. — DEFERRED: runner
-- [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at 1×1. — DEFERRED: runner
+*Signoff DoD (hardened in-session, O-0 2026-06-20):*
+- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/ds_adc/`
+- [x] tile-fit: `fits_tt_tile` true at **2×1** (die 32000 µm² = 2 tiles; 3372 inst, 85.0% util). **Does NOT fit 1×1.**
+
+> **O-0 measured outcome (2026-06-20).** Two real findings: (1) inherits the
+> `cic_decimator.v` synth-check fix (order 06) — without it the harden aborts at
+> `YosysSynthChecks`. (2) The **Est. tiles 1×1 was wrong**: four parallel CIC instances
+> (one per OSR preset, up to 15-bit accumulators) overflow a 1×1 tile — global placement
+> aborts at **167% utilization** (`[GPL-0301]`). Lowering `FP_CORE_UTIL` cannot help an
+> `FP_SIZING: absolute` die, so `DIE_AREA` was grown to **2×1 (320×100)**; closes clean at
+> 85% util. `tapewright iterate`'s placement_overflow recipe (lower util) was tried first and
+> correctly judged insufficient for an absolute-sized die.
 
 *Component-specific:*
 - [x] On-chip RTL is **100% standard-cell digital** — `iverilog -Wall` clean, no macros/analog
@@ -125,8 +134,8 @@ RC + summing resistors** (the only analog-facing nets in the whole design).
 - [x] Lint clean — `iverilog -Wall -g2012` (no analog/macro deps; `verilator --lint-only` DEFERRED: runner).
 - [x] Run cocotb: `make SIM=icarus`: 3/3 PASS.
 - [x] Verify: `.venv/bin/tapewright verify designs/ds_adc/test/results.xml` → pass.
-- [ ] Harden: `.venv/bin/tapewright harden designs/ds_adc/config.yaml ...`. — DEFERRED: runner
-- [ ] Introspect: `tapewright metrics`/`classify designs/ds_adc --latest`; confirm no macros. — DEFERRED: runner
+- [x] Harden: `.venv/bin/tapewright harden designs/ds_adc/config.yaml ...` → clean at 2×1 (O-0, 2026-06-20).
+- [x] Introspect: `tapewright metrics`/`classify designs/ds_adc --latest` → `clean`, no macros; 2×1.
 - [x] Write `README.md` + `docs/info.md` (external RC values, digital/analog boundary, bench-wiring note).
 - [x] Confirm `.venv/bin/pytest -q` is still green.
 

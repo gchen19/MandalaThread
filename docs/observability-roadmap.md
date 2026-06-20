@@ -67,7 +67,7 @@ gates run in-session or on the runner.
 
 | Arc | Theme | Tier | Live flow? | Gate cost | Loop-suitable? |
 |---|---|---|---|---|---|
-| **O-0 — Prove the deferred designs** | Convert 9 Local-DoD designs to clean signoff | — | Yes (harden) | ~3 min/design | **Yes** (in-session now) |
+| **O-0 — Prove the deferred designs** | Convert 9 Local-DoD designs to clean signoff | — | **DONE (2026-06-20): 8/9 clean in-session; sram_demo precise blocker filed** | ~3 min/design | **Yes** (in-session now) |
 | **O-1 — Structured synth/lint warnings** | Typed yosys/verilator warnings pre-harden | 1 | No | seconds | **Yes — fully** |
 | **O-2 — Assertion/waveform-aware verify** | Pass/fail → failing-cycle + signal trace + coverage | 1 | No | seconds | **Yes — fully** |
 | **O-3 — Golden-model co-sim** | numpy reference vs RTL for DSP designs | 1 | No | seconds | **Yes — fully** |
@@ -97,18 +97,38 @@ with real GDSII. Proving the nine turns belief into evidence and exercises the l
 DRC/LVS/timing for the first time on diverse RTL. **Now unblocked in-session** (host nix daemon).
 
 **Scope (checklist).**
-- [ ] For each design: `tapewright harden designs/<d>/config.yaml --librelane-repo ~/librelane
-      --pdk-root ~/.ciel`; capture the run under `designs/<d>/runs/`.
-- [ ] Tick the **Signoff DoD** boxes in `docs/work/0N-*.md` and update each `Status` line; drop
-      the `DEFERRED: runner` annotations now that nix runs in-session.
-- [ ] Any design that doesn't close clean → drive `iterate` and record the trajectory card; a
-      `NEEDS_JUDGMENT` here is itself a valuable real-world judgment-layer exercise.
-- [ ] **`sram_demo` is the frontier**: prove the macro path (LVS with the SRAM as a black box,
-      macro placement/antenna) — or, if it doesn't close, file the specific blocker. Gate to
-      Ibex/VexRiscv-class cores.
-- [ ] `serv_riscv`: **measure the actual tile count** (1×1 vs 2×1).
-- [ ] **Confirm the self-hosted runner sees `/nix`** on its first job (the daemon is global, but
-      verify) so CI harden jobs match in-session results.
+- [x] For each design: `tapewright harden designs/<d>/config.yaml --librelane-repo ~/librelane
+      --pdk-root ~/.ciel` (in-session, 2026-06-20). `runs/` is gitignored, so durable evidence is
+      the per-design `metrics.json` + `report_checks.rpt` + `congestion.rpt` under
+      `tests/fixtures/signoff/` (gated by `tests/test_signoff_fixtures.py`).
+- [x] Ticked the **Signoff DoD** boxes in `docs/work/0N-*.md`, updated each `Status` line, dropped
+      the `DEFERRED: runner` annotations.
+- [x] Designs that didn't close first-try were driven (ds_adc: `iterate` then a grown die; sram_demo:
+      four real fixes); the placement_overflow recipe was correctly judged insufficient for an
+      absolute-sized die (a real judgment-layer exercise).
+- [x] **`sram_demo` (the frontier):** macro path proven through placement/PDN/STA; **precise blocker
+      filed** at `repair_design` (macro `.lib` 40 ps `max_transition`). Gate to Ibex/VexRiscv-class
+      cores stands. (`docs/work/09-sram-macro.md`.)
+- [x] `serv_riscv`: **measured tile count = ~11** (neither 1×1 nor 2×1; 617% overflow at 1×1, grown
+      to 410×410).
+- [ ] **Confirm the self-hosted runner sees `/nix`** on its first job — **NOT verified here** (this
+      arc ran in a Claude Code session, not on the runner). Host nix is a global Determinate daemon
+      (memory `tt-gate-local-runner`), so the runner *should* see `/nix`; left as a note to confirm
+      on the next CI job per the arc's own caveat.
+
+**O-0 results (in-session, 2026-06-20; sky130A, LibreLane 3.0.4):**
+
+| Design | Clean? | DRC / LVS / antenna / WNS | Tiles (measured) | Inst | Util | Note |
+|---|---|---|---|---|---|---|
+| uart | ✅ | 0 / pass / 0 / 0 ns | 1×1 | 2600 | 34.4% | — |
+| spi | ✅ | 0 / pass / 0 / 0 ns | 1×1 | 2601 | 33.4% | — |
+| i2c | ✅ | 0 / pass / 0 / 0 ns | 1×1 | 2293 | 51.5% | — |
+| i2s | ✅ | 0 / pass / 0 / 0 ns | 1×1 | 2480 | 40.5% | — |
+| tdm | ✅ | 0 / pass / 0 / 0 ns | 1×1 | 2290 | 49.9% | default NUM_SLOTS |
+| pdm_cic | ✅ | 0 / pass / 0 / 0 ns | 1×1 | 2241 | 52.6% | needed `cic_decimator.v` synth-check fix |
+| ds_adc | ✅ | 0 / pass / 0 / 0 ns | **2×1** | 3372 | 85.0% | 1×1 overflowed (167%); grew die |
+| serv_riscv | ✅ | 0 / pass / 0 / 0 ns | **~11** | 29253 | 55.7% | 1×1 overflowed (617%); DIE 410×410 |
+| sram_demo | ⛔ | — | ~19.6 (config) | — | — | **blocker:** `repair_design` RSZ-0090 macro-lib slew |
 
 **Gate fixtures (the (clean, mutant) oracle).** This arc gates the *signoff oracle itself*, so
 the pair proves the classifier reads real signoff rather than rubber-stamping:
@@ -119,9 +139,15 @@ the pair proves the classifier reads real signoff rather than rubber-stamping:
 - *Tile-fit pair:* PWM at 1×1 → `fits_tt_tile == True`; the SRAM macro at 1×1 (~12.7 tiles) →
   `False`. A tile-fit checker that always returns True passes a clean-only test and fails here.
 
-**Acceptance.** Eight pure-digital designs hardened clean with `runs/` recorded and Signoff DoD
-ticked; `sram_demo` either clean-with-macro or a precise filed blocker; the induced-fault and
-tile-fit pairs both hold.
+**Acceptance.** Eight pure-digital designs hardened clean with Signoff DoD ticked and durable
+evidence committed (`tests/fixtures/signoff/`, since `runs/` is gitignored); `sram_demo` either
+clean-with-macro or a precise filed blocker; the induced-fault and tile-fit pairs both hold.
+**Met (2026-06-20):** 8/9 clean (uart, spi, i2c, i2s, tdm, pdm_cic, ds_adc, serv_riscv);
+sram_demo precise blocker filed (`repair_design` RSZ-0090, macro-lib `max_transition`); the
+tile-fit pair holds (`test_signoff_fixtures.py`: multi-tile dies fail a 1×1 check, the SRAM macro
+die fails 1×1). serv_riscv tile count measured (~11). Two designs needed real fixes:
+`cic_decimator.v` (shared by pdm_cic + ds_adc) synth-check refactor, and ds_adc/serv_riscv die
+growth after measured 1×1 overflow.
 
 **Dependencies & blockers.** Live LibreLane — **now in-session** (host nix daemon). Budget
 ~3 min/design. The only residual risk is the runner picking up nix (verify on first job).

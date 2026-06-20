@@ -1,6 +1,6 @@
 # SPI (master + slave) — scoped work order
 
-**Status:** LOCAL DOD COMPLETE (signoff deferred to runner — no nix/LibreLane in sandbox) · **Design dir:** designs/spi/ · **Depends on:** none · **Est. tiles:** 1×1 · **Loop:** ralph
+**Status:** SIGNOFF COMPLETE (hardened clean in-session, O-0, 2026-06-20: DRC 0 / LVS pass / antenna 0 / WNS 0 ns; 1×1 tile, 2601 inst, 33.4% util) · **Design dir:** designs/spi/ · **Depends on:** none · **Tiles:** 1×1 (measured) · **Loop:** ralph
 
 ## Goal
 
@@ -28,9 +28,9 @@ asserted in slave mode.
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
-*Signoff DoD (may defer to the self-hosted runner):*
-- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0. — DEFERRED: runner
-- [ ] tile-fit: `fits_tt_tile` true at 1×1. — DEFERRED: runner
+*Signoff DoD (hardened in-session, O-0 2026-06-20):*
+- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/spi/`
+- [x] tile-fit: `fits_tt_tile` true at **1×1** (die 16000 µm² = 1 tile; 2601 inst, 33.4% util).
 
 *Component specifics:*
 - [x] All 4 CPOL/CPHA modes (0,0 / 0,1 / 1,0 / 1,1) shift the correct byte in **both** directions. — `test_master_modes` + `test_slave_modes`
@@ -95,8 +95,8 @@ mode it reads `SCLK`/`MOSI`/`CS` and drives `MISO`, releasing it to high-Z the m
 - [x] Lint clean — `iverilog -Wall -g2012` (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
 - [x] cocotb: run the suite → `results.xml`; all 4 cases pass (SIM=icarus).
 - [x] `tapewright verify designs/spi/test/results.xml` → pass.
-- [ ] `tapewright harden designs/spi/config.yaml` → clean signoff. — DEFERRED: runner
-- [ ] tile-fit: confirm `fits_tt_tile` at 1×1 via `tapewright metrics`/`classify`. — DEFERRED: runner
+- [x] `tapewright harden designs/spi/config.yaml` → clean signoff (O-0, 2026-06-20).
+- [x] tile-fit: `fits_tt_tile` true at 1×1 via `tapewright metrics`/`classify` (`clean`; DRC 0 / LVS pass / antenna 0).
 - [x] `README.md` + `docs/info.md` (TT-style how-it-works / how-to-test).
 
 ## Test plan

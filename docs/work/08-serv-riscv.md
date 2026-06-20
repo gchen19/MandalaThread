@@ -1,6 +1,6 @@
 # SERV RV32I — scoped work order
 
-**Status:** LOCAL DOD COMPLETE (signoff + tile measurement deferred to runner — no nix/LibreLane in sandbox) · **Design dir:** designs/serv_riscv/ · **Depends on:** 02-spi (QSPI-style program memory, optional) · **Est. tiles:** 1×1 to 2×1 (MEASURE on runner) · **Loop:** ralph
+**Status:** SIGNOFF COMPLETE (hardened clean in-session, O-0, 2026-06-20: DRC 0 / LVS pass / antenna 0 / WNS 0 ns; **~11 1×1 tiles** (DIE 410×410), 29253 inst, 55.7% util — far over the 1×1–2×1 estimate, see below) · **Design dir:** designs/serv_riscv/ · **Depends on:** 02-spi (QSPI-style program memory, optional) · **Tiles:** ~11 (MEASURED) · **Loop:** ralph
 
 ## Goal
 
@@ -26,9 +26,15 @@ silicon-proven RTL**, not CPU design. The SRAM-macro problem is deferred to orde
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
-*Signoff DoD — may defer to the self-hosted runner (inherited from backbone):*
-- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0. — DEFERRED: runner
-- [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at the **declared** tile count. — DEFERRED: runner
+*Signoff DoD (hardened in-session, O-0 2026-06-20):*
+- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/serv_riscv/`
+- [x] tile-fit: `fits_tt_tile` true at the **measured** tile count (**~11** 1×1 tiles; die 168100 µm²). **Does NOT fit 1×1 or 2×1.**
+
+> **O-0 measured tile count (2026-06-20).** A 1×1 tile overflows hard — global placement
+> aborts at **617% utilization** (`[GPL-0301]`). SERV's flop-based register file
+> (`serv_rf_ram`) + the on-chip ROM make the core far larger than the 1×1–2×1 estimate. Grown
+> to **`DIE_AREA: [0,0,410,410]`** (~10.5 1×1 tiles, rounds to **11**); closes clean at 55.7%
+> util, 29253 instances. This is the honest answer to "1×1 vs 2×1": **neither — ~11 tiles.**
 
 *SERV-specific additions:*
 - [x] SERV RTL **vendored** under `src/serv/` with `src/serv/PROVENANCE.md` (upstream repo, pinned
@@ -41,9 +47,9 @@ silicon-proven RTL**, not CPU design. The SRAM-macro problem is deferred to orde
 - [x] `iverilog --Wall` clean on the wrapper + vendored sources. `verilator --lint-only` DEFERRED:
       runner — SERV upstream may need width/unused waivers there; **waive, do not edit** the
       vendored sources (documented in README). `tt_um_serv.v` itself needs no waivers.
-- [ ] harden reaches clean signoff. — DEFERRED: runner
-- [ ] the **ACTUAL** die area + tile count measured via `tapewright metrics --latest` and recorded
-      in `info.yaml` `tiles:` + the header. — DEFERRED: runner (placeholder 1×1; SERV likely multi-tile)
+- [x] harden reaches clean signoff (O-0, 2026-06-20).
+- [x] the **ACTUAL** die area + tile count measured via `tapewright metrics --latest`: die 168100 µm²
+      = ~11 1×1 tiles (DIE 410×410). Recorded in the header above + config.yaml comment.
 
 ## Interface (TT pinout)
 
@@ -82,9 +88,9 @@ QSPI program loader (input / unused for now).
       DEFERRED: runner (waive vendored-SERV warnings, don't edit — documented in README).
 - [x] **cocotb:** 2/2 PASS (SIM=icarus); `tapewright verify` → pass.
 - [x] **verify:** `.venv/bin/tapewright verify designs/serv_riscv/test/results.xml` → pass.
-- [ ] **harden:** `tapewright harden designs/serv_riscv/config.yaml` → clean signoff. — DEFERRED: runner
-- [ ] **measure tiles:** `tapewright metrics --latest`, record in `info.yaml`/header. — DEFERRED: runner
-- [ ] **tile-fit** at the measured tile count; re-harden at a 2-tile `DIE_AREA` if 1×1 overflows. — DEFERRED: runner
+- [x] **harden:** `tapewright harden designs/serv_riscv/config.yaml` → clean signoff (O-0, 2026-06-20).
+- [x] **measure tiles:** `tapewright metrics --latest` → die 168100 µm² ≈ 11 1×1 tiles; recorded in header + config.
+- [x] **tile-fit** at the measured tile count; re-hardened at `DIE_AREA [0,0,410,410]` after the 1×1 overflow (617%).
 - [x] **`README.md` + `docs/info.md`:** what/how, firmware behavior, pinout, vendoring/provenance.
 
 ## Test plan

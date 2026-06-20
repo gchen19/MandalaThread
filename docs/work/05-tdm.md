@@ -1,6 +1,6 @@
 # TDM (n-slot) — scoped work order
 
-**Status:** LOCAL DOD COMPLETE (signoff + area sweep deferred to runner — no nix/LibreLane in sandbox) · **Design dir:** designs/tdm/ · **Depends on:** 04-i2s (clock-gen pattern) · **Est. tiles:** 1×1 · **Loop:** ralph
+**Status:** SIGNOFF COMPLETE (hardened clean in-session, O-0, 2026-06-20: DRC 0 / LVS pass / antenna 0 / WNS 0 ns; 1×1 tile, 2290 inst, 49.9% util at default NUM_SLOTS; slot-count sweep still open) · **Design dir:** designs/tdm/ · **Depends on:** 04-i2s (clock-gen pattern) · **Tiles:** 1×1 (measured) · **Loop:** ralph
 
 ## Goal
 
@@ -36,9 +36,9 @@ first cut (it drives BCLK and FSYNC out).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
-*Signoff DoD — may defer to the self-hosted runner:*
-- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0. — DEFERRED: runner
-- [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at 1×1. — DEFERRED: runner
+*Signoff DoD (hardened in-session, O-0 2026-06-20):*
+- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/tdm/`
+- [x] tile-fit: `fits_tt_tile` true at **1×1** (die 16000 µm² = 1 tile; 2290 inst, 49.9% util).
 
 *Component-specific:*
 - [x] `NUM_SLOTS` is a compile-time parameter driving **frame length** (`FSYNC` period =
@@ -107,11 +107,11 @@ widen `slot_idx` to the required bits (document the chosen width in `info.yaml`)
 - [x] Lint clean — `iverilog -Wall -g2012` (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
 - [x] Run cocotb: `make SIM=icarus` (and `NUM_SLOTS=2`): 3/3 PASS each.
 - [x] Verify: `.venv/bin/tapewright verify designs/tdm/test/results.xml` → pass.
-- [ ] Harden at default `NUM_SLOTS`: `tapewright harden designs/tdm/config.yaml ...`. — DEFERRED: runner
-- [ ] Introspect: `tapewright metrics`/`classify designs/tdm --latest`. — DEFERRED: runner
+- [x] Harden at default `NUM_SLOTS`: `tapewright harden designs/tdm/config.yaml ...` → clean (O-0, 2026-06-20).
+- [x] Introspect: `tapewright metrics`/`classify designs/tdm --latest` → `clean`; 1×1.
 - [ ] **Slot-count sweep** (`tapewright optimize --sweep` over NUM_SLOTS, area vs slots table in
-      `docs/info.md`). — DEFERRED: runner (functional parameterization proven locally at 4 and 2)
-- [ ] Tile-fit at default `NUM_SLOTS`. — DEFERRED: runner
+      `docs/info.md`). — still open (functional parameterization proven locally at 4 and 2; default NUM_SLOTS hardened clean).
+- [x] Tile-fit at default `NUM_SLOTS` → 1×1.
 - [x] Write `README.md` and `docs/info.md` (single-clock design, `NUM_SLOTS` parameterization,
       area/throughput sweep table placeholder).
 - [x] Confirm `.venv/bin/pytest -q` is still green.

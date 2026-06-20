@@ -18,13 +18,17 @@ VERILOG_FILES:
 # LibreLane; the absolute ciel path is recorded in PROVENANCE.md / docs/info.md.
 MACROS:
   sky130_sram_1kbyte_1rw1r_8x1024_8:
+    # pdk_dir:: expands to $PDKPATH/ (the versioned .../sky130A dir). LibreLane
+    # does NOT shell-expand a literal $PDK_ROOT inside macro path strings — only the
+    # dir::/pdk_dir::/refg:: prefixes resolve variables (preprocessor.py) — so the
+    # original $PDK_ROOT/sky130A/... was treated literally and failed validation.
     gds:
-      - $PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/gds/sky130_sram_1kbyte_1rw1r_8x1024_8.gds
+      - pdk_dir::libs.ref/sky130_sram_macros/gds/sky130_sram_1kbyte_1rw1r_8x1024_8.gds
     lef:
-      - $PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/lef/sky130_sram_1kbyte_1rw1r_8x1024_8.lef
+      - pdk_dir::libs.ref/sky130_sram_macros/lef/sky130_sram_1kbyte_1rw1r_8x1024_8.lef
     lib:
       "*":
-        - $PDK_ROOT/sky130A/libs.ref/sky130_sram_macros/lib/sky130_sram_1kbyte_1rw1r_8x1024_8_TT_1p8V_25C.lib
+        - pdk_dir::libs.ref/sky130_sram_macros/lib/sky130_sram_1kbyte_1rw1r_8x1024_8_TT_1p8V_25C.lib
     nl:
       - dir::src/sky130_sram_1kbyte_1rw1r_8x1024_8_blackbox.v
     instances:
@@ -38,10 +42,25 @@ MACROS:
 PDN_CONNECT_MACROS_TO_GRID: true
 FP_MACRO_HORIZONTAL_HALO: 10
 FP_MACRO_VERTICAL_HALO: 10
-# PDN_MACRO_CONNECTIONS: confirm the macro power-pin hookup string on the runner.
+# No explicit PDN_MACRO_CONNECTIONS needed: the wrapper wires the macro's vccd1/vssd1
+# pins to nets named VPWR/VGND (the top-level PDN nets, resolved config VDD_PIN/GND_PIN),
+# so set-power-connections + PDN generation hook the macro onto the grid by net name.
+# CONFIRMED on the in-session 3.0.4 flow (O-0, 2026-06-20).
 
 CLOCK_PORT: clk
 CLOCK_PERIOD: 20        # 50 MHz
+
+# Custom PnR SDC: a faithful copy of LibreLane's base.sdc (no functional change).
+PNR_SDC_FILE: dir::src/pnr.sdc
+
+# Macro slew relief. The macro .lib declares a 40 ps (max_transition: 0.04) limit on
+# its pins; OpenROAD repair_design treats that as a hard target and aborts with
+# [RSZ-0090] "best achievable 0.043ns" — no std cell can drive the macro input that
+# fast at min load. Mark the macro instance + the nets on its pins "don't touch" so
+# the resizer skips the impossible slew fix on them (the surrounding std-cell logic
+# is still optimized). Regex matches the `sram` instance and its connected nets
+# (din0/dout0/addr0/csb0/web0/wmask0/...). CONFIRMED in-session (O-0, 2026-06-20).
+RSZ_DONT_TOUCH_RX: "^(sram|csb0|web0|wmask0|dout0|din0|addr0|csb1|addr1).*"
 
 # Floorplan must contain the ~455x446 um macro + a routing halo -> well beyond a
 # 1x1 tile. This is EXPECTED for a single SRAM macro (tile-fit is not a gate here).

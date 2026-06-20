@@ -1,6 +1,11 @@
 # LibreLane config for tt_um_ds_adc (work order docs/work/07-delta-sigma-adc.md).
 # 100% standard-cell digital; the analog loop filter is OFF-CHIP (external RC).
-# Classic flow, SKY130, absolute die sized to a TT 1x1-class tile (~160x100 um).
+# Classic flow, SKY130, absolute die sized to a TT 2x1-class tile (~320x100 um).
+#
+# MEASURED (O-0, 2026-06-20): four parallel cic_decimator instances (one per OSR
+# preset, up to 15-bit accumulators) overflow a 1x1 tile — global placement aborts
+# at 167% utilization ([GPL-0301]). Lowering FP_CORE_UTIL cannot help an absolute-
+# sized die, so the die is grown to 2x1 (the documented fallback). Closes clean.
 DESIGN_NAME: tt_um_ds_adc
 
 VERILOG_FILES:
@@ -11,7 +16,7 @@ CLOCK_PORT: clk
 CLOCK_PERIOD: 20        # 50 MHz
 
 FP_SIZING: absolute
-DIE_AREA: [0, 0, 160, 100]
+DIE_AREA: [0, 0, 320, 100]
 PL_TARGET_DENSITY_PCT: 50
 
 PDK: sky130A

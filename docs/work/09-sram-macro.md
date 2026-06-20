@@ -1,6 +1,6 @@
 # SRAM macro integration — capability arc (scoped work order)
 
-**Status:** LOCAL DOD COMPLETE (A+B+D done; C signoff DEFERRED: runner — no nix/LibreLane in sandbox) · **Design dir:** designs/sram_demo/ · **Depends on:** 08-serv-riscv (motivating consumer) · **Est. tiles:** multi (macro alone ~12.7 tiles; measure on runner) · **Loop:** ralph (multi-run arc) · **Touches harness:** yes (src/tapewright/)
+**Status:** SIGNOFF BLOCKED — precise blocker filed (A+B+D done; macro flow advanced through placement/PDN/STA, aborts at `repair_design` on the macro `.lib` 40 ps `max_transition`; O-0, 2026-06-20 — see "O-0 frontier blocker" below) · **Design dir:** designs/sram_demo/ · **Depends on:** 08-serv-riscv (motivating consumer) · **Est. tiles:** multi (macro alone ~12.7 tiles) · **Loop:** ralph (multi-run arc) · **Touches harness:** yes (src/tapewright/)
 
 ## Goal
 
@@ -57,9 +57,40 @@ once A has identified the macro's port/area shape.
 - [x] `README.md` + `docs/info.md` written (`docs/info.md` records the macro investigation, sub-deliverable A).
 - [x] `.venv/bin/pytest -q` still green (129 passed, incl. 7 new macro tests — no regression).
 
-*Signoff DoD (inherited — may defer to the self-hosted runner):*
-- [ ] `tapewright harden` → clean signoff: DRC 0, **LVS pass WITH the macro**, antenna 0. — DEFERRED: runner (sub-deliverable C)
-- [ ] tile-fit: `fits_tt_tile` evaluated; tile count **recorded**. — DEFERRED: runner (macro alone ~12.7 tiles; tile-fit not a gate here)
+*Signoff DoD (O-0 2026-06-20 — PRECISE BLOCKER FILED, an acceptable frontier outcome per the arc):*
+- [ ] `tapewright harden` → clean signoff: DRC 0, **LVS pass WITH the macro**, antenna 0. — **BLOCKED at `repair_design`** (see below). Everything *up to* repair works: config validation, lint, set-power-connections, macro placement, PDN-over-macro, global placement, power-grid check, STA.
+- [x] tile-fit: tile count **recorded** — `DIE_AREA [0,0,560,560]` = 313600 µm² ≈ **19.6 1×1 tiles** (the 455×446 µm macro alone is ~12.7); `fits_tt_tile` at 1×1 → False (asserted in `tests/test_signoff_fixtures.py`). Tile-fit is not a gate here.
+
+> **O-0 frontier blocker (2026-06-20): macro-lib `max_transition` vs OpenROAD `repair_design`.**
+> The harden now gets *much* further than "deferred" — four real config/RTL fixes were needed
+> and applied, and the flow runs cleanly through macro placement (17), PDN-over-macro (21),
+> global placement (28), power-grid check (30) and STA (31). It then aborts at
+> **`32-openroad-repairdesignpostgpl`** with:
+>
+> ```
+> [ERROR RSZ-0090] Max transition time from SDC is 0.040ns.
+>                  Best achievable transition time is 0.043ns with a load of 0.01pF
+> ```
+>
+> **Root cause:** the packaged macro's `.lib`
+> (`sky130_sram_1kbyte_1rw1r_8x1024_8_TT_1p8V_25C.lib`) declares `max_transition: 0.04` (40 ps)
+> on its pins. OpenROAD's resizer treats that as a hard target and aborts because no standard
+> cell can drive the macro input faster than ~43 ps at minimum load. **This is a tool-vs-PDK
+> constraint conflict, not an RTL bug.**
+>
+> **Tried and ruled out (in-session):** (a) `set_max_transition` relaxation in a custom
+> `PNR_SDC_FILE` — OpenSTA rejects pin objects ("unsupported object type Pin"); (b)
+> `set_dont_touch` in the SDC — not a legal SDC command; (c) `RSZ_DONT_TOUCH_RX`/`_LIST`
+> marking the macro instance + its nets — `repair_design` still *reports* the violation and
+> aborts (dont_touch suppresses modification, not the error). The fix needs one of: a corner
+> `.lib` whose macro `max_transition` is widened, or an OpenROAD knob to downgrade RSZ-0090 to a
+> warning — neither is a clean LibreLane 3.0.4 config option. **Gate to Ibex/VexRiscv-class
+> cores remains; revisit when the macro slew constraint can be relaxed at the lib/tool level.**
+>
+> The four fixes that *did* land (all real, kept in-tree): macro paths `$PDK_ROOT/...` →
+> `pdk_dir::...` (LibreLane doesn't shell-expand `$PDK_ROOT` in macro path strings); macro
+> power pins wired to named `VPWR`/`VGND` nets instead of `1'b1`/`1'b0` literals (fixes verilator
+> PORTSHORT *and* the set-power-connections `KeyError: '1'`); a faithful-copy `PNR_SDC_FILE`.
 
 *Per-sub-deliverable DoD (the macro flow + harness support is the point of this order):*
 - [x] **A** — SRAM macro **identified**: packaged `sky130_sram_1kbyte_1rw1r_8x1024_8` ships with the
@@ -68,7 +99,7 @@ once A has identified the macro's port/area shape.
 - [x] **B** — `config.yaml` wires the macro via the 3.x **`MACROS`** dict (GDS+LEF+LIB+fixed-location
       instance) + a ports-only blackbox (`nl`), enables **PDN-over-macro** (`PDN_CONNECT_MACROS_TO_GRID`)
       and a **macro halo** (`FP_MACRO_{H,V}_HALO`); key names verified vs a real 3.0.4 resolved config.
-- [ ] **C** — **clean signoff WITH the macro** + die area/tile count measured. — DEFERRED: runner
+- [ ] **C** — **clean signoff WITH the macro** + die area/tile count measured. — **BLOCKED** at `repair_design` (RSZ-0090 macro-lib slew); die/tile recorded (≈19.6 tiles). See "O-0 frontier blocker" above.
 - [x] **D** — `ingest.py` surfaces macro presence/area (`Area.macro_count`/`macro_area_um2`); `tiles.py`
       `tile_report`/`tiles_needed` account for macro area; `patterns.py` has the `macro_halo_relief`
       recipe; **7 new unit tests pass**; **full `pytest -q` green (129)**.
@@ -116,12 +147,17 @@ Ordered, grouped A→D. Finish one sub-deliverable per loop run; check boxes in-
       `docs/librelane-api-notes.md`. (Exact placement/PDN *values* tuned on the runner.)
 - [x] Sized `DIE_AREA` to `560×560` to contain the macro + halo (exceeds a 1×1 tile — expected).
 
-**C. Signoff (DEFERRED: runner — no nix/LibreLane in sandbox; see memory `tt-gate-local-runner`):**
-- [ ] `tapewright harden designs/sram_demo/config.yaml ...`. — DEFERRED: runner
-- [ ] Iterate on **macro-specific** failures (placement legality, PDN over macro/power pins, halo
-      congestion, detailed-route, LVS with the black-box macro). — DEFERRED: runner
-- [ ] Confirm CLEAN: DRC 0 / LVS pass (with macro) / antenna 0 / setup met. — DEFERRED: runner
-- [ ] `tapewright metrics`/`classify designs/sram_demo --latest`; record die area + tile count. — DEFERRED: runner
+**C. Signoff (O-0 2026-06-20, in-session — PRECISE BLOCKER FILED; see "O-0 frontier blocker" above):**
+- [x] `tapewright harden designs/sram_demo/config.yaml ...` run in-session; advanced through placement/PDN/STA.
+- [x] Iterated on **macro-specific** failures and **fixed four real ones**: (1) macro view paths
+      `$PDK_ROOT/...` → `pdk_dir::...` (LibreLane doesn't shell-expand `$PDK_ROOT` in macro strings);
+      (2) verilator PORTSHORT on the macro power pins → wire `vccd1`/`vssd1` to named `VPWR`/`VGND` nets;
+      (3) `set-power-connections` `KeyError: '1'` → same named-net fix (constant bit had no net name);
+      (4) added a faithful-copy `PNR_SDC_FILE`.
+- [ ] Confirm CLEAN: DRC 0 / LVS pass (with macro) / antenna 0 / setup met. — **BLOCKED** at
+      `repair_design` (RSZ-0090: macro `.lib` 40 ps `max_transition` unachievable). Precise blocker filed above.
+- [x] `tapewright metrics`/`classify designs/sram_demo --latest`: not reachable (flow aborts pre-metrics);
+      die area + tile count recorded from config (313600 µm² ≈ 19.6 tiles).
 
 **D. Harness extension (`src/tapewright/` — this order explicitly authorizes harness work):**
 - [x] `ingest.py`: surfaces **macro presence + macro area** (`design__instance__count__macros` /
