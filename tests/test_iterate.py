@@ -296,6 +296,66 @@ def test_clean_first_run_accepts_immediately():
     assert result.iterations[0].decision == "accepted"
 
 
+# --- O-7: optional, off-by-default LEC (equivalence) gate. -------------------
+from tapewright.lec import LecResult  # noqa: E402
+
+
+def test_lec_gate_off_by_default_does_not_run():
+    # No lec_fn passed -> the equivalence gate never runs (opt-in only).
+    called = []
+
+    def lec_fn():
+        called.append(True)
+        return LecResult(equivalent=True)
+
+    result = iterate(lambda c: _ok(_clean()), base_config={}, budget=2)
+    assert result.converged is True
+    assert called == []  # gate stayed off
+
+
+def test_lec_gate_blocks_harden_on_divergence():
+    # A netlist that isn't equivalent to the RTL escalates before any harden,
+    # surfacing the distinguishing counterexample.
+    hardened = []
+
+    def run_fn(config):
+        hardened.append(config)
+        return _ok(_clean())
+
+    def lec_fn():
+        return LecResult(
+            equivalent=False, counterexample={"in_a": 0, "in_b": 1, "in_c": 0},
+            top="aoi",
+        )
+
+    result = iterate(run_fn, base_config={}, budget=3, lec_fn=lec_fn)
+
+    assert result.converged is False
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert result.iterations[0].decision == "lec_failed"
+    assert "in_b=1" in result.iterations[0].rationale
+    assert hardened == []  # never hardened a divergent netlist
+
+
+def test_lec_gate_inconclusive_also_escalates():
+    def lec_fn():
+        return LecResult(equivalent=None, error="yosys exited 1")
+
+    result = iterate(lambda c: _ok(_clean()), base_config={}, budget=2, lec_fn=lec_fn)
+    assert result.converged is False
+    assert result.iterations[0].decision == "lec_failed"
+    assert "inconclusive" in result.iterations[0].rationale
+
+
+def test_lec_gate_equivalent_then_hardens():
+    result = iterate(
+        lambda c: _ok(_clean()), base_config={}, budget=3,
+        lec_fn=lambda: LecResult(equivalent=True),
+    )
+    assert result.converged is True
+    assert result.iterations[-1].decision == "accepted"
+
+
 def test_iteration_captures_run_dir_and_report_path(tmp_path):
     rd = tmp_path / "runs" / "RUN_x"
     rp = rd / "report.md"

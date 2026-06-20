@@ -1,0 +1,14 @@
+{
+  "_comment": "Stimulus + DUT params for each captured RTL stream (Arc O-3 co-sim gate). bit[n] = 1 iff (n % period) < ones.",
+  "n": 2, "r": 32, "m": 1, "in_w": 1, "nsamples": 4000,
+  "tone":  {"period": 4, "ones": 3},
+  "full":  {"period": 1, "ones": 1},
+  "streams": {
+    "clean":        {"file": "clean.stream.txt",        "stimulus": "tone"},
+    "mutant_a":     {"file": "mutant_a_decim.stream.txt","stimulus": "tone", "fault": "wrong decimation factor R->R/2"},
+    "mutant_b":     {"file": "mutant_b_lsb.stream.txt",  "stimulus": "tone", "fault": "1-LSB rounding (+1 on every output)"},
+    "clean_full":   {"file": "clean_full.stream.txt",    "stimulus": "full"},
+    "mutant_c":     {"file": "mutant_c_sat.stream.txt",  "stimulus": "full", "fault": "ACC_W one bit short -> overflow wraps (no saturation)"},
+    "ds_adc_clean": {"file": "ds_adc_clean.stream.txt",  "stimulus": "ds_modulator(level=0.7), R=32 (osr_sel=1)"}
+  }
+}

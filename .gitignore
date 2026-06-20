@@ -28,8 +28,10 @@ results.xml
 *.fst
 dump.*
 
-# Ralph loop session state (per-session, never commit)
+# Claude Code local/transient state (per-machine, never commit)
 .claude/ralph-loop.local.md
+.claude/settings.local.json
+.claude/worktrees/
 
 # Editor / OS
 .vscode/
