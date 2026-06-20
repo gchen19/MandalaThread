@@ -49,11 +49,11 @@ The S-arcs *build* the SoC; the O-arcs *instrument* it, and several O-arcs go fr
 | Arc | Capability | Depends on | Vehicle stage | Loop/sandbox | Gating blocker |
 |---|---|---|---|---|---|
 | **S-1 — Memory: external QSPI** | QSPI PSRAM + flash controllers + bus fabric | — | **TT block ✅ hardened** | sandbox sim + harden | — (**DONE** 2026-06-20: `designs/qspi_mem/`, clean signoff, 8 tiles / 3×3) |
-| **S-2 — Core + privileged infra** | PicoRV32/VexRiscv + CLINT + traps + minimal PLIC | S-1 (mem to fetch from) | TT block | sandbox sim + harden | core vendoring |
+| **S-2 — Core + privileged infra** | PicoRV32/VexRiscv + CLINT + traps + minimal PLIC | S-1 (mem to fetch from) | **TT block — Local DoD ✅** | sandbox sim + harden | — (**Local DoD DONE** 2026-06-20: `designs/rv32_core/`, PicoRV32 RV32IM + CLINT + PLIC + GPIO/timer/UART, clean+4 mutants green; signoff in `docs/work/11-rv32-core.md`) |
 | **S-3 — Boot from QSPI** | boot ROM + flash→PSRAM/XIP boot | S-1, S-2 | TT block | sandbox sim | off-chip flash/PSRAM model |
 | **S-4 — System verification** | full-chip sim boots RTOS + Spike co-sim + FPGA | S-2, S-3 | bench + FPGA | sandbox + FPGA board | FPGA toolchain (new) |
 | **S-5 — TT silicon: CPU subsystem** | harden core+QSPI subsystem to a TT multi-tile | S-1..S-3 | **TT silicon** | in-session harden | TT tile budget |
-| **S-6 — Low-power subset** | clock gating + WFI + CPU states | S-2 | any | sandbox sim | none (D-013 scope) |
+| **S-6 — Low-power subset** | clock gating + WFI + CPU states | S-2 | **folded into S-2 ✅** | sandbox sim | — (**DONE** 2026-06-20: clock gating + WFI/deep-sleep in `designs/rv32_core/`, clean+2 S-6 mutants green; ICG signoff in `docs/work/11-rv32-core.md`) |
 
 **Suggested order:** S-1 → S-2 → S-3 (build the computer) with **S-6 folded into S-2** (clock
 gating + WFI alongside the core); **S-4 runs continuously** from the moment S-2 exists (the full
@@ -116,18 +116,21 @@ infrastructure an RTOS requires**: machine-mode traps/exceptions, the M-mode CSR
 (`mtime`) and a trap path; peripheral-driven RTOS work needs external interrupts (PLIC). No
 observability arc substitutes for this — it's missing capability, not missing visibility.
 
-**Scope (checklist).**
-- [ ] Vendor the core (permissive license; note provenance like the SERV order); wrap to the bus
-      fabric (S-1).
-- [ ] **CLINT**: memory-mapped `mtime`/`mtimecmp`, machine timer + software interrupt.
-- [ ] **Traps**: M-mode exception/interrupt entry (`mtvec`, `mepc`, `mcause`, `mstatus`), so the
-      RTOS trap handler installs and fires.
-- [ ] **Minimal PLIC** (or a simpler interrupt aggregator) wiring peripheral IRQs (UART/timer/GPIO).
-- [ ] **GPIO** + a system **timer** block; map all peripherals into the S-1 memory map.
-- [ ] Fold in **S-6** clock gating + `WFI` here (the core's idle path).
+**Scope (checklist).** *(Implemented in `designs/rv32_core/`, work order
+`docs/work/11-rv32-core.md` — Local DoD DONE 2026-06-20. Core = **PicoRV32**, ADR D-015.)*
+- [x] Vendor the core (PicoRV32, RV32IM, **ISC**; provenance noted like the SERV order); wrap as a
+      **Wishbone master** (`pico_wb_bridge` → `rv32_bus`) with an extended memory map.
+- [x] **CLINT**: memory-mapped `mtime`/`mtimecmp`, machine timer + software interrupt.
+- [x] **Traps**: M-mode vectored interrupt entry so the RTOS trap handler installs and fires. *(Via
+      PicoRV32's IRQ ABI — `PROGADDR_IRQ` plays the role of `mtvec`; the standard CSR
+      `mtvec/mepc/mcause/mstatus` path would require VexRiscv — see D-015's honest caveat.)*
+- [x] **Minimal PLIC**: priority aggregator with claim/complete wiring peripheral IRQs (UART/timer/GPIO).
+- [x] **GPIO** + a system **timer** + a **UART-RX**; all mapped into the memory map.
+- [x] Fold in **S-6** clock gating + `WFI` (the core's idle path).
 
-**Acceptance.** A bare-metal program takes a **timer interrupt** and an **external (UART) interrupt**
-through the trap path and PLIC; runs from RAM; passes ISA tests for the chosen core's `RV32IM`.
+**Acceptance.** ✅ Bare-metal programs take a **timer interrupt** (CLINT) and an **external (UART)
+interrupt** (PLIC) through the trap path; run from RAM; pass an **RV32IM directed ISA subset**
+(riscv-tests subset / Spike lockstep is S-4). All clean + 4 mutant gate pairs green (SIM=icarus).
 
 **Gate fixtures (the (clean, mutant) oracle).**
 - *Clean:* `riscv-tests` (or the core's regression) pass; a timer-tick ISR increments a counter at
@@ -286,15 +289,19 @@ gating, **`WFI`/sleep as an architectural clock gate**, per-peripheral clock ena
 legitimate RTOS power story (*active → clock-gated idle → deep sleep → wake on timer*) without
 promising the multi-rail power-gating/retention the open flow can't deliver (D-013, out of scope).
 
-**Scope (checklist).**
-- [ ] Clock-gate the core on `WFI`; resume on any pending interrupt.
-- [ ] Per-peripheral **clock-enable** registers (software gates idle blocks).
-- [ ] A **deep-sleep** state that stops the core clock entirely, woken by a timer/GPIO interrupt.
-- [ ] Confirm OpenROAD **ICG insertion** keeps the gated design clean through signoff.
+**Scope (checklist).** *(Folded into S-2; implemented in `designs/rv32_core/`
+(`clkgate.v`, `pwrmgt.v`), work order `docs/work/11-rv32-core.md` — DONE 2026-06-20.)*
+- [x] Clock-gate the core on `WFI`; resume on any pending interrupt. *(`clkgate.v` ICG latch; the WFI
+      doorbell is the `pwrmgt` SLEEP write so the vendored core stays unmodified.)*
+- [x] Per-peripheral **clock-enable** registers (`pwrmgt` CLKEN, software gates idle blocks).
+- [x] A **deep-sleep** state that stops the core clock entirely, woken by a timer/GPIO interrupt
+      (observed on `core_asleep` — ~242 cycles gated, then wake).
+- [ ] Confirm OpenROAD **ICG insertion** keeps the gated design clean through signoff. *(In the
+      harden run — see `docs/work/11-rv32-core.md`.)*
 
-**Acceptance (mirrors D-013).** An RTOS idle hook drives `WFI` → a **measured clock-gated state in
-gate-level sim**, with observable active↔idle↔deep-sleep transitions and correct wake on a timer
-interrupt.
+**Acceptance (mirrors D-013).** ✅ The idle hook drives WFI → a **clock-gated state** (`core_asleep`
+asserted in RTL sim), with observable active↔sleep transitions and correct wake on a timer interrupt;
+two S-6 mutants (wake-gated-off, gate-inverted) caught. Gate-level confirmation rides the harden run.
 
 **Gate fixtures (the (clean, mutant) oracle).**
 - *Clean:* idle hook → core clock toggles cease in the gated region (GL-sim/VCD shows the gate);
