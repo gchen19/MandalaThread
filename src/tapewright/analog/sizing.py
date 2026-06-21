@@ -116,7 +116,17 @@ DEVICE_SIZE_BOOST = SizingRecipe(
     params=["nx"],
 )
 
-SIZING_RECIPES: list[SizingRecipe] = [GAIN_BOOST, DEVICE_SIZE_BOOST]
+GAIN_LENGTH_BOOST = SizingRecipe(
+    name="lengthen_for_gain",
+    description="Low gain → longer channel length to raise output resistance / intrinsic gain.",
+    detects=_gain_miss_with_knob("l_dev"),
+    propose=_scale_knob("l_dev", 1.5),
+    rationale="Intrinsic gain gm/gds rises with channel length (gds ∝ 1/L). "
+    "Conservative 1.5x step.",
+    params=["l_dev"],
+)
+
+SIZING_RECIPES: list[SizingRecipe] = [GAIN_BOOST, DEVICE_SIZE_BOOST, GAIN_LENGTH_BOOST]
 
 
 def match_recipes(result: AnalogResult) -> list[SizingRecipe]:
