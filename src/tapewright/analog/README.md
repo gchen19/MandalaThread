@@ -54,9 +54,16 @@ env/host); set `use_nix=False` when it's already on PATH.
   tunes the Miller cap `c_c` to PM ≥ 60° across mos_ss/tt/ff (worst-corner PM 29→63° via
   `compensate_phase_margin`, gain held ≥ 40 dB) — open-loop AC via a DC-feedback testbench.
   Adds a non-gain (stability) spec + the `c_c` recipe; the recipe detector is now metric-generic.
-- A Pareto `optimize` frontier (mirror `optimize` on the digital side).
+- ✅ **A Pareto `optimize` frontier** (`optimize.py`, mirrors `tapewright.optimize`) — sweep
+  device params, keep spec-clean points, report the non-dominated frontier + best per
+  objective. Proven live in `spikes/analog-a1-miller-ota/optimize_miller.py`: the UGBW-vs-PM
+  trade curve (Cc 2→16 pF, 19.4→2.7 MHz vs 47→68°).
 - Validate sizing tuning on a process → add it to a recipe's `validated_pdks` (until then
   every proposal carries a caveat — see `sizing.recipe_caveat`).
+
+The A1 module set is now the full analog mirror of the digital flow: `models` / `ingest` /
+`flow` / `sizing` / `loop` / `corners` / `optimize`. **A3** (mixed-signal full-chip LVS) is
+the next A-track increment.
 
 CI-locked by `tests/test_analog_{models,ingest,flow,sizing}.py` (all ngspice-free). The A0
 spike that proved the pipeline lives at `spikes/analog-a0/`.

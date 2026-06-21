@@ -38,11 +38,35 @@ DC equilibrium) and opens it at AC; a 1 TF cap grounds the feedback input at AC.
 frequency (ngspice `vp()` is radians, converted in the deck). PSP-103 OSDI models load via a
 `.spiceinit` the driver writes beside the netlist.
 
+## Pareto frontier (`optimize_miller.py`)
+
+Beyond *closing* a phase-margin spec, `optimize_analog` sweeps `Cc` and reports the **Pareto
+frontier** of the classic Miller trade — UGBW vs phase margin — among spec-clean points
+(gain ≥ 40 dB, PM ≥ 45°). Nominal corner, live PSP-103 sims (`result_pareto.json`):
+
+| Cc (pF) | UGBW | phase margin | gain |
+|---|---|---|---|
+| 2.0 | 19.38 MHz | 47.4° | 49.2 dB |
+| 3.0 | 13.55 MHz | 54.6° | 49.2 dB |
+| 4.0 | 10.36 MHz | 58.5° | 49.2 dB |
+| 6.0 | 7.02 MHz | 62.6° | 49.2 dB |
+| 8.0 | 5.30 MHz | 64.7° | 49.2 dB |
+| 12.0 | 3.55 MHz | 66.8° | 49.2 dB |
+| 16.0 | 2.67 MHz | 67.9° | 49.2 dB |
+
+Every point is non-dominated (each Cc buys phase margin by giving up UGBW) → the frontier *is*
+the trade curve. `best UGBW` = Cc 2 pF (19.4 MHz); `best PM` = Cc 16 pF (67.9°). Cc = 1/1.5 pF
+fall below the PM floor and are excluded. This is the design choice a human picks from — the
+loop closes a point, `optimize` shows the whole trade.
+
 ## Run it
 
 ```bash
-bash spikes/analog-a1-miller-ota/run.sh   # needs OSDI models compiled (see ../analog-a1-mos-ota); ngspice via nix
+bash spikes/analog-a1-miller-ota/run.sh                  # close a PM spec (sizing loop)
+python3 spikes/analog-a1-miller-ota/optimize_miller.py   # the UGBW-vs-PM Pareto frontier
 ```
+
+Needs OSDI models compiled (see `../analog-a1-mos-ota`); ngspice via nix.
 
 The loop/recipe/fan-out logic is CI-locked ngspice-free in `tests/test_analog_*`
 (`test_phase_margin_recipe_matches_on_cc_knob` covers the new recipe); this demo is the live
