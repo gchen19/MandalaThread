@@ -42,7 +42,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | Arc | Theme | Status | Loop-suitable? | Gating blocker |
 |---|---|---|---|---|
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
-| **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ☐ not started | Code yes; live GF180 run needs PDK | **GF180/IHP PDKs installed** (live LibreLane now runs in-session — host nix daemon, 2026-06-17) |
+| **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env (now reachable in-session via `nix-shell`) |
 | **4 — Analog / IHP BiCMOS** | Scope beyond digital | ☐ not started | Research spike only | Needs a spec amendment (new ADR); large |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
@@ -83,7 +83,25 @@ and then **must stop and declare the human-submit blocker**.
 
 ---
 
-## Arc 2 — Live multi-PDK validation (flip the P4b `validated` flags)
+## Arc 2 — Live multi-PDK validation (flip the P4b `validated` flags) — ✅ DONE (2026-06-20)
+
+**Outcome.** Both fallback PDKs hardened **clean, live** through the real LibreLane 3.0.4
+flow and were promoted `validated=True`, each locked by a golden regression
+(`tests/test_pdk_validation.py`, parametrized over both):
+- **GF180MCU** (#57) — `designs/gf180_demo` clean: DRC/LVS/antenna 0, 177 inst, 86% util;
+  ciel PDK `54435919abffb937387ec956209f9cf5fd2dfbee`.
+- **IHP SG13G2** (#58) — `designs/ihp_demo` clean first-pass: DRC/LVS/antenna 0, 194 inst,
+  71% util; ciel PDK `c4b8b4e5e7a05f375cca3815d51b3a37721fbf5c`.
+
+Harness fix shipped en route: `tapewright harden` now passes LibreLane's `--pdk` flag (in
+ciel mode the PDK *family* is resolved from `--pdk`, default `sky130A`, so a non-sky130
+config alone failed "The PDK <x> was not found"). Honesty held: recipe `validated_pdks`
+stays `("sky130",)` — both demos closed first-pass, so no *recovery* recipe was exercised;
+recipes still emit a per-PDK re-tune caveat. The only multi-PDK item left is a close on
+**physical hardware** (a GF180/IHP shuttle), tracked separately as **#59**. See
+`docs/multi-pdk-validation.md` (all stages ✅) and D-010.
+
+<details><summary>Original plan (for reference)</summary>
 
 **Goal.** Harden a design **clean, live** on GF180MCU (and ideally IHP SG13G2) through the
 real LibreLane flow, then turn `PdkProfile.validated` `False → True` for that PDK and re-tune
@@ -121,6 +139,8 @@ the live result and flips the flags.
 `--completion-promise "gf180mcu hardens clean live and is marked validated with a regression"`.
 
 **Effort.** Medium; gated on environment.
+
+</details>
 
 ---
 
@@ -237,8 +257,8 @@ These are independent, but a sensible order if doing several:
 1. **Arc 5 (release)** — cheapest, fully loopable, leaves the repo in a citable state.
 2. **Arc 1 (silicon)** — deadline-driven (2026-09-07); start early because of the human
    submit + payment lead time.
-3. **Arc 2 (live multi-PDK)** — live flow runs in-session now; what's left is installing the
-   GF180/IHP PDKs. Unblocks Arc 4.
+3. ~~**Arc 2 (live multi-PDK)**~~ — ✅ **done 2026-06-20** (GF180MCU #57 + IHP SG13G2 #58);
+   digital IHP is now proven, which unblocks Arc 4. Physical-shuttle close tracked as #59.
 4. **Arc 3 (in-process Steps)** — independent architectural depth; do when in-env time is
    available.
 5. **Arc 4 (analog/IHP)** — last; depends on Arc 2 proving digital IHP and on an ADR.
