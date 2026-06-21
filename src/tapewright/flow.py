@@ -132,10 +132,18 @@ class LibreLaneRunner:
     def design_dir(self) -> Path:
         return self.base_config_path.parent
 
-    def _command(self, cfg_path: Path) -> list[str]:
+    def _command(self, cfg_path: Path, pdk: Optional[str] = None) -> list[str]:
         inner = ["librelane", str(cfg_path), *self.extra_args]
         if self.pdk_root:
             inner += ["--pdk-root", str(self.pdk_root)]
+        # In ciel mode (LibreLane's default) the PDK *family* is resolved from the
+        # `--pdk` flag, not the config's `PDK` key: ciel uses it to pick which
+        # versioned PDK dir becomes PDK_ROOT, then the config's `PDK` is looked up
+        # *under* that dir. They must agree, or the lookup lands in the wrong
+        # family's tree ("The PDK <x> was not found"). LibreLane's `--pdk` default
+        # is `sky130A`, so non-sky130 configs MUST pass `--pdk` explicitly.
+        if pdk:
+            inner += ["--pdk", pdk]
         if self.use_nix:
             if not self.librelane_repo:
                 raise ValueError("use_nix=True requires librelane_repo")
@@ -149,7 +157,7 @@ class LibreLaneRunner:
         write_config(config, cfg_path)
         cwd = self.librelane_repo if self.use_nix else self.design_dir
         proc = subprocess.run(
-            self._command(cfg_path),
+            self._command(cfg_path, pdk=config.get("PDK")),
             cwd=str(cwd) if cwd else None,
             capture_output=True,
             text=True,

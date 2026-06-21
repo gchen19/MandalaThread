@@ -21,9 +21,11 @@ def test_resolve_family_accepts_pdk_names_and_families():
     assert pdk.resolve_family("") is None
 
 
-def test_only_sky130_is_validated():
+def test_validated_pdks():
+    # sky130 (the original) and gf180mcu (live close captured — Arc 2,
+    # tests/test_pdk_validation.py) are proven; ihp-sg13g2 is still unvalidated.
     assert pdk.is_validated("sky130A") is True
-    assert pdk.is_validated("gf180mcuD") is False
+    assert pdk.is_validated("gf180mcuD") is True
     assert pdk.is_validated("ihp-sg13g2") is False
     assert pdk.is_validated("unknown") is False
     # every profile is internally consistent
@@ -67,9 +69,15 @@ def test_no_warning_on_validated_pdk():
     assert pdk_recipe_warnings(_congested_run(None)) == []
 
 
-def test_warning_on_unvalidated_pdk():
-    warns = pdk_recipe_warnings(_congested_run("gf180mcuD"))
-    assert warns and any("gf180mcu" in w and "congestion_lower_util" in w for w in warns)
+def test_warning_on_recipe_unvalidated_pdk():
+    # A recipe's *tuning* is sky130-proven only, independent of whether the PDK
+    # itself hardens clean. gf180mcu is a validated PDK (live close captured), yet
+    # its recovery recipes were never exercised there (the demo closed first-pass),
+    # so a per-recipe re-tune caveat still fires — keeping recipe_pdk_warning honest.
+    for unproven in ("gf180mcuD", "ihp-sg13g2"):
+        warns = pdk_recipe_warnings(_congested_run(unproven))
+        family = pdk.resolve_family(unproven)
+        assert warns and any(family in w and "congestion_lower_util" in w for w in warns)
 
 
 def test_warning_on_unknown_pdk():

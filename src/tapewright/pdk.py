@@ -79,10 +79,15 @@ KNOWN_PDKS: dict[str, PdkProfile] = {
         pdk_root_subdir="gf180mcuD",
         std_cell_library="gf180mcu_fd_sc_mcu7t5v0",
         gl_verilog_sources=_paired_gl("gf180mcuD", "gf180mcu_fd_sc_mcu7t5v0"),
-        validated=False,
+        validated=True,
         tt_shuttle=None,
-        notes="D-009 fallback; officially LibreLane-supported. Gate-level sources "
-        "follow the open_pdks layout but are not yet run end-to-end here.",
+        notes="D-009 fallback; officially LibreLane-supported. Proven live: "
+        "gf180_demo hardens clean (DRC/LVS/antenna 0, signoff clean) on GF180MCU "
+        "via LibreLane 3.0.4 + ciel PDK 54435919abffb937387ec956209f9cf5fd2dfbee "
+        "(regression: tests/test_pdk_validation.py). Recipe *recovery* tuning is "
+        "still sky130-only (the demo closed on the first pass, so no recovery "
+        "recipe was exercised here) — recipes therefore still emit a per-PDK "
+        "re-tune caveat on gf180mcu; see patterns.validated_pdks.",
     ),
     "ihp-sg13g2": PdkProfile(
         family="ihp-sg13g2",

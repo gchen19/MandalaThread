@@ -131,9 +131,14 @@ gate-level cell models the cocotb `gl_test` needs, and (b) whether a recipe's nu
 *tuning* has been **proven** on that PDK. So recipes carry `validated_pdks` (default
 `("sky130",)`) and the harness **surfaces a caveat but never blocks** when applying a
 recipe off its validated PDK (conservative + auditable, per the roadmap principles).
-Only sky130 is `validated=True` (D-008/D-009); GF180/IHP profiles follow the
-open_pdks/ciel `libs.ref/<scl>/verilog/` layout but are flagged best-effort until run
-end-to-end on hardware.
+sky130 is `validated=True` (D-008/D-009) and **GF180MCU is now `validated=True`** as of
+the Arc 2 live close (2026-06-20, below); **IHP SG13G2** still follows the
+open_pdks/ciel `libs.ref/<scl>/verilog/` layout but is flagged best-effort until run
+end-to-end. Note the two scopes stay distinct: the *PDK* `validated` flag means a clean
+live close was proven, while each *recipe's* `validated_pdks` tracks whether its numeric
+recovery tuning was exercised there — GF180 closed first-pass (no recovery recipe ran),
+so recipes still emit a per-PDK re-tune caveat on gf180mcu even though the PDK is
+validated.
 
 Alternatives rejected: (1) **per-PDK recipe tables** — premature; the variables don't
 change, only the tuning, so a flag is cheaper and honest. (2) **block on unvalidated
@@ -144,6 +149,18 @@ trajectory / `classify` output preserves auditability without a dead end.
 against the open_pdks PDK layout. Locked in by `tests/test_pdk.py`,
 `tests/test_iterate.py::test_second_pdk_converges_through_same_loop`, and the
 `designs/gf180_demo/` config.)*
+
+**Live GF180MCU close (2026-06-20, Arc 2).** `gf180_demo` (`gf180_counter`) hardened
+**clean live** through the real LibreLane flow on GF180MCU: DRC 0, LVS clean, antenna 0,
+setup/hold met across all PVT corners; 177 instances, 86% util. Toolchain: **LibreLane
+3.0.4**; **GF180 PDK via ciel `54435919abffb937387ec956209f9cf5fd2dfbee`** (the hash
+LibreLane 3.0.4 pins in `pdk_hashes.yaml`). The golden `tests/fixtures/gf180_demo_metrics.json`
+arms `tests/test_pdk_validation.py`, which asserts the close is clean *and* that
+`pdk.is_validated("gf180mcuD")` flipped to `True` with it. A harness bug surfaced and was
+fixed here: `tapewright harden` now passes LibreLane's `--pdk` flag (in ciel mode the PDK
+*family* is resolved from `--pdk`, defaulting to `sky130A`, so a non-sky130 config alone
+landed the lookup in the wrong family's tree — "The PDK gf180mcuD was not found"). Close on
+*hardware* (a GF180 shuttle) remains future work.
 
 ---
 
