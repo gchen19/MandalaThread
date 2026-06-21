@@ -44,7 +44,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env (now reachable in-session via `nix-shell`) |
-| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ☐ not started | Research spike only | Needs a spec amendment (new ADR); large |
+| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ◑ A0 spike done (2026-06-20) | Research spike only | ADR ratification (D-011) + spec §7 amendment — maintainer decision |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
 ---
@@ -194,13 +194,16 @@ strength is BiCMOS/analog/RF. This is a genuine scope expansion, not a feature �
 starts as research and a decision, not code.
 
 **Scope (checklist).**
-- [ ] **Spike first:** what does an open analog/mixed-signal flow on SG13G2 look like
-      (tools, signoff, what "clean" means)? What of TapeWright's model/ingest/recipes
-      survives, and what's net-new?
-- [ ] Write an ADR (D-011) deciding in/out and the shape if in. Amend spec §7 if scope
-      changes.
-- [ ] *(only if accepted)* a thin proof: ingest one analog run's structured surfaces into
-      a typed view; no recipe/judgment work until the model exists.
+- [x] **Spike first (A0):** open SG13G2 analog flow surveyed; `spikes/analog-a0/` runs a
+      headless **ngspice** sim and ingests its `meas` output into a typed `AnalogResult`
+      (proves the structured-data discipline transfers). Env findings recorded there
+      (ngspice via `nix shell nixpkgs#ngspice`; IHP ships ngspice models incl. the SiGe
+      **HBT**; MOS = PSP-103/OSDI → A1). CI-locked by `tests/test_analog_a0_spike.py`.
+- [x] ADR drafted (D-011, A0–A5 phasing in `docs/mixed-signal-analog-rf.md`). **Remaining:**
+      ratify D-011 Provisional → Accepted + amend spec §7 — a maintainer decision the A0
+      spike now has the evidence for.
+- [ ] *(only if accepted)* A1: promote the A0 parser into `src/tapewright/analog/` with the
+      real typed `models` + a `flow` SPICE wrapper; size a Miller OTA across corners.
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.

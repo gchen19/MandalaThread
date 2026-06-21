@@ -173,8 +173,19 @@ strength stays out of scope (spec §7, D-011).
 ---
 
 ## D-011 — Analog / mixed-signal / RF is an opt-in *assist* extension, never auto-layout
-**Status:** Provisional (2026-06-15) · resolves the D-009 "revisit if TapeWright extends to
-analog" trigger · **Affects:** §7, a future A-track roadmap, `docs/mixed-signal-analog-rf.md`
+**Status:** Provisional (2026-06-15) · **A0 spike done 2026-06-20, awaiting maintainer
+ratification** · resolves the D-009 "revisit if TapeWright extends to analog" trigger ·
+**Affects:** §7, a future A-track roadmap, `docs/mixed-signal-analog-rf.md`
+
+> **A0 evidence (2026-06-20, backlog Arc 4).** The concrete first step this ADR asked for is
+> done: `spikes/analog-a0/` runs a headless **ngspice-45** sim and ingests its `meas` output
+> into a typed `AnalogResult` (RC low-pass: f_3db 997.6 Hz vs 1 kHz target, DC gain ~0 dB,
+> −3.01 dB at fc → `clean: true`), proving TapeWright's raw-text→typed-model→JSON discipline
+> transfers to the analog SPICE flow. Env: ngspice via `nix shell nixpkgs#ngspice` (absent
+> from the LibreLane env/host); IHP ships ngspice models incl. the SiGe **HBT**; IHP MOS is
+> PSP-103/OSDI (an A1 task). CI-locked by `tests/test_analog_a0_spike.py` (ngspice-free).
+> **This is the evidence to ratify Provisional → Accepted and amend spec §7; that flip is a
+> maintainer decision, deliberately not taken unilaterally.** Recommendation: ratify, then A1.
 
 **Decision.** If TapeWright extends past digital, it does so as an **opt-in extension that
 *assists* analog / mixed-signal / RF** — orchestrating open **simulation** (ngspice / Xyce,

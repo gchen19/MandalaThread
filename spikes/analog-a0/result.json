@@ -1,0 +1,29 @@
+{
+  "analysis": "ac",
+  "measurements": {
+    "gain_dc_db": {
+      "value": -4.34295e-06,
+      "unit": "dB"
+    },
+    "f_3db": {
+      "value": 997.6272,
+      "unit": "Hz"
+    },
+    "gain_at_fc": {
+      "value": -3.0103,
+      "unit": "dB"
+    }
+  },
+  "expected": {
+    "f_3db": 1000.0,
+    "gain_dc_db": 0.0,
+    "gain_at_fc": -3.0
+  },
+  "tol_pct": 5.0,
+  "checks": {
+    "f_3db": true,
+    "gain_dc_db": true,
+    "gain_at_fc": true
+  },
+  "clean": true
+}
