@@ -125,6 +125,61 @@ period is **not** a metric — pull `CLOCK_PERIOD` from `resolved.json`.
   `tapewright.flow`). Custom-Step import was verified via `PYTHONPATH=src` inside
   the nix-shell.
 
+---
+
+## 5. In-process Flow path (Arc 3) — VERIFIED LIVE 2026-06-21
+
+> Read off a real in-process Classic run of `tt_um_tapewright_pwm` inside the
+> nix-shell (`tapewright.inprocess.InProcessRunner`). This is the API
+> `tapewright.inprocess` is built on; re-verify if the pinned version bumps.
+
+**Flow factory.** `Flow.factory` is a registry with `.get(name)`, `.list()`,
+`.register()`. `Flow.factory.list()` → `['Optimizing', 'Classic', 'VHDLClassic',
+'Chip', 'OpenInKLayout', 'OpenInOpenROAD', 'OpenInMagic', 'SynthesisExploration']`.
+`Flow.factory.get("Classic")` → `librelane.flows.classic.Classic` (a `SequentialFlow`).
+
+**Construction.** `Flow.__init__(self, config, *, name=None, pdk=None, pdk_root=None,
+scl=None, pad=None, design_dir=None, config_override_strings=None)`. `config` may be a
+dict or a path; when it isn't a `Config`, `__init__` calls `Config.load(...)`. So:
+
+```python
+Classic = Flow.factory.get("Classic")
+flow = Classic(config_dict, pdk="sky130A", pdk_root=PDK_ROOT, design_dir=design_dir)
+state = flow.start(tag="…")        # -> State; raises on step/flow failure
+run_dir = flow.run_dir             # the RUN_*/tag directory
+```
+
+**Injecting Steps.** `Classic.Steps` is a list of 80 Step *classes*.
+`Flow.__init__` does `self.Steps = self.Steps.copy()` (breaks the global ref), so
+subclassing with an extended `Steps` is safe:
+
+```python
+class TapeWrightClassic(Classic):
+    Steps = [*Classic.Steps, MetricAnnotation, TileFitGate]
+```
+
+Appending puts the custom Steps *after* signoff, so they see the final metrics
+(die area, timing) in their incoming `State`. Verified: the 82-step pipeline ran
+clean and both `tapewright__annotation` and `tapewright__tile_*` metrics landed in
+`final/metrics.json` → `RunMetrics.raw` (`tapewright__prior_metric_count` = 307,
+confirming the Step read prior State metrics).
+
+**Step failure.** `from librelane.steps import StepError` (subclass of
+`RuntimeError`; `StepException` subclasses it). Raising it from a Step's `run`
+aborts the flow — that's how `TileFitGate(enforce=True)` fails a tile overrun.
+
+**PDK root gotcha (in-process ≠ CLI).** The `librelane` *CLI* accepts
+`--pdk-root ~/.ciel` and runs ciel to resolve the versioned PDK dir. The
+in-process `Config.load(pdk_root=…)` does **not** run that resolution — it wants the
+dir that *directly* contains the PDK family, i.e. the versioned path
+`~/.ciel/ciel/sky130/versions/<open_pdks_hash>` (which holds `sky130A/`). Passing
+the bare `~/.ciel` raises `InvalidConfig: The PDK sky130A was not found`.
+
+**`flow.start()` return.** `start(with_initial_state=None, tag=None, last_run=False,
+…, overwrite=False, **kwargs) -> State`. We don't rely on the return value:
+`InProcessRunner` reads `flow.run_dir` (falling back to `ingest.find_latest_run`)
+and ingests `final/metrics.json` — the same path the subprocess runner uses.
+
 ## Macro / SRAM keys (verified for order 09, sram_demo)
 
 Verified by name against a real LibreLane 3.0.4 resolved config
