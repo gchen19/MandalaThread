@@ -1,0 +1,147 @@
+{
+  "converged": true,
+  "steps": [
+    {
+      "index": 0,
+      "measurements": {
+        "gain_db": 26.44439,
+        "ugbw": 21010230.0
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "boost_input_pair_gain (advisory)",
+      "params": {
+        "w_input": 1.0
+      },
+      "param_changes": {
+        "w_input": 1.5,
+        "w_input_scale": 1.5
+      },
+      "rationale": "Gain \u221d gm\u00b7Rout; widening the input pair raises gm. Conservative 1.5x step.",
+      "caveats": [
+        "boost_input_pair_gain: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 1,
+      "measurements": {
+        "gain_db": 29.96621,
+        "ugbw": 31518660.0
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "boost_input_pair_gain (advisory)",
+      "params": {
+        "w_input": 1.5,
+        "w_input_scale": 1.5
+      },
+      "param_changes": {
+        "w_input": 2.25,
+        "w_input_scale": 1.5
+      },
+      "rationale": "Gain \u221d gm\u00b7Rout; widening the input pair raises gm. Conservative 1.5x step.",
+      "caveats": [
+        "boost_input_pair_gain: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 2,
+      "measurements": {
+        "gain_db": 33.48804,
+        "ugbw": 47311310.0
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "boost_input_pair_gain (advisory)",
+      "params": {
+        "w_input": 2.25,
+        "w_input_scale": 1.5
+      },
+      "param_changes": {
+        "w_input": 3.375,
+        "w_input_scale": 1.5
+      },
+      "rationale": "Gain \u221d gm\u00b7Rout; widening the input pair raises gm. Conservative 1.5x step.",
+      "caveats": [
+        "boost_input_pair_gain: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 3,
+      "measurements": {
+        "gain_db": 37.00986,
+        "ugbw": 70989010.0
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "boost_input_pair_gain (advisory)",
+      "params": {
+        "w_input": 3.375,
+        "w_input_scale": 1.5
+      },
+      "param_changes": {
+        "w_input": 5.0625,
+        "w_input_scale": 1.5
+      },
+      "rationale": "Gain \u221d gm\u00b7Rout; widening the input pair raises gm. Conservative 1.5x step.",
+      "caveats": [
+        "boost_input_pair_gain: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 4,
+      "measurements": {
+        "gain_db": 40.53169,
+        "ugbw": 106458900.0
+      },
+      "checks": {
+        "gain_db": true
+      },
+      "clean": true,
+      "decision": "accepted",
+      "params": {
+        "w_input": 5.0625,
+        "w_input_scale": 1.5
+      },
+      "param_changes": {},
+      "rationale": "spec met across the analysis.",
+      "caveats": []
+    }
+  ],
+  "final": {
+    "measurements": {
+      "gain_db": {
+        "value": 40.53169,
+        "unit": "dB"
+      },
+      "ugbw": {
+        "value": 106458900.0,
+        "unit": ""
+      }
+    },
+    "spec": "ota_gain",
+    "provenance": {
+      "pdk": "ihp-sg13g2",
+      "simulator": "ngspice",
+      "corner": "worst-case",
+      "analysis": "ac",
+      "netlist": "/home/user/TapeWright/spikes/analog-a1-ota/tmpnwcscixj.spice",
+      "config_snapshot": {
+        "w_input": 5.0625,
+        "w_input_scale": 1.5
+      }
+    },
+    "checks": {
+      "gain_db": true
+    },
+    "clean": true
+  }
+}
