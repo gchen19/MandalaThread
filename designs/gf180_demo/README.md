@@ -26,7 +26,8 @@ The harness treats the PDK as **data**, not code (`tapewright.pdk`):
 |---|---|---|---|
 | family | `sky130` | `gf180mcu` | `ihp-sg13g2` |
 | std-cell lib | `sky130_fd_sc_hd` | `gf180mcu_fd_sc_mcu7t5v0` | `sg13g2_stdcell` |
-| recipes validated | ✅ | ◑ unvalidated | ◑ unvalidated |
+| PDK validated (clean live close) | ✅ | ✅ | ✅ |
+| recipe *recovery* tuning | ✅ | ◑ sky130-only | ◑ sky130-only |
 
 The fix recipes (`FP_CORE_UTIL`, `CLOCK_PERIOD`, the resizer/diode passes) act on
 OpenROAD/LibreLane flow variables that exist across PDKs, so the loop closes on

@@ -39,9 +39,19 @@ def test_scaffold_shuttle_and_pdk_override(tmp_path):
     assert not any("not yet validated" in w for w in result.warnings)
 
 
-def test_scaffold_unvalidated_pdk_warns(tmp_path):
-    # ihp-sg13g2's digital flow is wired in but not yet proven here -> best-effort
-    # warning, but it still scaffolds with the right cell models.
+def test_scaffold_unvalidated_pdk_warns(tmp_path, monkeypatch):
+    # All known PDKs are validated now (Arc 2), so force an unvalidated profile to
+    # exercise the best-effort caveat: scaffolding still proceeds with the right
+    # cell models, just with a warning.
+    import dataclasses
+
+    from tapewright import pdk as pdk_profiles
+
+    unproven = dataclasses.replace(
+        pdk_profiles.KNOWN_PDKS["ihp-sg13g2"], validated=False
+    )
+    monkeypatch.setitem(pdk_profiles.KNOWN_PDKS, "ihp-sg13g2", unproven)
+
     result = scaffold(DESIGN, tmp_path, pdk="ihp-sg13g2")
     mk = (tmp_path / "test/Makefile").read_text()
     assert "ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/" in mk
