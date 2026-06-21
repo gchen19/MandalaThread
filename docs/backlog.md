@@ -228,8 +228,13 @@ starts as research and a decision, not code.
       mos_ss/tt/ff (worst-corner PM 29→63°, gain held ≥40 dB) — open-loop AC via a DC-feedback
       testbench. Added `compensate_phase_margin` recipe + a non-gain (stability) spec; the recipe
       detector is now metric-generic.
-- [ ] **A1 remaining:** a Pareto `optimize` frontier (gain/UGBW/power trade). Then A3
-      (mixed-signal full-chip LVS).
+- [x] **A1 Pareto optimize** (`analog/optimize.py`): sweep device params, keep spec-clean
+      points, report the non-dominated frontier + best-per-objective (mirrors `tapewright.optimize`).
+      Proven live (`optimize_miller.py`: the UGBW-vs-PM trade curve, Cc 2→16 pF → 19.4→2.7 MHz
+      vs 47→68°). **A1 is complete** — the analog module set now mirrors the digital flow
+      (`models`/`ingest`/`flow`/`sizing`/`loop`/`corners`/`optimize`).
+- [ ] **Next (A3):** mixed-signal full-chip LVS — typed Netgen over a digital + analog-macro
+      netlist (the other strong-fit A-track, per D-011 / `docs/mixed-signal-analog-rf.md` §5a).
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.

@@ -17,6 +17,13 @@ Layout automation (A4) and RF/EM (A5) stay sandboxed research, out of this packa
 
 from .corners import make_corner_run_fn, run_corners, worst_case_result
 from .loop import SizingRun, SizingStep, size_analog, spec_regressions
+from .optimize import (
+    AnalogOptimizeResult,
+    AnalogPoint,
+    optimize_analog,
+    pareto_front,
+    sweep_params,
+)
 from .models import (
     AnalogMeasurement,
     AnalogProvenance,
@@ -40,4 +47,9 @@ __all__ = [
     "make_corner_run_fn",
     "run_corners",
     "worst_case_result",
+    "AnalogOptimizeResult",
+    "AnalogPoint",
+    "optimize_analog",
+    "pareto_front",
+    "sweep_params",
 ]
