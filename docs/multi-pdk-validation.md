@@ -10,13 +10,14 @@ this runbook is what makes the *live* promotion turnkey.
 | Stage | What | State |
 |---|---|---|
 | **(a) prep** | validation harness + golden scaffolding, no live run | ✅ **done** — `tests/test_pdk_validation.py`; this runbook |
-| **(b) live run** | install PDK + harden `gf180_demo` clean | ✅ **done (GF180, 2026-06-20)** — ciel PDK `54435919abffb937387ec956209f9cf5fd2dfbee` installed; `gf180_demo` hardens clean live (DRC/LVS/antenna 0, signoff clean; 177 inst, 86% util) under LibreLane 3.0.4 |
-| **(c) flip + lock** | capture the golden, flip the flag, update tests | ✅ **done (GF180, 2026-06-20)** — golden in `tests/fixtures/gf180_demo_metrics.json`; `gf180mcu` `validated=True`; `test_pdk_validation.py` armed; `pytest` green |
+| **(b) live run** | install PDK + harden a demo clean | ✅ **done (GF180 + IHP, 2026-06-20)** — `gf180_demo` clean (177 inst, 86% util) on ciel PDK `54435919abff…`; `ihp_demo` clean (194 inst, 71% util) on ciel PDK `c4b8b4e5e7a0…`; both DRC/LVS/antenna 0, signoff clean, under LibreLane 3.0.4 |
+| **(c) flip + lock** | capture the golden, flip the flag, update tests | ✅ **done (GF180 + IHP, 2026-06-20)** — goldens `tests/fixtures/{gf180_demo,ihp_demo}_metrics.json`; `gf180mcu` + `ihp-sg13g2` `validated=True`; `test_pdk_validation.py` parametrized + armed; `pytest` green |
 
 This split mirrors the backlog Arc 2 loop framing: a loop prepares the harness (a), a
 human/Docker pass does the live run (b), a loop ingests the result and flips the flags (c).
 **Do not flip the flag without (b)** — a `validated=True` with no proven live close is a lie
-the whole harness then trusts. **GF180MCU is complete; IHP SG13G2 remains.**
+the whole harness then trusts. **Both GF180MCU and IHP SG13G2 are complete; close on a
+physical shuttle remains the only future work.**
 
 ### Gotcha found in (b): pass LibreLane's `--pdk`
 
@@ -86,15 +87,20 @@ Once the demo **hardens clean live**:
 6. **Record it:** update D-010's evidence note and `docs/roadmap.md` P4b to mark GF180MCU
    validated (cite the LibreLane version + GF180 PDK hash from (b), per `RELEASING.md`).
 
-## Then: IHP SG13G2
+## IHP SG13G2 — ✅ done (2026-06-20)
 
-Repeat (b)+(c) for the `ihp-sg13g2` profile once GF180 proves the path. IHP ships a single
-combined gate-level cell-model file (already encoded in `pdk.py`); it is the analog/RF process
-(D-009, D-011) but the **digital** LibreLane flow is what gets validated here.
+Followed (b)+(c) for the `ihp-sg13g2` profile after GF180 proved the path, via
+`designs/ihp_demo/` (`ihp_counter`). IHP ships a single combined gate-level cell-model file
+(encoded in `pdk.py`) and a LibreLane-native PDK config (`libs.tech/librelane`) that
+defaults the SCL to `sg13g2_stdcell`, so the same `tapewright harden` invocation worked with
+no extra flags. It is the analog/RF process (D-009, D-011) but the **digital** LibreLane flow
+is what gets validated here. `ihp_demo` hardened clean (DRC/LVS/antenna 0, signoff clean; 194
+inst, 71% util); golden captured, `ihp-sg13g2` flipped `validated=True`,
+`test_pdk_validation.py` parametrized over both PDKs.
 
 ## See also
 
 - `src/tapewright/pdk.py` (the `validated` flag), `src/tapewright/patterns.py`
   (`validated_pdks`), `tests/test_pdk.py`, `tests/test_pdk_validation.py`.
 - `docs/decisions.md` D-006 (ciel), D-010 (PDK-as-data + validation caveat).
-- `designs/gf180_demo/` (the design hardened here).
+- `designs/gf180_demo/` + `designs/ihp_demo/` (the designs hardened here).

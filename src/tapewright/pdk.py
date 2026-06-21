@@ -98,10 +98,16 @@ KNOWN_PDKS: dict[str, PdkProfile] = {
         std_cell_library="sg13g2_stdcell",
         # IHP ships a single combined cell-model file (no separate primitives.v).
         gl_verilog_sources=("ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v",),
-        validated=False,
+        validated=True,
         tt_shuttle=None,
         notes="Open BiCMOS PDK; strength is analog/RF (out of scope, spec §7). "
-        "Digital LibreLane flow supported but unvalidated here.",
+        "Proven live (digital flow): ihp_demo hardens clean (DRC/LVS/antenna 0, "
+        "signoff clean) on SG13G2 via LibreLane 3.0.4 + ciel PDK "
+        "c4b8b4e5e7a05f375cca3815d51b3a37721fbf5c (regression: "
+        "tests/test_pdk_validation.py). LibreLane-native PDK config (libs.tech/"
+        "librelane), default SCL sg13g2_stdcell. Recipe *recovery* tuning is still "
+        "sky130-only (the demo closed first-pass) — recipes emit a per-PDK re-tune "
+        "caveat on ihp-sg13g2; see patterns.validated_pdks.",
     ),
 }
 

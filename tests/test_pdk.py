@@ -22,11 +22,12 @@ def test_resolve_family_accepts_pdk_names_and_families():
 
 
 def test_validated_pdks():
-    # sky130 (the original) and gf180mcu (live close captured — Arc 2,
-    # tests/test_pdk_validation.py) are proven; ihp-sg13g2 is still unvalidated.
+    # All three families have a captured live close (Arc 2,
+    # tests/test_pdk_validation.py): sky130 (the original tt_um_tapewright_pwm
+    # tile) plus gf180mcu and ihp-sg13g2 (2026-06-20).
     assert pdk.is_validated("sky130A") is True
     assert pdk.is_validated("gf180mcuD") is True
-    assert pdk.is_validated("ihp-sg13g2") is False
+    assert pdk.is_validated("ihp-sg13g2") is True
     assert pdk.is_validated("unknown") is False
     # every profile is internally consistent
     for family, profile in pdk.KNOWN_PDKS.items():
