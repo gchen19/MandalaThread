@@ -44,7 +44,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env (now reachable in-session via `nix-shell`) |
-| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ◑ A0 done + D-011 ratified + A1 scaffolded (2026-06-21) | Loopable from A1 | Closed sizing loop + a real IHP-device (PSP-103/OSDI) reference design |
+| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **strong-fit done (2026-06-21)** — D-011 ratified; A1 sizing/corners/optimize (#63–#69) + A3 LVS (#70) | Loopable | — (A4 auto-layout / A5 RF/EM remain research-only) |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
 ---
@@ -183,7 +183,23 @@ in-env smoke to a Docker/runner pass.
 
 ---
 
-## Arc 4 — Analog / IHP SG13G2 BiCMOS (research spike, then decide)
+## Arc 4 — Analog / IHP SG13G2 BiCMOS — ✅ STRONG-FIT DONE (2026-06-21)
+
+**Outcome.** What began as a scoping spike became the analog assist track. D-011 was ratified
+(Provisional → Accepted) on the A0 ngspice spike, and the two strong-fit tracks shipped, all
+live on real IHP models:
+- **A1 — sim-driven sizing** (`src/tapewright/analog/`: `models`/`ingest`/`flow`/`sizing`/
+  `loop`/`corners`/`optimize`, the analog mirror of the digital flow). Proven live on a real
+  SiGe **HBT** (VBIC), a PSP-103 **5T OTA** (OpenVAF→OSDI), and a two-stage **Miller OTA**
+  (phase-margin compensation + a UGBW-vs-PM Pareto frontier). PRs #62–#69.
+- **A3 — mixed-signal LVS** (`analog/lvs.py`: typed Netgen LVS over a digital + analog-macro
+  netlist). PR #70.
+
+All harness logic is CI-locked simulator-free; the live demos live in `spikes/analog-a*/`.
+**Remaining (research-only, D-011): A4** analog auto-layout (ALIGN/MAGICAL, sandboxed) and
+**A5** RF/EM (openEMS/scikit-rf) — explicitly best-effort, never trusted defaults.
+
+<details><summary>Original plan (for reference)</summary>
 
 **Goal.** Explore extending TapeWright beyond pure-digital to IHP SG13G2's analog/BiCMOS
 strength — at minimum a scoping spike that decides *whether and how* (mixed-signal flow,
@@ -253,6 +269,8 @@ implementation is a fresh roadmap, not a loop item.
 
 **Effort.** Large / open-ended.
 
+</details>
+
 ---
 
 ## Arc 5 — Release hygiene: CHANGELOG backfill + cut a tag
@@ -300,7 +318,8 @@ These are independent, but a sensible order if doing several:
    digital IHP is now proven, which unblocks Arc 4. Physical-shuttle close tracked as #59.
 4. **Arc 3 (in-process Steps)** — independent architectural depth; do when in-env time is
    available.
-5. **Arc 4 (analog/IHP)** — last; depends on Arc 2 proving digital IHP and on an ADR.
+5. ~~**Arc 4 (analog/IHP)**~~ — ✅ **strong-fit done 2026-06-21** (D-011 ratified; A1 sizing +
+   A3 LVS, live on real IHP models). Only the research-only A4/A5 (auto-layout, RF/EM) remain.
 
 Record any architectural choices as ADRs in [`decisions.md`](decisions.md) and keep this
 file's **Arc status** table current as work lands — it's the entry point a future loop reads.
