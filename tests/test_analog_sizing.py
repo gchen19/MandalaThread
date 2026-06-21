@@ -45,6 +45,23 @@ def test_length_recipe_matches_on_l_dev_knob():
     assert sizing.GAIN_LENGTH_BOOST.propose(r) == {"l_dev": 0.75}
 
 
+def test_phase_margin_recipe_matches_on_cc_knob():
+    # A phase-margin miss (not a gain miss) with a Cc knob -> the compensation recipe only.
+    spec = AnalogSpec(
+        name="ota",
+        metrics={
+            "phase_margin": MetricSpec("phase_margin", Direction.MIN, 60.0, unit="deg")
+        },
+    )
+    r = AnalogResult(
+        measurements={"phase_margin": AnalogMeasurement("phase_margin", 30.0, "deg")},
+        spec=spec,
+        provenance=AnalogProvenance(pdk="ihp-sg13g2", config_snapshot={"c_c": 1.0}),
+    )
+    assert sizing.match_recipes(r) == [sizing.PHASE_MARGIN_COMP]
+    assert sizing.PHASE_MARGIN_COMP.propose(r) == {"c_c": 1.5}
+
+
 def test_proposal_scales_input_width():
     proposal = sizing.GAIN_BOOST.propose(_result(30.0, w_input=2.0))
     assert proposal == {"w_input": 3.0}  # 2.0 * 1.5, clean delta only

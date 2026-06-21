@@ -223,8 +223,13 @@ starts as research and a decision, not code.
       to ≥28 dB across mos_ss/tt/ff (worst-corner gain 25.3→28.3 dB). Added `lengthen_for_gain`
       recipe; `SpiceRunner` now runs from the netlist dir so a `.spiceinit` OSDI-load is picked
       up. (Single-stage 5T; two-stage *Miller* comp is a netlist elaboration, not a harness change.)
-- [ ] **A1 remaining:** a Pareto `optimize` frontier; optionally a two-stage Miller OTA + a
-      bandwidth/phase-margin spec. Then A3 (mixed-signal full-chip LVS).
+- [x] **A1 two-stage Miller OTA** (`spikes/analog-a1-miller-ota/`): a real PSP-103 two-stage
+      Miller OTA whose phase margin the loop compensates by growing `c_c` to PM ≥ 60° across
+      mos_ss/tt/ff (worst-corner PM 29→63°, gain held ≥40 dB) — open-loop AC via a DC-feedback
+      testbench. Added `compensate_phase_margin` recipe + a non-gain (stability) spec; the recipe
+      detector is now metric-generic.
+- [ ] **A1 remaining:** a Pareto `optimize` frontier (gain/UGBW/power trade). Then A3
+      (mixed-signal full-chip LVS).
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.
