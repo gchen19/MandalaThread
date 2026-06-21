@@ -15,6 +15,7 @@ Boundaries (D-011): assist-only — TapeWright never auto-lays-out or auto-close
 Layout automation (A4) and RF/EM (A5) stay sandboxed research, out of this package.
 """
 
+from .loop import SizingRun, SizingStep, size_analog, spec_regressions
 from .models import (
     AnalogMeasurement,
     AnalogProvenance,
@@ -31,4 +32,8 @@ __all__ = [
     "AnalogSpec",
     "Direction",
     "MetricSpec",
+    "SizingRun",
+    "SizingStep",
+    "size_analog",
+    "spec_regressions",
 ]

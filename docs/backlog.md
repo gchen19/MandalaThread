@@ -205,9 +205,13 @@ starts as research and a decision, not code.
       + `worst_case`), `ingest` (ngspice→typed, promotes the A0 parser), `flow.SpiceRunner`,
       and `sizing.SizingRecipe` (+ per-PDK caveat hook). CI-locked by
       `tests/test_analog_{models,ingest,flow,sizing}.py`.
-- [ ] **A1 remaining:** the closed sizing loop (apply→re-sim→re-evaluate + `guard`/`judgment`/
-      Pareto `optimize`), corner/MC fan-out, a real IHP-device (PSP-103/OSDI) Miller-OTA
-      reference design sized to a written spec across corners. Then A3 (mixed-signal LVS).
+- [x] **A1 closed sizing loop** (`analog/loop.py` `size_analog`): apply→re-sim→regression-guard
+      →repeat to spec/budget, with a `judge` hook; proven live in `spikes/analog-a1-ota/` (a
+      behavioral OTA driven 29.5→40.1 dB across 4 real ngspice sims). CI-locked by
+      `tests/test_analog_loop.py` (ngspice-free).
+- [ ] **A1 remaining:** corner/MC fan-out feeding `worst_case`; a **real IHP-device**
+      (PSP-103/OSDI) Miller-OTA reference design sized across corners; a Pareto `optimize`
+      frontier. Then A3 (mixed-signal full-chip LVS).
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.

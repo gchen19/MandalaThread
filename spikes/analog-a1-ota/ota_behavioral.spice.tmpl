@@ -1,0 +1,23 @@
+* A1 sizing demo — behavioral single-pole OTA (NOT a transistor netlist).
+*
+* A real IHP Miller OTA needs the PSP-103 MOS models loaded via OSDI (an open A1
+* task; see README). To prove the *sizing loop* end-to-end against real ngspice
+* now — the way the A0 spike used an ideal RC to prove the ingest pipeline — this
+* models the OTA behaviourally: a transconductance Gm into an R||C load, so
+*   DC gain = Gm * Rout ,  dominant pole = 1 / (2*pi*Rout*Cout).
+* The sizing knob is the input-pair width w_input; the driver maps it to
+* Gm = GM0 * w_input and substitutes @@GM@@ here, so `boost_input_pair_gain`
+* (×1.5 on w_input) actually raises the gain — exactly the loop's job.
+
+Vin in 0 dc 0 ac 1
+Gm 0 out in 0 @@GM@@
+Rout out 0 100k
+Cout out 0 1.59p
+
+.control
+ac dec 30 1 1e9
+meas ac gain_db find vdb(out) at=1
+meas ac ugbw   when vdb(out)=0 fall=1
+print gain_db ugbw
+.endc
+.end
