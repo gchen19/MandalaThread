@@ -209,9 +209,12 @@ starts as research and a decision, not code.
       →repeat to spec/budget, with a `judge` hook; proven live in `spikes/analog-a1-ota/` (a
       behavioral OTA driven 29.5→40.1 dB across 4 real ngspice sims). CI-locked by
       `tests/test_analog_loop.py` (ngspice-free).
-- [ ] **A1 remaining:** corner/MC fan-out feeding `worst_case`; a **real IHP-device**
-      (PSP-103/OSDI) Miller-OTA reference design sized across corners; a Pareto `optimize`
-      frontier. Then A3 (mixed-signal full-chip LVS).
+- [x] **A1 corner/MC fan-out** (`analog/corners.py`): `make_corner_run_fn` fans a design
+      across corners/samples → direction-aware `worst_case_result`, so `size_analog` sizes the
+      worst corner to spec. Proven live (`size_ota_corners.py`: ss/tt/ff, worst-case gain
+      26→40.5 dB, w_input 3.4→5.1). CI-locked by `tests/test_analog_corners.py`.
+- [ ] **A1 remaining:** a **real IHP-device** (PSP-103/OSDI) Miller-OTA reference design sized
+      across corners; a Pareto `optimize` frontier. Then A3 (mixed-signal full-chip LVS).
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.

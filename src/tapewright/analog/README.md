@@ -17,6 +17,7 @@ Layout automation (A4) and RF/EM (A5) stay sandboxed research and are *not* in t
 | `flow.py` | `SpiceRunner` — headless ngspice → typed result | `flow.LibreLaneRunner` |
 | `sizing.py` | `SizingRecipe` (detect→propose) + per-PDK caveat hook + a worked gain recipe | `patterns.FixRecipe` |
 | `loop.py` | `size_analog` — the closed sizing loop (apply→re-sim→guard→repeat) + `spec_regressions` guard | `iterate.iterate` |
+| `corners.py` | corner/MC fan-out → direction-aware `worst_case_result`; `make_corner_run_fn` wraps it into a loop `run_fn` (worst-corner signoff) | worst-PVT-corner signoff |
 
 ```python
 from tapewright.analog.flow import SpiceRunner
@@ -38,8 +39,10 @@ env/host); set `use_nix=False` when it's already on PATH.
 - ✅ **The closed sizing loop** (`loop.size_analog`) — apply a `SizingRecipe` proposal →
   re-sim → regression-guard → repeat to spec/budget, with a `judge` hook for non-recipe
   cases. Proven live in `spikes/analog-a1-ota/` (a behavioral OTA driven 29.5→40.1 dB).
-- **Corner + Monte-Carlo fan-out** feeding `models.worst_case` (the across-corner oracle) —
-  run `size_analog` per corner / MC sample and sign off on the AND.
+- ✅ **Corner + Monte-Carlo fan-out** (`corners.py`) — `make_corner_run_fn` fans a design
+  across corners/samples and merges to a direction-aware `worst_case_result`, so
+  `size_analog` sizes the *worst* corner to spec. Proven live in `spikes/analog-a1-ota/`
+  (`size_ota_corners.py`: ss/tt/ff, worst-case gain 26→40.5 dB).
 - **A real IHP-device Miller-OTA reference design** across corners (the A1 acceptance,
   `docs/mixed-signal-analog-rf.md` §6). IHP **MOS is PSP-103/OSDI** → needs an
   OpenVAF-compiled `.osdi` via `.spiceinit`; the SiGe **HBT** is plain-includable.
