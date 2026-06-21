@@ -1,0 +1,83 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.62 (git sha1 v0.62, g++ 15.2.0 -fPIC -O3)
+
+-- Executing script file `/tmp/nix-shell-1978164-795210123/tmp5jgo49as.ys' --
+
+1. Executing Verilog-2005 frontend: ../../src/soc_rtos_bus.v
+Parsing Verilog input from `../../src/soc_rtos_bus.v' to AST representation.
+Generating RTLIL representation for module `\soc_rtos_bus'.
+Successfully finished Verilog frontend.
+Renaming module \soc_rtos_bus to \gold.
+
+2. Executing Verilog-2005 frontend: soc_rtos_bus_netlist_clean.v
+Parsing Verilog input from `soc_rtos_bus_netlist_clean.v' to AST representation.
+Generating RTLIL representation for module `\soc_rtos_bus'.
+Successfully finished Verilog frontend.
+Renaming module \soc_rtos_bus to \gate.
+
+3. Executing MITER pass (creating miter circuit).
+Creating miter cell "miter" with gold cell "gold" and gate cell "gate".
+
+4. Executing FLATTEN pass (flatten design).
+<suppressed ~2 debug messages>
+
+5. Executing HIERARCHY pass (managing design hierarchy).
+
+5.1. Analyzing design hierarchy..
+Top module:  \miter
+
+5.2. Analyzing design hierarchy..
+Top module:  \miter
+Removing unused module `\gate'.
+Removing unused module `\gold'.
+Removed 2 unused modules.
+Module miter directly or indirectly contains formal properties -> setting "keep" attribute.
+
+6. Executing SAT pass (solving SAT problems in the circuit).
+
+Setting up SAT problem:
+Final constraint equation: { } = { }
+Imported 740 cells to SAT database.
+Import proof for assert: $auto$miter.cc:268:create_miter_equiv$775 when 1'1.
+Import show expression: \in_m_adr
+Import show expression: \in_m_dat_w
+Import show expression: \in_m_sel
+Import show expression: \in_m_we
+Import show expression: \in_m_stb
+Import show expression: \in_m_cyc
+Import show expression: \in_s_rom_dr
+Import show expression: \in_s_rom_ack
+Import show expression: \in_s_fl_dr
+Import show expression: \in_s_fl_ack
+Import show expression: \in_s_ps_dr
+Import show expression: \in_s_ps_ack
+Import show expression: \in_s_gp_dr
+Import show expression: \in_s_gp_ack
+Import show expression: \in_s_ua_dr
+Import show expression: \in_s_ua_ack
+Import show expression: \in_s_cl_dr
+Import show expression: \in_s_cl_ack
+Import show expression: \trigger
+
+Solving problem with 5092 variables and 12721 clauses..
+SAT proof finished - no model found: SUCCESS!
+
+                  /$$$$$$      /$$$$$$$$     /$$$$$$$    
+                 /$$__  $$    | $$_____/    | $$__  $$   
+                | $$  \ $$    | $$          | $$  \ $$   
+                | $$  | $$    | $$$$$       | $$  | $$   
+                | $$  | $$    | $$__/       | $$  | $$   
+                | $$/$$ $$    | $$          | $$  | $$   
+                |  $$$$$$/ /$$| $$$$$$$$ /$$| $$$$$$$//$$
+                 \____ $$$|__/|________/|__/|_______/|__/
+                       \__/                              
+
+End of script. Logfile hash: fd43c99077, CPU: user 0.03s system 0.01s, MEM: 34.30 MB peak
+Yosys 0.62 (git sha1 v0.62, g++ 15.2.0 -fPIC -O3)
+Time spent: 51% 1x sat (0 sec), 40% 4x read_verilog (0 sec), ...
+

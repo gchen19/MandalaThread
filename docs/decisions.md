@@ -440,6 +440,43 @@ tt-submit bundle are all green.
 
 ---
 
+## D-018 — RTOS = FreeRTOS with a custom PicoRV32-IRQ-ABI port (S-4 system verification)
+**Status:** Accepted (2026-06-20) · implements **D-012** (full RTOS SoC validated in sim) · **Affects:**
+`docs/soc-roadmap.md` arc S-4, `designs/soc_rtos/`
+
+**Decision.** Arc S-4's RTOS is **FreeRTOS-Kernel V11.1.0+** (MIT), vendored with provenance
+(`designs/soc_rtos/rtos/PROVENANCE.md`, pinned commit `e146d64`), running on a **custom port written
+against the PicoRV32 IRQ ABI** rather than the stock FreeRTOS RISC-V port.
+
+**Why FreeRTOS over Zephyr.** FreeRTOS-Kernel is a small, auditable, single-purpose scheduler
+(`tasks.c` + `list.c` + a heap + headers) that vendors cleanly and links bare-metal with no build
+system, board layer, or device tree — the right size for a TT-scale PicoRV32 booting from slow QSPI
+PSRAM. Zephyr is a full OS with its own build/DTS/HAL machinery, far heavier than the goal ("boots +
+schedules ≥2 tasks") needs. MIT licensing permits vendoring + modification with attribution.
+
+**Why a custom port (the load-bearing part).** The stock FreeRTOS GCC/RISC-V port assumes the
+**standard RISC-V trap CSRs** (`mstatus`/`mtvec`/`mepc`/`mcause`), `ecall`, and `mret`. **PicoRV32
+implements none of these** — it uses its own IRQ ABI (D-015): a fixed entry at `PROGADDR_IRQ`, the
+pending-IRQ bitmap in `q1`, the interrupted PC in `q0`, `retirq` to return, `maskirq` to mask. So the
+port layer (`rtos/port/portmacro.h`, `port.c`, `portasm.S`) is **original to TapeWright**:
+context save/restore + first-task launch via the q-register ABI; the **CLINT machine-timer interrupt
+(`mti`, irq[3])** is the preemption tick and the **CLINT software interrupt (`msi`, irq[5])** is the
+`portYIELD` doorbell; critical sections use `maskirq`. Task notifications (in `tasks.c`) provide the
+interrupt-driven task signalling, so `queue.c` is not linked (keeps the boot image small over QSPI).
+
+**Honest caveat — the tick period is environment-sized.** Because the silicon-path RTOS runs from
+**external QSPI PSRAM** where every fetch/load/store is a slow serial transaction (D-014), a context
+switch + scheduler round is ~100k+ clk. The CLINT tick period (`configCLINT_TICK_PERIOD`, port.c)
+must comfortably exceed that or the timer re-fires mid-handler and starves the lower-priority tasks;
+the committed value (500 000 mtime units) is sized for slow PSRAM (the acceptance target). This is the
+same "QSPI RAM is slow → RTOS-at-speed is a sim/FPGA story" caveat the roadmap already records
+(D-012/D-014); functional intent is proven, performance is not.
+
+*(Relates to D-012 (full RTOS SoC accepted in sim), D-015 (PicoRV32 IRQ ABI, not standard CSRs),
+D-014 (off-chip QSPI PSRAM → slow → tick-period caveat), D-016 (the S-3 boot flow S-4 reuses).)*
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).

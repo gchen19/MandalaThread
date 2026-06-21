@@ -1,0 +1,9 @@
+# transient build outputs
+*.o
+*.bin
+*.dis
+boot/*.elf
+test/results.xml
+test/sim_build*/
+__pycache__/
+*.vcd
