@@ -44,7 +44,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env (now reachable in-session via `nix-shell`) |
-| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ◑ A0 spike done (2026-06-20) | Research spike only | ADR ratification (D-011) + spec §7 amendment — maintainer decision |
+| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ◑ A0 done + D-011 ratified + A1 scaffolded (2026-06-21) | Loopable from A1 | Closed sizing loop + a real IHP-device (PSP-103/OSDI) reference design |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
 ---
@@ -199,11 +199,15 @@ starts as research and a decision, not code.
       (proves the structured-data discipline transfers). Env findings recorded there
       (ngspice via `nix shell nixpkgs#ngspice`; IHP ships ngspice models incl. the SiGe
       **HBT**; MOS = PSP-103/OSDI → A1). CI-locked by `tests/test_analog_a0_spike.py`.
-- [x] ADR drafted (D-011, A0–A5 phasing in `docs/mixed-signal-analog-rf.md`). **Remaining:**
-      ratify D-011 Provisional → Accepted + amend spec §7 — a maintainer decision the A0
-      spike now has the evidence for.
-- [ ] *(only if accepted)* A1: promote the A0 parser into `src/tapewright/analog/` with the
-      real typed `models` + a `flow` SPICE wrapper; size a Miller OTA across corners.
+- [x] **D-011 ratified** Provisional → Accepted (2026-06-21) + spec §7 amended — analog
+      assist is now accepted scope (A0–A5 phasing in `docs/mixed-signal-analog-rf.md`).
+- [x] **A1 scaffolded:** `src/tapewright/analog/` — typed `models` (`AnalogSpec`/`AnalogResult`
+      + `worst_case`), `ingest` (ngspice→typed, promotes the A0 parser), `flow.SpiceRunner`,
+      and `sizing.SizingRecipe` (+ per-PDK caveat hook). CI-locked by
+      `tests/test_analog_{models,ingest,flow,sizing}.py`.
+- [ ] **A1 remaining:** the closed sizing loop (apply→re-sim→re-evaluate + `guard`/`judgment`/
+      Pareto `optimize`), corner/MC fan-out, a real IHP-device (PSP-103/OSDI) Miller-OTA
+      reference design sized to a written spec across corners. Then A3 (mixed-signal LVS).
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.
