@@ -13,7 +13,7 @@ Third project in the Hephaestus ecosystem, alongside **SilkRoute** (KiCad MCP) a
 **DriftPin** (FreeCAD MCP). See [`tapewright-spec.md`](tapewright-spec.md) for the
 full brief and [`docs/`](docs/) for the ecosystem assessment, decisions, and setup.
 
-## Status (2026-06-16)
+## Status (2026-06-21)
 
 Bootstrapped on Linux x86-64; **M0–M5 done**, the **post-M5 roadmap (P1–P4) complete**, and the
 **post-roadmap arcs landed** — released as **v0.1.0**. The TT signoff gate is **green on stock
@@ -68,20 +68,28 @@ real firmware in sim, and macro placement.
   [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm); the only step left is the human
   shuttle submit + pay before **2026-09-07** (D-009; tracked in issue #33). Runbook:
   [`docs/arc1-first-silicon.md`](docs/arc1-first-silicon.md).
-- ◑ **Arc 2 — live multi-PDK validation.** Harness + golden-regression scaffolding staged
-  ([`docs/multi-pdk-validation.md`](docs/multi-pdk-validation.md)); promoting GF180MCU/IHP to
-  `validated` awaits a live close on a nix/Docker runner (the flag is never flipped without proof).
-- ✅ **Arc 4 — analog/MS/RF decision.** **ADR D-011** scopes an opt-in *assist* extension
-  (orchestrate ngspice/Xyce/Magic/Netgen; never auto-layout) with a clear in/out recommendation.
+- ✅ **Arc 2 — live multi-PDK validation.** **GF180MCU and IHP SG13G2 both harden clean, live**,
+  through the real LibreLane 3.0.4 flow and are now `validated=True`, each locked by a golden
+  regression ([`docs/multi-pdk-validation.md`](docs/multi-pdk-validation.md)). Only a close on a
+  physical shuttle remains (issue #59).
+- ✅ **Arc 4 — analog / mixed-signal assist track.** **ADR D-011 ratified** (opt-in *assist*,
+  never auto-layout). The strong-fit tracks shipped, **live on real IHP models**: a sim-driven
+  **sizing flow** (`src/tapewright/analog/` — the analog mirror of the digital quartet:
+  models/ingest/flow/sizing/loop/corners/optimize) proven on a real SiGe **HBT** (VBIC), a
+  PSP-103 **5T OTA** (OpenVAF→OSDI), and a two-stage **Miller OTA** (phase-margin compensation +
+  a UGBW-vs-PM Pareto frontier); plus **mixed-signal Netgen LVS** (`analog/lvs.py`). Research-only
+  A4 (auto-layout) / A5 (RF/EM) remain sandboxed. Demos in [`spikes/analog-a*/`](spikes/).
 
-**129 unit tests green** (+1 skipped — the staged GF180 live-validation regression): ingest
-against real spm data; antenna→clean, congestion→clean and second-PDK convergence; regression
-guard, judgment, optimize, history, PDK profiles, and the MCP surface. Designs: the first-silicon
-target [`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/), the recovery demo
-[`designs/congestion_demo/`](designs/congestion_demo/), the multi-PDK demo
-[`designs/gf180_demo/`](designs/gf180_demo/), and a **peripheral library** (`uart`, `spi`, `i2c`,
-`i2s`, `tdm`, `pdm_cic`, `ds_adc`, `serv_riscv`, `sram_demo`) built from the scoped work orders in
-[`docs/work/`](docs/work/).
+**325 unit tests green** (+4 skipped — sandbox-only live paths): ingest against real spm data;
+antenna→clean, congestion→clean and second-PDK convergence; regression guard, judgment, optimize,
+history, PDK profiles, the MCP surface, the **two armed multi-PDK live-close regressions** (GF180 +
+IHP), and the **analog A-track** (sizing loop, corner fan-out, Pareto, Netgen-LVS ingest — all
+simulator-free). Designs: the first-silicon target
+[`designs/tt_um_tapewright_pwm/`](designs/tt_um_tapewright_pwm/), the recovery demo
+[`designs/congestion_demo/`](designs/congestion_demo/), the multi-PDK demos
+[`designs/gf180_demo/`](designs/gf180_demo/) + [`designs/ihp_demo/`](designs/ihp_demo/), a
+**peripheral library** (`uart`, `spi`, `i2c`, `i2s`, `tdm`, `pdm_cic`, `ds_adc`, `serv_riscv`,
+`sram_demo`) from [`docs/work/`](docs/work/), and the **analog demos** in [`spikes/analog-a*/`](spikes/).
 
 ## Architecture
 
