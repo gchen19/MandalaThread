@@ -1,0 +1,34 @@
+"""Analog / mixed-signal assist track (A-track, D-011 — Accepted 2026-06-21).
+
+The opt-in analog extension: orchestrate open SPICE simulation (ngspice/Xyce) with the
+same *structured-data + closed-loop + judgment* discipline TapeWright applies to the
+digital LibreLane flow. This package is the **A1 scaffold** — the analog analogue of the
+digital `models`/`ingest`/`flow`/`patterns` quartet:
+
+  * :mod:`tapewright.analog.models` — typed analog spec/result models.
+  * :mod:`tapewright.analog.ingest` — ngspice ``meas``/raw output -> typed result
+    (promotes the A0 spike's parser, ``spikes/analog-a0/parse_measure.py``).
+  * :mod:`tapewright.analog.flow`   — a headless SPICE runner -> typed result.
+  * :mod:`tapewright.analog.sizing` — sizing-recipe structure + the per-PDK honesty hook.
+
+Boundaries (D-011): assist-only — TapeWright never auto-lays-out or auto-closes analog.
+Layout automation (A4) and RF/EM (A5) stay sandboxed research, out of this package.
+"""
+
+from .models import (
+    AnalogMeasurement,
+    AnalogProvenance,
+    AnalogResult,
+    AnalogSpec,
+    Direction,
+    MetricSpec,
+)
+
+__all__ = [
+    "AnalogMeasurement",
+    "AnalogProvenance",
+    "AnalogResult",
+    "AnalogSpec",
+    "Direction",
+    "MetricSpec",
+]
