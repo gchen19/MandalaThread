@@ -1,0 +1,23 @@
+* Mixed-signal block with an injected EXTRACTION BUG (A3 demo) — stands in for a
+* layout-extracted netlist that doesn't match the schematic. The OTA's mirror
+* device M4 has its gate mis-connected (n1 -> out), breaking the current mirror.
+* Netgen LVS should catch this as a device/net mismatch.
+
+.subckt inv a y vdd vss
+M1 y a vss vss nmos w=1u l=0.15u
+M2 y a vdd vdd pmos w=2u l=0.15u
+.ends
+
+.subckt ota5t inp inn out vdd vss vb
+M1 n1   inp tail vss nmos w=4u l=0.5u
+M2 out  inn tail vss nmos w=4u l=0.5u
+M3 n1   n1  vdd  vdd pmos w=4u l=0.5u
+M4 out  out vdd  vdd pmos w=4u l=0.5u
+M5 tail vb  vss  vss nmos w=4u l=0.5u
+.ends
+
+.subckt msblock din dout aout ainn vdd vss vb
+Xi1  din  n1   vdd vss inv
+Xi2  n1   dout vdd vss inv
+Xota n1   ainn aout vdd vss vb ota5t
+.ends

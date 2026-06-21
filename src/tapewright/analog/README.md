@@ -61,9 +61,14 @@ env/host); set `use_nix=False` when it's already on PATH.
 - Validate sizing tuning on a process → add it to a recipe's `validated_pdks` (until then
   every proposal carries a caveat — see `sizing.recipe_caveat`).
 
-The A1 module set is now the full analog mirror of the digital flow: `models` / `ingest` /
-`flow` / `sizing` / `loop` / `corners` / `optimize`. **A3** (mixed-signal full-chip LVS) is
-the next A-track increment.
+The A1 module set is the full analog mirror of the digital flow: `models` / `ingest` /
+`flow` / `sizing` / `loop` / `corners` / `optimize`.
+
+**A3 — mixed-signal LVS** (`lvs.py`): `NetgenLvsRunner` + `parse_netgen` run Netgen LVS over
+a digital + analog-macro netlist and ingest the report into a typed `LvsResult` (the
+match-uniquely oracle). Proven live in `spikes/analog-a3-lvs/` (a digital buffer + 5T OTA
+macro: clean match vs an injected mirror-miswire mismatch). A4 (analog auto-layout) + A5
+(RF/EM) remain sandboxed research (D-011).
 
 CI-locked by `tests/test_analog_{models,ingest,flow,sizing}.py` (all ngspice-free). The A0
 spike that proved the pipeline lives at `spikes/analog-a0/`.

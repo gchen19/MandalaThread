@@ -1,0 +1,42 @@
+{
+  "clean_case": {
+    "case": "schematic vs (correct) layout",
+    "matched": true,
+    "cells": [
+      "msblock",
+      "msblock"
+    ],
+    "device_counts": [
+      3,
+      3
+    ],
+    "net_counts": [
+      8,
+      8
+    ],
+    "net_mismatches": 0,
+    "device_mismatches": false,
+    "property_errors": false,
+    "verdict": "Final result: Circuits match uniquely."
+  },
+  "bug_case": {
+    "case": "schematic vs bugged extraction",
+    "matched": false,
+    "cells": [
+      "msblock",
+      "msblock"
+    ],
+    "device_counts": [
+      7,
+      7
+    ],
+    "net_counts": [
+      10,
+      10
+    ],
+    "net_mismatches": 4,
+    "device_mismatches": false,
+    "property_errors": false,
+    "verdict": "Final result: Netlists do not match."
+  }
+}
