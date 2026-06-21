@@ -1,0 +1,35 @@
+# cocotb flow for the S-4 (b) Spike instruction-lockstep co-sim.
+#
+# Runs the standard-RV32IM lockstep program on the PicoRV32 core (lockstep_top,
+# flop RAM at 0x8000_0000) and compares its committed-PC stream to Spike's trace
+# (fw_hex/spike_pc.txt, built by ../spike/run_spike.sh). Icarus, no nix at test:
+#   PATH=~/TapeWright/.venv/bin:$PATH make -f Makefile.lockstep SIM=icarus
+#
+#   (clean)        : core matches Spike retire-by-retire (zero divergence)
+#   MUTANT=ISA     : ENABLE_MUL=0 -> core diverges; reported as first-divergence PC
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+SRC = $(shell pwd)/../src
+VERILOG_SOURCES = \
+	$(SRC)/lockstep_top.v \
+	$(SRC)/pico_wb_bridge.v \
+	$(SRC)/dp_ram.v \
+	$(SRC)/picorv32.v
+TOPLEVEL = lockstep_top
+MODULE = test_lockstep
+MUTANT ?=
+export MUTANT
+LOCKHEX = $(shell pwd)/fw_hex/lockstep.hex
+ifeq ($(SIM),icarus)
+  COMPILE_ARGS += -Plockstep_top.RAM_INIT=\"$(LOCKHEX)\"
+  ifeq ($(MUTANT),ISA)
+    COMPILE_ARGS += -DMUTANT_ISA
+  endif
+else
+  COMPILE_ARGS += -GRAM_INIT=\"$(LOCKHEX)\"
+  ifeq ($(MUTANT),ISA)
+    COMPILE_ARGS += +define+MUTANT_ISA
+  endif
+endif
+SIM_BUILD = sim_build_lockstep_$(if $(MUTANT),$(MUTANT),clean)
+include $(shell cocotb-config --makefiles)/Makefile.sim

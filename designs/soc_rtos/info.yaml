@@ -1,0 +1,60 @@
+# Tiny Tapeout project metadata for tt_um_soc_rtos (yaml_version 6, flat pinout).
+# SoC Arc S-4: full-chip RTOS-boot verification subsystem. A PicoRV32 SoC that
+# boots from QSPI flash into QSPI PSRAM (the S-3 copy-boot flow) and runs FreeRTOS
+# (custom PicoRV32-IRQ-ABI port, ADR D-018) scheduling multiple tasks off an
+# on-chip CLINT timer tick. No on-chip SRAM macro (D-014).
+#
+# NOTE: this is a SIM/VERIFICATION subsystem (D-012: the full RTOS SoC is accepted
+# in simulation, not silicon). The TT-silicon target is the S-3 tt_um_qspi_boot
+# subsystem (Arc S-5). This info.yaml is TT-shaped for completeness/consistency;
+# tile count is the S-3/S-5 measurement plus a CLINT (a small addition).
+project:
+  title: "TapeWright RTOS SoC (S-4 verification)"
+  author: "George C"
+  discord: ""
+  description: "PicoRV32 SoC that boots FreeRTOS from QSPI flash into QSPI PSRAM and schedules >=2 tasks off an on-chip CLINT tick (SoC Arc S-4 system verification)"
+  language: "Verilog"
+  clock_hz: 33000000
+  tiles: "5x5"
+  top_module: "tt_um_soc_rtos"
+  source_files:
+    - "tt_um_soc_rtos.v"
+    - "soc_rtos.v"
+    - "soc_rtos_bus.v"
+    - "pico_wb_bridge.v"
+    - "boot_rom.v"
+    - "qspi_flash_ctrl.v"
+    - "qspi_psram_ctrl.v"
+    - "gpio.v"
+    - "uart_tx.v"
+    - "clint.v"
+    - "picorv32.v"
+
+pinout:
+  ui[0]: "reserved"
+  ui[1]: "reserved"
+  ui[2]: "reserved"
+  ui[3]: "reserved"
+  ui[4]: "reserved"
+  ui[5]: "reserved"
+  ui[6]: "reserved"
+  ui[7]: "reserved"
+  uo[0]: "gpio_out[0] / blink heartbeat (toggles at the RTOS tick rate)"
+  uo[1]: "gpio_out[1]"
+  uo[2]: "gpio_out[2]"
+  uo[3]: "gpio_out[3] / RTOS-up flag"
+  uo[4]: "gpio_out[4] / worker counter[0]"
+  uo[5]: "gpio_out[5] / worker counter[1]"
+  uo[6]: "gpio_out[6] / worker counter[2]"
+  uo[7]: "gpio_out[7] / worker counter[3]"
+  uio[0]: "qspi_sclk (out)"
+  uio[1]: "qspi_io0/mosi (out, released to in during read turnaround)"
+  uio[2]: "qspi_io1/miso (in)"
+  uio[3]: "qspi_cs_flash_n (out, active low)"
+  uio[4]: "qspi_cs_psram_n (out, active low)"
+  uio[5]: "uart_tx banner/console (out, idle high)"
+  uio[6]: "trap (out, core trapped)"
+  uio[7]: "reserved (out, 0)"
+
+# Do not change!
+yaml_version: 6

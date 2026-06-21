@@ -1,0 +1,8 @@
+read_verilog ../../src/soc_rtos_bus.v
+hierarchy -top soc_rtos_bus
+proc; opt; fsm; opt; memory; opt
+techmap; opt
+abc -g AND,OR,XOR,MUX,NAND,NOR
+opt_clean
+rename soc_rtos_bus soc_rtos_bus
+write_verilog -noattr soc_rtos_bus_netlist_clean.v

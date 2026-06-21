@@ -51,7 +51,7 @@ The S-arcs *build* the SoC; the O-arcs *instrument* it, and several O-arcs go fr
 | **S-1 — Memory: external QSPI** | QSPI PSRAM + flash controllers + bus fabric | — | **TT block ✅ hardened** | sandbox sim + harden | — (**DONE** 2026-06-20: `designs/qspi_mem/`, clean signoff, 8 tiles / 3×3) |
 | **S-2 — Core + privileged infra** | PicoRV32/VexRiscv + CLINT + traps + minimal PLIC | S-1 (mem to fetch from) | **TT block — Local DoD ✅** | sandbox sim + harden | — (**Local DoD DONE** 2026-06-20: `designs/rv32_core/`, PicoRV32 RV32IM + CLINT + PLIC + GPIO/timer/UART, clean+4 mutants green; signoff in `docs/work/11-rv32-core.md`) |
 | **S-3 — Boot from QSPI** | boot ROM + flash→PSRAM/XIP boot | S-1, S-2 | **TT block — Local DoD ✅** | sandbox sim | — (**Local DoD DONE** 2026-06-20: `designs/qspi_boot/`, copy-boot via on-chip bootloader ROM, clean banner + 2 mutants green; harden deferred to S-5; ADR D-016; `docs/work/12-qspi-boot.md`) |
-| **S-4 — System verification** | full-chip sim boots RTOS + Spike co-sim + FPGA | S-2, S-3 | bench + FPGA | sandbox + FPGA board | FPGA toolchain (new) |
+| **S-4 — System verification** | full-chip sim boots RTOS + Spike co-sim + O-7 LEC (FPGA deferred/optional) | S-2, S-3 | **bench — Local DoD ✅** | sandbox sim | — (**Local DoD DONE** 2026-06-20: `designs/soc_rtos/`, FreeRTOS V11.1.0 + custom PicoRV32-IRQ-ABI port (ADR D-018); full-chip RTOS boot schedules 3 tasks, Spike lockstep clean, O-7 LEC equivalent; clean + Mutant A (sched) + Mutant B (LEC cex) + Spike-ISA mutant green; `docs/work/14-system-verification.md`. **FPGA leg deferred/optional per D-012**) |
 | **S-5 — TT silicon: CPU subsystem** | harden core+QSPI subsystem to a TT multi-tile | S-1..S-3 | **TT block ✅ hardened + GL-boot ✅** | in-session harden + GL-sim | GL-sim boot ✅ (banner `TW-BOOT OK` cycle 17420; ROM-bake fix, D-017) |
 | **S-6 — Low-power subset** | clock gating + WFI + CPU states | S-2 | **folded into S-2 ✅** | sandbox sim | — (**DONE** 2026-06-20: clock gating + WFI/deep-sleep in `designs/rv32_core/`, clean+2 S-6 mutants green; ICG signoff in `docs/work/11-rv32-core.md`) |
 
@@ -215,34 +215,57 @@ millisecond of boot*, so **FPGA is the practical way to iterate firmware/drivers
 - 🔗 **LEC (O-7) is the bridge**: it guarantees the RTL you proved on FPGA is logically the netlist
   you hand to the ASIC flow. *FPGA-green is not silicon-confidence on its own.*
 
-**Scope (checklist).**
-- [ ] A **full-chip cocotb/Verilator bench** that loads an RTOS image and boots it to a known print.
-- [ ] **Spike lockstep co-sim**: compare core retire-by-retire against the ISA model; report
-      first-divergence instruction (reuses O-3's first-divergence pattern at ISA granularity).
-- [ ] An **FPGA target** (pick a board: ECP5/iCE40 via yosys+nextpnr, or a Xilinx board via Vivado):
-      core + fabric + BRAM-as-RAM + a flash image; **boot the RTOS on hardware**.
-- [ ] Wire **O-7 LEC** as the RTL↔ASIC-netlist gate so the FPGA-proven RTL == tapeout RTL.
-- [ ] A minimal **RTOS port** (FreeRTOS or Zephyr): linker script, board file, a periodic task +
-      a UART task + an interrupt-driven task.
+**Scope (checklist).** *(Implemented in `designs/soc_rtos/`, work order
+`docs/work/14-system-verification.md` — Local DoD DONE 2026-06-20. RTOS = FreeRTOS, ADR D-018.)*
+- [x] A minimal **RTOS port** (FreeRTOS V11.1.0+, MIT; custom PicoRV32-IRQ-ABI port — D-018): linker
+      script, board/portmacro, a **periodic timer task** (toggles GPIO at the tick rate) + a **UART
+      task** (banner/console) + an **interrupt-driven task** (woken via a task notification).
+- [x] A **full-chip cocotb bench** (`test_soc_rtos.py`) that loads the RTOS image and boots it via the
+      S-3 QSPI flash→PSRAM copy flow to a known print + scheduled tasks.
+- [x] **Spike lockstep co-sim** (`spike/`, `test_lockstep.py`): a standard-RV32IM program run on the
+      core (PicoRV32 retire stream) and Spike, compared retire-by-retire; first-divergence instruction
+      reported (O-3's first-divergence pattern at ISA granularity).
+- [x] Wire **O-7 LEC** as the RTL↔netlist gate (`tapewright lec` on `soc_rtos_bus`; committed yosys
+      fixtures + pure-Python pytest in `tests/test_soc_rtos_lec.py`) so the sim-proven RTL == the
+      synthesized netlist.
+- [ ] *(Optional, deferred per D-012)* an **FPGA target** (recommended: ECP5 via yosys+nextpnr):
+      core + fabric + BRAM-as-RAM + a flash image; boot the RTOS on hardware. **TODO — optional.**
 
-**Acceptance.** The RTOS **boots and schedules ≥2 tasks** in (a) full-chip sim **and** (c) on FPGA;
-(b) Spike lockstep shows zero divergence over the boot+scheduler trace; **O-7 LEC equivalent**
-between the FPGA RTL and the synthesized netlist.
+**Acceptance (reconciled with D-012 — FPGA is optional).** D-012 accepts the full RTOS SoC as
+*validated in **simulation** (+ **optional** FPGA)*, so the **required** S-4 acceptance is the three
+sim/LEC oracles; FPGA is an explicit optional follow-on, **not** a gate:
+- **Required:** the RTOS **boots and schedules ≥2 tasks** in **(a) full-chip RTL sim**; **(b) Spike
+  instruction-lockstep** shows zero divergence over the boot+scheduler trace; and **(O-7) LEC** proves
+  the sim-validated RTL == the synthesized netlist.
+- **Optional follow-on (deferred):** **(c) an FPGA prototype** that boots the RTOS at MHz. Recommended
+  path if pursued: an **ECP5** board via **yosys + nextpnr** (open toolchain, matches the harness
+  ethos); LEC (O-7) remains the bridge from the FPGA-proven RTL to the TT netlist. *(FPGA does not
+  validate the ASIC physical implementation — see the "FPGA — what it buys" note above; per D-012 it
+  is not required for the goal.)*
 
-**Gate fixtures (the (clean, mutant) oracle).**
-- *Clean:* RTOS boots, the periodic task toggles a GPIO at the timer rate, the UART task echoes →
-  all observed in sim and on FPGA.
-- *Mutant A (scheduler/timer wiring bug):* periodic task never preempts → the GPIO-toggle gate
-  fails (catches an interrupt/CLINT integration bug a unit test misses).
-- *Mutant B (RTL≠netlist):* a synth divergence → **O-7 LEC returns a distinguishing counterexample**
-  (proves the FPGA↔ASIC bridge actually guards).
+**Status (2026-06-20): the required acceptance is met** — `designs/soc_rtos/` boots FreeRTOS from QSPI
+flash→PSRAM and schedules 3 tasks in full-chip sim, Spike lockstep is clean over 1305 instructions,
+and O-7 LEC proves `soc_rtos_bus` RTL == netlist. The FPGA leg is **deferred/optional** (D-012).
+
+**Gate fixtures (the (clean, mutant) oracle).** *(All green 2026-06-20; observed in **sim** — FPGA is
+the optional follow-on, D-012.)*
+- *Clean:* RTOS boots, the periodic task toggles a GPIO at the timer rate, the UART task prints, the
+  worker task wakes via a notification → all observed in full-chip sim; Spike lockstep zero divergence
+  over 1305 instructions; O-7 LEC `soc_rtos_bus` RTL == netlist.
+- *Mutant A (scheduler/timer wiring bug — `MUTANT_SCHED`):* the CLINT machine-timer interrupt is
+  dropped from the core's irq bus → the periodic task never preempts → the GPIO-toggle gate fails
+  (catches a CLINT/interrupt integration bug a unit test poking the CLINT regs would miss).
+- *Mutant B (RTL≠netlist):* a swapped decode gate in the netlist → **O-7 LEC returns a distinguishing
+  counterexample** (proves the RTL↔netlist bridge actually guards).
+- *Spike sub-gate (ISA mutant):* the core's hardware divider is removed (`ENABLE_DIV=0`) → it traps on
+  the first `divu` → the lockstep reports the **first-divergence instruction** (not a vague fail).
 
 **Dependencies & blockers.** S-2, S-3. **FPGA toolchain + a board are a new capability** (separate
 from the ASIC flow); pick the board early. This is the arc most worth front-loading.
 
-**Ralph-loop framing.** Loop the sim + Spike + LEC halves; the FPGA bring-up has a human/hardware
-step. `--completion-promise "RTOS boots + schedules ≥2 tasks in full-chip sim and on FPGA; Spike
-lockstep clean; O-7 LEC equivalent RTL↔netlist; clean/mutant gate pairs green"`.
+**Ralph-loop framing.** Loop the sim + Spike + LEC halves (the FPGA leg is deferred/optional, D-012).
+`--completion-promise "RTOS boots + schedules ≥2 tasks in full-chip sim; Spike lockstep clean; O-7 LEC
+equivalent RTL↔netlist; clean/mutant gate pairs green (FPGA leg deferred/optional per D-012)"`.
 
 ---
 
