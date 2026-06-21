@@ -52,7 +52,7 @@ The S-arcs *build* the SoC; the O-arcs *instrument* it, and several O-arcs go fr
 | **S-2 — Core + privileged infra** | PicoRV32/VexRiscv + CLINT + traps + minimal PLIC | S-1 (mem to fetch from) | **TT block — Local DoD ✅** | sandbox sim + harden | — (**Local DoD DONE** 2026-06-20: `designs/rv32_core/`, PicoRV32 RV32IM + CLINT + PLIC + GPIO/timer/UART, clean+4 mutants green; signoff in `docs/work/11-rv32-core.md`) |
 | **S-3 — Boot from QSPI** | boot ROM + flash→PSRAM/XIP boot | S-1, S-2 | **TT block — Local DoD ✅** | sandbox sim | — (**Local DoD DONE** 2026-06-20: `designs/qspi_boot/`, copy-boot via on-chip bootloader ROM, clean banner + 2 mutants green; harden deferred to S-5; ADR D-016; `docs/work/12-qspi-boot.md`) |
 | **S-4 — System verification** | full-chip sim boots RTOS + Spike co-sim + O-7 LEC (FPGA deferred/optional) | S-2, S-3 | **bench — Local DoD ✅** | sandbox sim | — (**Local DoD DONE** 2026-06-20: `designs/soc_rtos/`, FreeRTOS V11.1.0 + custom PicoRV32-IRQ-ABI port (ADR D-018); full-chip RTOS boot schedules 3 tasks, Spike lockstep clean, O-7 LEC equivalent; clean + Mutant A (sched) + Mutant B (LEC cex) + Spike-ISA mutant green; `docs/work/14-system-verification.md`. **FPGA leg deferred/optional per D-012**) |
-| **S-5 — TT silicon: CPU subsystem** | harden core+QSPI subsystem to a TT multi-tile | S-1..S-3 | **TT block ✅ hardened** | in-session harden | GL-sim boot (open) |
+| **S-5 — TT silicon: CPU subsystem** | harden core+QSPI subsystem to a TT multi-tile | S-1..S-3 | **TT block ✅ hardened + GL-boot ✅** | in-session harden + GL-sim | GL-sim boot ✅ (banner `TW-BOOT OK` cycle 17420; ROM-bake fix, D-017) |
 | **S-6 — Low-power subset** | clock gating + WFI + CPU states | S-2 | **folded into S-2 ✅** | sandbox sim | — (**DONE** 2026-06-20: clock gating + WFI/deep-sleep in `designs/rv32_core/`, clean+2 S-6 mutants green; ICG signoff in `docs/work/11-rv32-core.md`) |
 
 **Suggested order:** S-1 → S-2 → S-3 (build the computer) with **S-6 folded into S-2** (clock
@@ -280,16 +280,21 @@ controllers + UART/GPIO — small enough for a **TT multi-tile**, no full-chip h
 macros. **Caravel/full-chip is deferred (D-012 no-go)** — sim+FPGA (S-4) already validate the full
 RTOS SoC; TT silicon only has to prove the *core* runs from external memory in real silicon.
 
-**Scope (checklist).** *(S-5 — work order `docs/work/13-tt-silicon-subsystem.md`. Signoff DONE,
-GL-boot BLOCKED, 2026-06-20.)*
+**Scope (checklist).** *(S-5 — work order `docs/work/13-tt-silicon-subsystem.md`. Signoff DONE +
+**GL-boot DONE**, 2026-06-20 — the ROM-bake GL-boot blocker is closed, see D-017.)*
 - [x] Assemble the subsystem (S-1 controllers + S-2 core + S-3 boot ROM + UART/GPIO) on the
       `tt_um_*` interface; route QSPI flash/PSRAM signals to the TT `uio` pins. *(The S-3 top
       `tt_um_qspi_boot` is the assembly target per D-016; pin-mux documented in work order 13.)*
 - [x] Harden to a **TT multi-tile** clean signoff (DRC0/LVS/antenna0/WNS 0); measure the tile count.
-      **MEASURED: 25 tiles (5×5), DIE 800×500 µm, 51.98% util, 73 728 inst, 0 macros (D-014).**
+      **MEASURED: 25 tiles (5×5), DIE 800×500 µm, 52.75% util, 73 084 inst, 0 macros (D-014)**
+      (boot-fixed re-harden, 2026-06-20).
 - [x] Tile-fit check at the measured tile count (`fits_tt_tile(400000, 25)` True; tile-overflow
-      Mutant A fails loudly at <25). **GL-sim boot of the QSPI-flash image: OPEN BLOCKER** — the
-      netlist closes clean but traps immediately in GL sim (work order 13 *Blocker*).
+      Mutant A fails loudly at <25). **GL-sim boot of the QSPI-flash image: ✅ DONE** — the hardened
+      netlist boots in gate-level sim (Verilator `--x-initial 0`), emitting the UART banner
+      `TW-BOOT OK` at cycle 17420 with GPIO DONE raised — the **same oracle** that gates the RTL
+      run. The earlier "traps immediately" blocker was a synthesized-ROM-bake bug (the zero-init loop
+      overrode `$readmemh`, baking an all-zero ROM → illegal first instruction); fixed in
+      `src/boot_rom.v`, see D-017.
 - [x] `tapewright tt-submit` the subsystem → bundle produced (no warnings). **Precheck green on
       GitHub-hosted CI is the outward-facing human follow-up** (no external push without authz).
 
