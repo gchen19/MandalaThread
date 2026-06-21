@@ -67,24 +67,24 @@ def recipe_caveat(recipe: SizingRecipe, pdk: Optional[str]) -> Optional[str]:
 # knob the design actually exposes fires (a MOS OTA has `w_input`; an HBT amp has `nx`).
 
 
-def _gain_below_spec(r: AnalogResult) -> bool:
-    """The result has a spec, it was evaluated, and the gain metric missed."""
-    return r.checks.get("gain_db") is False
-
-
 def _knob(r: AnalogResult, name: str):
     """The current value of a device knob from the result's config snapshot, or None."""
     v = r.provenance.config_snapshot.get(name)
     return v if isinstance(v, (int, float)) else None
 
 
-def _gain_miss_with_knob(name: str) -> Callable[[AnalogResult], bool]:
-    """Detector: gain missed its spec *and* this design exposes the `name` knob."""
+def _miss_with_knob(metric: str, knob: str) -> Callable[[AnalogResult], bool]:
+    """Detector: `metric` missed its spec *and* this design exposes the `knob`."""
 
     def detects(r: AnalogResult) -> bool:
-        return _gain_below_spec(r) and _knob(r, name) is not None
+        return r.checks.get(metric) is False and _knob(r, knob) is not None
 
     return detects
+
+
+def _gain_miss_with_knob(name: str) -> Callable[[AnalogResult], bool]:
+    """A gain miss gated on the `name` knob (the common case)."""
+    return _miss_with_knob("gain_db", name)
 
 
 def _scale_knob(name: str, factor: float) -> Callable[[AnalogResult], dict[str, Any]]:
@@ -126,7 +126,22 @@ GAIN_LENGTH_BOOST = SizingRecipe(
     params=["l_dev"],
 )
 
-SIZING_RECIPES: list[SizingRecipe] = [GAIN_BOOST, DEVICE_SIZE_BOOST, GAIN_LENGTH_BOOST]
+PHASE_MARGIN_COMP = SizingRecipe(
+    name="compensate_phase_margin",
+    description="Low phase margin → increase the Miller compensation cap Cc.",
+    detects=_miss_with_knob("phase_margin", "c_c"),
+    propose=_scale_knob("c_c", 1.5),
+    rationale="Miller compensation: a larger Cc pulls the dominant pole down and splits "
+    "it from the second pole, raising phase margin (at the cost of UGBW). 1.5x step.",
+    params=["c_c"],
+)
+
+SIZING_RECIPES: list[SizingRecipe] = [
+    GAIN_BOOST,
+    DEVICE_SIZE_BOOST,
+    GAIN_LENGTH_BOOST,
+    PHASE_MARGIN_COMP,
+]
 
 
 def match_recipes(result: AnalogResult) -> list[SizingRecipe]:

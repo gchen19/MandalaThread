@@ -49,8 +49,11 @@ env/host); set `use_nix=False` when it's already on PATH.
   (emitter-finger) sizing recipe joins `w_input`.
 - ✅ **A real MOS sizing close** — `spikes/analog-a1-mos-ota/` sizes a real PSP-103 **5T OTA**
   (`sg13_lv_nmos`/`pmos`, via **OpenVAF-compiled OSDI**) by channel length `l_dev` across
-  mos_ss/tt/ff (worst-corner gain 25.3→28.3 dB via `lengthen_for_gain`). A two-stage *Miller*
-  OTA is a netlist elaboration of this, not a harness change.
+  mos_ss/tt/ff (worst-corner gain 25.3→28.3 dB via `lengthen_for_gain`).
+- ✅ **A two-stage Miller OTA, phase-margin compensated** — `spikes/analog-a1-miller-ota/`
+  tunes the Miller cap `c_c` to PM ≥ 60° across mos_ss/tt/ff (worst-corner PM 29→63° via
+  `compensate_phase_margin`, gain held ≥ 40 dB) — open-loop AC via a DC-feedback testbench.
+  Adds a non-gain (stability) spec + the `c_c` recipe; the recipe detector is now metric-generic.
 - A Pareto `optimize` frontier (mirror `optimize` on the digital side).
 - Validate sizing tuning on a process → add it to a recipe's `validated_pdks` (until then
   every proposal carries a caveat — see `sizing.recipe_caveat`).
