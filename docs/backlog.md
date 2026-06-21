@@ -43,7 +43,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 |---|---|---|---|---|
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
-| **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ☐ not started | Inside librelane env only | Running inside the LibreLane Nix env (now reachable in-session via `nix-shell`) |
+| **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ✅ **done (2026-06-21)** — `inprocess.py` + tile-fit gate Step; live pwm harden (#72) | — | — |
 | **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **strong-fit done (2026-06-21)** — D-011 ratified; A1 sizing/corners/optimize (#63–#69) + A3 LVS (#70) | Loopable | — (A4 auto-layout / A5 RF/EM remain research-only) |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
@@ -144,7 +144,24 @@ the live result and flips the flags.
 
 ---
 
-## Arc 3 — In-process LibreLane Step path (custom Steps without the nix subprocess)
+## Arc 3 — In-process LibreLane Step path — ✅ DONE (2026-06-21)
+
+**Outcome.** `tapewright.inprocess.InProcessRunner` drives the LibreLane Classic flow
+**in-process** via `Flow.factory.get("Classic")`, appending two TapeWright Steps to the
+82-step pipeline: the metric-annotation Step (`steps/annotate.py`) and a new **tile-fit
+gate** (`steps/tilegate.py`, `make_tile_fit_gate_step`) that reads `design__die__area`,
+annotates `tapewright__tile_{fits,utilisation,needed}`, and (opt-in `enforce=True`) raises
+`librelane.steps.StepError` on a tile overrun. The runner returns the same typed
+`RunResult` the subprocess path does, so report/history/iterate stay path-agnostic; the
+subprocess `LibreLaneRunner` remains the default. **Live-verified (#72):**
+`tt_um_tapewright_pwm` hardened clean in-process (DRC 0), with `tapewright__annotation=1`
+(prior-metric-count 307, proving State access) and `tapewright__tile_fits=1` landing in
+`final/metrics.json` → `RunMetrics.raw`. Stubbed `tests/test_inprocess.py` covers the Step
+logic + builder wiring + runner plumbing without `librelane`. The in-process Flow API is
+recorded in `docs/librelane-api-notes.md` §5 (incl. the in-process-vs-CLI `pdk_root`
+gotcha). All scope checklist items below are complete.
+
+<details><summary>Original plan (for reference)</summary>
 
 **Goal.** Run the flow **in-process** via `librelane.flows.Flow` (instead of the
 `nix-shell librelane …` subprocess in `flow.py`), so TapeWright's own Steps — the
@@ -157,16 +174,16 @@ spec §3.2 capability that `steps/annotate.py` currently only *proves* in isolat
 architectural depth; nothing depends on it.
 
 **Scope (checklist).**
-- [ ] Add an in-process runner alongside `LibreLaneRunner` (e.g. a `Flow.factory`-built
+- [x] Add an in-process runner alongside `LibreLaneRunner` (e.g. a `Flow.factory`-built
       Classic flow + registered TapeWright Steps), used when running inside the env.
-- [ ] Wire `make_metric_annotation_step()` into that flow; confirm `tapewright__annotation`
+- [x] Wire `make_metric_annotation_step()` into that flow; confirm `tapewright__annotation`
       appears in the run's `metrics.json` → ingested model.
-- [ ] Promote `tiles.fits_tt_tile` into a real gate Step (fail/annotate when the die
+- [x] Promote `tiles.fits_tt_tile` into a real gate Step (fail/annotate when the die
       overruns the tile budget), not just a post-hoc check.
-- [ ] Keep the subprocess path as default; the in-process path is opt-in (needs the env).
-- [ ] Unit-test with a stubbed `Flow`/`Step` so it runs without `librelane` installed
+- [x] Keep the subprocess path as default; the in-process path is opt-in (needs the env).
+- [x] Unit-test with a stubbed `Flow`/`Step` so it runs without `librelane` installed
       (mirror the lazy-import discipline in `steps/annotate.py`).
-- [ ] Record the API specifics in `docs/librelane-api-notes.md`.
+- [x] Record the API specifics in `docs/librelane-api-notes.md`.
 
 **Acceptance.** A design hardens via the in-process path with a TapeWright Step in the
 pipeline whose output shows up in the typed metrics; a stubbed unit test covers the wiring.
@@ -180,6 +197,8 @@ in-env smoke to a Docker/runner pass.
 `--completion-promise "in-process flow runs a TapeWright Step into typed metrics; stubbed test green"`.
 
 **Effort.** Medium.
+
+</details>
 
 ---
 
