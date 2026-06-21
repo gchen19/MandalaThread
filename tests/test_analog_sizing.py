@@ -38,6 +38,13 @@ def test_device_size_recipe_matches_on_nx_knob():
     assert sizing.DEVICE_SIZE_BOOST.propose(r) == {"nx": 1.5}
 
 
+def test_length_recipe_matches_on_l_dev_knob():
+    r = _result(20.0)
+    r.provenance.config_snapshot["l_dev"] = 0.5
+    assert sizing.match_recipes(r) == [sizing.GAIN_LENGTH_BOOST]
+    assert sizing.GAIN_LENGTH_BOOST.propose(r) == {"l_dev": 0.75}
+
+
 def test_proposal_scales_input_width():
     proposal = sizing.GAIN_BOOST.propose(_result(30.0, w_input=2.0))
     assert proposal == {"w_input": 3.0}  # 2.0 * 1.5, clean delta only

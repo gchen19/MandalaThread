@@ -39,7 +39,7 @@ def test_run_ingests_stubbed_simulator(tmp_path, monkeypatch):
         },
     )
 
-    def fake_run(cmd, capture_output, text):
+    def fake_run(cmd, capture_output, text, cwd=None):
         return SimpleNamespace(returncode=0, stdout=NGSPICE_OUT, stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)

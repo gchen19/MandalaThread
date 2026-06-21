@@ -218,9 +218,13 @@ starts as research and a decision, not code.
       hbt_wcs/typ/bcs; worst-corner gain 17.5→28.35 dB in 4 steps. Added the `boost_device_size`
       recipe. (Chose the HBT because it's IHP's flagship *and* VBIC-built-in; a MOS Miller OTA
       needs PSP-103/OSDI.)
-- [ ] **A1 remaining:** a **MOS Miller-OTA** reference design — blocked on **OpenVAF→OSDI** for
-      IHP's PSP-103 MOS (OpenVAF isn't in nixpkgs/host; the binary download is sandbox-blocked).
-      Also a Pareto `optimize` frontier. Then A3 (mixed-signal full-chip LVS).
+- [x] **A1 real-MOS close** (`spikes/analog-a1-mos-ota/`): OpenVAF provisioned → PSP-103 MOS
+      compiled to OSDI → a real `sg13_lv_nmos`/`pmos` **5T OTA** sized by channel length `l_dev`
+      to ≥28 dB across mos_ss/tt/ff (worst-corner gain 25.3→28.3 dB). Added `lengthen_for_gain`
+      recipe; `SpiceRunner` now runs from the netlist dir so a `.spiceinit` OSDI-load is picked
+      up. (Single-stage 5T; two-stage *Miller* comp is a netlist elaboration, not a harness change.)
+- [ ] **A1 remaining:** a Pareto `optimize` frontier; optionally a two-stage Miller OTA + a
+      bandwidth/phase-margin spec. Then A3 (mixed-signal full-chip LVS).
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.

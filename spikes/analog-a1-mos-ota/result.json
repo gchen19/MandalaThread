@@ -1,0 +1,108 @@
+{
+  "converged": true,
+  "steps": [
+    {
+      "index": 0,
+      "measurements": {
+        "gain_db": 25.28965
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "lengthen_for_gain (advisory)",
+      "params": {
+        "l_dev": 0.5
+      },
+      "param_changes": {
+        "l_dev": 0.75
+      },
+      "rationale": "Intrinsic gain gm/gds rises with channel length (gds \u221d 1/L). Conservative 1.5x step.",
+      "caveats": [
+        "lengthen_for_gain: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 1,
+      "measurements": {
+        "gain_db": 26.32106
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "lengthen_for_gain (advisory)",
+      "params": {
+        "l_dev": 0.75
+      },
+      "param_changes": {
+        "l_dev": 1.125
+      },
+      "rationale": "Intrinsic gain gm/gds rises with channel length (gds \u221d 1/L). Conservative 1.5x step.",
+      "caveats": [
+        "lengthen_for_gain: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 2,
+      "measurements": {
+        "gain_db": 27.31779
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "lengthen_for_gain (advisory)",
+      "params": {
+        "l_dev": 1.125
+      },
+      "param_changes": {
+        "l_dev": 1.6875
+      },
+      "rationale": "Intrinsic gain gm/gds rises with channel length (gds \u221d 1/L). Conservative 1.5x step.",
+      "caveats": [
+        "lengthen_for_gain: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 3,
+      "measurements": {
+        "gain_db": 28.28476
+      },
+      "checks": {
+        "gain_db": true
+      },
+      "clean": true,
+      "decision": "accepted",
+      "params": {
+        "l_dev": 1.6875
+      },
+      "param_changes": {},
+      "rationale": "spec met across the analysis.",
+      "caveats": []
+    }
+  ],
+  "final": {
+    "measurements": {
+      "gain_db": {
+        "value": 28.28476,
+        "unit": "dB"
+      }
+    },
+    "spec": "mos_ota_gain",
+    "provenance": {
+      "pdk": "ihp-sg13g2",
+      "simulator": "ngspice",
+      "corner": "worst-case",
+      "analysis": "ac",
+      "netlist": "/tmp/mos-ota-lswonea8/ota_mos_ss.spice",
+      "config_snapshot": {
+        "l_dev": 1.6875
+      }
+    },
+    "checks": {
+      "gain_db": true
+    },
+    "clean": true
+  }
+}

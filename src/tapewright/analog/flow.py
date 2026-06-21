@@ -42,8 +42,17 @@ class SpiceRunner:
         return inner
 
     def run(self, corner: Optional[str] = None) -> AnalogResult:
-        """Run the sim and ingest stdout into a typed result (best-effort; never raises)."""
-        proc = subprocess.run(self._command(), capture_output=True, text=True)
+        """Run the sim and ingest stdout into a typed result (best-effort; never raises).
+
+        ngspice runs with cwd set to the netlist's directory, so a ``.spiceinit`` placed
+        beside the netlist (e.g. to ``osdi``-load IHP's PSP-103 MOS models) is picked up.
+        """
+        proc = subprocess.run(
+            self._command(),
+            capture_output=True,
+            text=True,
+            cwd=str(self.netlist_path.parent),
+        )
         prov = AnalogProvenance(
             pdk=self.pdk,
             simulator=self.simulator,
