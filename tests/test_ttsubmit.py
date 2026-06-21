@@ -35,7 +35,17 @@ def test_scaffold_shuttle_and_pdk_override(tmp_path):
     assert "sky130" not in mk
     assert "@@GL_SOURCES@@" not in mk  # placeholder fully substituted
     assert result.pdk == "gf180mcu"
-    # gf180 isn't validated yet -> a best-effort warning, but it still scaffolds.
+    # gf180 is validated (Arc 2 live close) -> no "not yet validated" caveat.
+    assert not any("not yet validated" in w for w in result.warnings)
+
+
+def test_scaffold_unvalidated_pdk_warns(tmp_path):
+    # ihp-sg13g2's digital flow is wired in but not yet proven here -> best-effort
+    # warning, but it still scaffolds with the right cell models.
+    result = scaffold(DESIGN, tmp_path, pdk="ihp-sg13g2")
+    mk = (tmp_path / "test/Makefile").read_text()
+    assert "ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/" in mk
+    assert result.pdk == "ihp-sg13g2"
     assert any("not yet validated" in w for w in result.warnings)
 
 

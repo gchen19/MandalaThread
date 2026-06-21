@@ -9,14 +9,24 @@ this runbook is what makes the *live* promotion turnkey.
 
 | Stage | What | State |
 |---|---|---|
-| **(a) prep** | validation harness + golden scaffolding, no live run | ✅ **done** — `tests/test_pdk_validation.py` (skipped until the golden exists); this runbook |
-| **(b) live run** | install PDK + harden `gf180_demo` clean | ⏳ **PDK-gated** — live LibreLane now runs in-session (host nix daemon, 2026-06-17; memory `tt-gate-local-runner`); the remaining gate is the **GF180 PDK being installed** (only sky130A is present via ciel) |
-| **(c) flip + lock** | capture the golden, flip the flag, update tests | ⏳ pending (b) — a mechanical follow-up, fully specified below |
+| **(a) prep** | validation harness + golden scaffolding, no live run | ✅ **done** — `tests/test_pdk_validation.py`; this runbook |
+| **(b) live run** | install PDK + harden `gf180_demo` clean | ✅ **done (GF180, 2026-06-20)** — ciel PDK `54435919abffb937387ec956209f9cf5fd2dfbee` installed; `gf180_demo` hardens clean live (DRC/LVS/antenna 0, signoff clean; 177 inst, 86% util) under LibreLane 3.0.4 |
+| **(c) flip + lock** | capture the golden, flip the flag, update tests | ✅ **done (GF180, 2026-06-20)** — golden in `tests/fixtures/gf180_demo_metrics.json`; `gf180mcu` `validated=True`; `test_pdk_validation.py` armed; `pytest` green |
 
 This split mirrors the backlog Arc 2 loop framing: a loop prepares the harness (a), a
 human/Docker pass does the live run (b), a loop ingests the result and flips the flags (c).
 **Do not flip the flag without (b)** — a `validated=True` with no proven live close is a lie
-the whole harness then trusts.
+the whole harness then trusts. **GF180MCU is complete; IHP SG13G2 remains.**
+
+### Gotcha found in (b): pass LibreLane's `--pdk`
+
+LibreLane's default `--ciel-pdk` mode resolves the PDK *family* from the `--pdk` flag (which
+defaults to `sky130A`), uses it to pick the versioned ciel dir that becomes `PDK_ROOT`, then
+looks up the config's `PDK` key *under* that dir. With a non-sky130 config and no `--pdk`,
+the lookup lands in the sky130 tree and fails with **"The PDK gf180mcuD was not found"** even
+though the GF180 PDK is installed. Fix (in `src/tapewright/flow.py`): `harden` now passes
+`--pdk <config PDK>` so the family resolves correctly. sky130 worked before only because its
+config PDK matched the `--pdk` default.
 
 ## Why (b) is PDK-gated (no longer nix-gated)
 

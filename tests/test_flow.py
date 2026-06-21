@@ -45,6 +45,16 @@ def test_direct_command_without_nix():
     assert "/d/c.json" in cmd
 
 
+def test_command_passes_pdk_for_ciel_family_resolution():
+    # In ciel mode LibreLane resolves the PDK *family* from --pdk (default sky130A),
+    # so a non-sky130 config must pass --pdk or the lookup lands in the wrong tree.
+    r = LibreLaneRunner(base_config_path="/d/config.yaml", use_nix=False)
+    cmd = r._command(Path("/d/c.json"), pdk="gf180mcuD")
+    assert "--pdk" in cmd and cmd[cmd.index("--pdk") + 1] == "gf180mcuD"
+    # No PDK -> no --pdk flag (let LibreLane keep its default).
+    assert "--pdk" not in r._command(Path("/d/c.json"))
+
+
 def test_use_nix_requires_repo():
     r = LibreLaneRunner(base_config_path="/d/config.yaml", use_nix=True)
     with pytest.raises(ValueError):

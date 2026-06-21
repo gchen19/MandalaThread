@@ -127,7 +127,8 @@ Generalize recipes and config beyond sky130 to **IHP SG13G2** and **GF180MCU** (
 GF180 as the fallback PDK). Done via **PDK-as-data**, no per-PDK code forks (D-010):
 - `tapewright.pdk` — a `PdkProfile` registry (sky130 / gf180mcu / ihp-sg13g2): which
   LibreLane `PDK` values map to a family, the std-cell library, the gate-level cell models,
-  and a `validated` flag (only sky130 is proven). `resolve_family` / `profile_for`.
+  and a `validated` flag (sky130 + **GF180MCU** proven; IHP still best-effort).
+  `resolve_family` / `profile_for`.
 - `patterns.py` — recipes carry `validated_pdks`; `recipe_pdk_warning` / `pdk_recipe_warnings`
   surface (never block) a recipe applied off its proven PDK, since the fix *variables* are
   flow-level but their numeric *tuning* is sky130-validated. `iterate` records the caveat in
@@ -135,9 +136,12 @@ GF180 as the fallback PDK). Done via **PDK-as-data**, no per-PDK code forks (D-0
 - `tt-submit --pdk` emits the right gate-level cell models per PDK (was hardcoded sky130),
   warning when they're best-effort; new `tapewright pdk` verb + `pdk_profiles` MCP tool.
 - `designs/gf180_demo/` + `tests/test_iterate.py::test_second_pdk_converges_through_same_loop`
-  show a GF180 design closing through the same loop (deterministic). A live GF180 close is now
-  unblocked toolchain-wise (host nix runs in-session as of 2026-06-17) and waits only on the
-  GF180 PDK being installed; close on hardware remains for a future shuttle.
+  show a GF180 design closing through the same loop (deterministic). **Live GF180 close
+  landed 2026-06-20** (Arc 2): `gf180_demo` hardens clean live (DRC/LVS/antenna 0) on
+  GF180MCU under LibreLane 3.0.4 + ciel PDK `54435919abff…`; `gf180mcu` is now
+  `validated=True`, locked by the golden `tests/fixtures/gf180_demo_metrics.json` +
+  `tests/test_pdk_validation.py`. See D-010 and `docs/multi-pdk-validation.md`. IHP SG13G2
+  live close + close on hardware (a GF180 shuttle) remain future work.
 
 ### 4c. Richer MCP surface — ✅ done (`feat/mcp-resources`)
 Expose run artifacts as MCP **resources** and broaden the agent-facing surface (`mcp_server.py`):
