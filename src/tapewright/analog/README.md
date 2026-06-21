@@ -16,6 +16,7 @@ Layout automation (A4) and RF/EM (A5) stay sandboxed research and are *not* in t
 | `ingest.py` | ngspice `meas`/`print` output → typed result | `ingest` |
 | `flow.py` | `SpiceRunner` — headless ngspice → typed result | `flow.LibreLaneRunner` |
 | `sizing.py` | `SizingRecipe` (detect→propose) + per-PDK caveat hook + a worked gain recipe | `patterns.FixRecipe` |
+| `loop.py` | `size_analog` — the closed sizing loop (apply→re-sim→guard→repeat) + `spec_regressions` guard | `iterate.iterate` |
 
 ```python
 from tapewright.analog.flow import SpiceRunner
@@ -32,16 +33,17 @@ print(result.clean, result.failures)   # spec-driven analog signoff
 ngspice is pulled ad-hoc via `nix shell nixpkgs#ngspice` (it's absent from the LibreLane
 env/host); set `use_nix=False` when it's already on PATH.
 
-## What's next (A1, not yet built)
+## What's next (A1)
 
-- **The closed sizing loop:** apply a `SizingRecipe` proposal → re-sim → re-evaluate, with
-  `guard` (no-regression) + `judgment` (escalate non-auto proposals) + a Pareto `optimize`
-  frontier — mirroring `iterate`/`optimize` on the digital side.
-- **Corner + Monte-Carlo fan-out** feeding `models.worst_case` (the across-corner oracle).
-- **Real IHP devices:** the SiGe **HBT** is plain-includable; IHP **MOS is PSP-103/OSDI**,
-  so a real transistor needs an OpenVAF-compiled `.osdi` loaded via `.spiceinit`.
-- **A Miller-OTA reference design** sized to a written spec across corners (the A1 acceptance
-  in `docs/mixed-signal-analog-rf.md` §6).
+- ✅ **The closed sizing loop** (`loop.size_analog`) — apply a `SizingRecipe` proposal →
+  re-sim → regression-guard → repeat to spec/budget, with a `judge` hook for non-recipe
+  cases. Proven live in `spikes/analog-a1-ota/` (a behavioral OTA driven 29.5→40.1 dB).
+- **Corner + Monte-Carlo fan-out** feeding `models.worst_case` (the across-corner oracle) —
+  run `size_analog` per corner / MC sample and sign off on the AND.
+- **A real IHP-device Miller-OTA reference design** across corners (the A1 acceptance,
+  `docs/mixed-signal-analog-rf.md` §6). IHP **MOS is PSP-103/OSDI** → needs an
+  OpenVAF-compiled `.osdi` via `.spiceinit`; the SiGe **HBT** is plain-includable.
+- A Pareto `optimize` frontier (mirror `optimize` on the digital side).
 - Validate sizing tuning on a process → add it to a recipe's `validated_pdks` (until then
   every proposal carries a caveat — see `sizing.recipe_caveat`).
 
