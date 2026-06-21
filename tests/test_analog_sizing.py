@@ -23,35 +23,44 @@ def _result(gain_db: float, w_input=None, pdk=None) -> AnalogResult:
     )
 
 
-def test_gain_recipe_matches_only_when_gain_misses():
-    assert sizing.match_recipes(_result(30.0)) == [sizing.GAIN_BOOST]  # below 40 dB
-    assert sizing.match_recipes(_result(45.0)) == []  # meets spec
+def test_gain_recipe_matches_only_when_gain_misses_and_knob_present():
+    # gain miss + a w_input knob -> the input-pair recipe (only); no nx -> no device recipe
+    assert sizing.match_recipes(_result(30.0, w_input=2.0)) == [sizing.GAIN_BOOST]
+    assert sizing.match_recipes(_result(45.0, w_input=2.0)) == []  # meets spec
+    # a gain miss with no recognised knob matches nothing
+    assert sizing.match_recipes(_result(30.0)) == []
+
+
+def test_device_size_recipe_matches_on_nx_knob():
+    r = _result(20.0)
+    r.provenance.config_snapshot["nx"] = 1.0
+    assert sizing.match_recipes(r) == [sizing.DEVICE_SIZE_BOOST]
+    assert sizing.DEVICE_SIZE_BOOST.propose(r) == {"nx": 1.5}
 
 
 def test_proposal_scales_input_width():
     proposal = sizing.GAIN_BOOST.propose(_result(30.0, w_input=2.0))
-    assert proposal["w_input_scale"] == 1.5
-    assert proposal["w_input"] == 3.0  # 2.0 * 1.5
-    # netlist-agnostic when no current width is known
-    assert sizing.GAIN_BOOST.propose(_result(30.0))["w_input"] is None
+    assert proposal == {"w_input": 3.0}  # 2.0 * 1.5, clean delta only
+    # netlist-agnostic: no proposal when the knob isn't present
+    assert sizing.GAIN_BOOST.propose(_result(30.0)) == {}
 
 
 def test_caveat_always_fires_until_validated():
     # Nothing is analog-validated yet -> every matching recipe carries a caveat.
-    caveats = sizing.sizing_caveats(_result(30.0, pdk="ihp-sg13g2"))
+    caveats = sizing.sizing_caveats(_result(30.0, w_input=2.0, pdk="ihp-sg13g2"))
     assert caveats and "boost_input_pair_gain" in caveats[0]
     assert "ihp-sg13g2" in caveats[0]
     # clean result -> no matching recipe -> no caveat
-    assert sizing.sizing_caveats(_result(45.0, pdk="ihp-sg13g2")) == []
+    assert sizing.sizing_caveats(_result(45.0, w_input=2.0, pdk="ihp-sg13g2")) == []
 
 
 def test_caveat_silenced_once_pdk_is_validated():
     # Simulate a future live close validating the tuning on a process.
     proven = sizing.SizingRecipe(
-        name="boost_input_pair_gain",
+        name=sizing.GAIN_BOOST.name,
         description="x",
-        detects=sizing._gain_below_spec,
-        propose=sizing._boost_input_pair,
+        detects=sizing.GAIN_BOOST.detects,
+        propose=sizing.GAIN_BOOST.propose,
         rationale="x",
         validated_pdks=("ihp-sg13g2",),
     )

@@ -62,36 +62,61 @@ def recipe_caveat(recipe: SizingRecipe, pdk: Optional[str]) -> Optional[str]:
     )
 
 
-# --- a worked example -------------------------------------------------------
-# Not wired into a live loop yet; it shows the shape and is unit-tested.
+# --- worked recipes ---------------------------------------------------------
+# Each is keyed to a gain miss *and* a specific device knob, so only the recipe whose
+# knob the design actually exposes fires (a MOS OTA has `w_input`; an HBT amp has `nx`).
 
 
 def _gain_below_spec(r: AnalogResult) -> bool:
     """The result has a spec, it was evaluated, and the gain metric missed."""
-    return "gain_db" in r.checks and r.checks["gain_db"] is False
+    return r.checks.get("gain_db") is False
 
 
-def _boost_input_pair(r: AnalogResult) -> dict[str, Any]:
-    """Conservative first move for low gain: widen the input pair ~1.5x (gm ↑).
+def _knob(r: AnalogResult, name: str):
+    """The current value of a device knob from the result's config snapshot, or None."""
+    v = r.provenance.config_snapshot.get(name)
+    return v if isinstance(v, (int, float)) else None
 
-    Reads the current width from the result's ``config_snapshot`` when present; emits a
-    relative bump so it's netlist-agnostic. Intentionally small + repeatable (D-003).
-    """
-    w = r.provenance.config_snapshot.get("w_input")
-    proposed = round(w * 1.5, 4) if isinstance(w, (int, float)) else None
-    return {"w_input": proposed, "w_input_scale": 1.5}
+
+def _gain_miss_with_knob(name: str) -> Callable[[AnalogResult], bool]:
+    """Detector: gain missed its spec *and* this design exposes the `name` knob."""
+
+    def detects(r: AnalogResult) -> bool:
+        return _gain_below_spec(r) and _knob(r, name) is not None
+
+    return detects
+
+
+def _scale_knob(name: str, factor: float) -> Callable[[AnalogResult], dict[str, Any]]:
+    """Proposer: bump `name` by `factor` (a conservative, repeatable relative step)."""
+
+    def propose(r: AnalogResult) -> dict[str, Any]:
+        v = _knob(r, name)
+        return {name: round(v * factor, 12)} if v is not None else {}
+
+    return propose
 
 
 GAIN_BOOST = SizingRecipe(
     name="boost_input_pair_gain",
     description="Low DC gain → widen the input differential pair to raise gm.",
-    detects=_gain_below_spec,
-    propose=_boost_input_pair,
+    detects=_gain_miss_with_knob("w_input"),
+    propose=_scale_knob("w_input", 1.5),
     rationale="Gain ∝ gm·Rout; widening the input pair raises gm. Conservative 1.5x step.",
     params=["w_input"],
 )
 
-SIZING_RECIPES: list[SizingRecipe] = [GAIN_BOOST]
+DEVICE_SIZE_BOOST = SizingRecipe(
+    name="boost_device_size",
+    description="Low gain → more device fingers (Nx) to raise the bias current and gm.",
+    detects=_gain_miss_with_knob("nx"),
+    propose=_scale_knob("nx", 1.5),
+    rationale="Gain ∝ gm = Ic/Vt; more emitter fingers (Nx) raises Ic and gm. "
+    "Conservative 1.5x step.",
+    params=["nx"],
+)
+
+SIZING_RECIPES: list[SizingRecipe] = [GAIN_BOOST, DEVICE_SIZE_BOOST]
 
 
 def match_recipes(result: AnalogResult) -> list[SizingRecipe]:
