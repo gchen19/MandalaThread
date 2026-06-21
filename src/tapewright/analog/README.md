@@ -43,9 +43,12 @@ env/host); set `use_nix=False` when it's already on PATH.
   across corners/samples and merges to a direction-aware `worst_case_result`, so
   `size_analog` sizes the *worst* corner to spec. Proven live in `spikes/analog-a1-ota/`
   (`size_ota_corners.py`: ss/tt/ff, worst-case gain 26→40.5 dB).
-- **A real IHP-device Miller-OTA reference design** across corners (the A1 acceptance,
-  `docs/mixed-signal-analog-rf.md` §6). IHP **MOS is PSP-103/OSDI** → needs an
-  OpenVAF-compiled `.osdi` via `.spiceinit`; the SiGe **HBT** is plain-includable.
+- ✅ **A real IHP-device sizing close, across corners** — `spikes/analog-a1-hbt/` sizes a SiGe
+  **HBT** CE amp (real `npn13G2`, VBIC — no OpenVAF) to a ≥28 dB gain spec across
+  hbt_wcs/typ/bcs (worst-corner gain 17.5→28.35 dB via `boost_device_size`). The `nx`
+  (emitter-finger) sizing recipe joins `w_input`.
+- A **MOS Miller-OTA** reference design (the `docs/mixed-signal-analog-rf.md` §6 example)
+  remains open — gated on IHP **PSP-103/OSDI** (needs OpenVAF, not in nixpkgs/host/sandbox).
 - A Pareto `optimize` frontier (mirror `optimize` on the digital side).
 - Validate sizing tuning on a process → add it to a recipe's `validated_pdks` (until then
   every proposal carries a caveat — see `sizing.recipe_caveat`).

@@ -1,0 +1,108 @@
+{
+  "converged": true,
+  "steps": [
+    {
+      "index": 0,
+      "measurements": {
+        "gain_db": 17.48675
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "boost_device_size (advisory)",
+      "params": {
+        "nx": 1.0
+      },
+      "param_changes": {
+        "nx": 1.5
+      },
+      "rationale": "Gain \u221d gm = Ic/Vt; more emitter fingers (Nx) raises Ic and gm. Conservative 1.5x step.",
+      "caveats": [
+        "boost_device_size: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 1,
+      "measurements": {
+        "gain_db": 20.81767
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "boost_device_size (advisory)",
+      "params": {
+        "nx": 1.5
+      },
+      "param_changes": {
+        "nx": 2.25
+      },
+      "rationale": "Gain \u221d gm = Ic/Vt; more emitter fingers (Nx) raises Ic and gm. Conservative 1.5x step.",
+      "caveats": [
+        "boost_device_size: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 2,
+      "measurements": {
+        "gain_db": 24.3751
+      },
+      "checks": {
+        "gain_db": false
+      },
+      "clean": false,
+      "decision": "boost_device_size (advisory)",
+      "params": {
+        "nx": 2.25
+      },
+      "param_changes": {
+        "nx": 3.375
+      },
+      "rationale": "Gain \u221d gm = Ic/Vt; more emitter fingers (Nx) raises Ic and gm. Conservative 1.5x step.",
+      "caveats": [
+        "boost_device_size: sizing tuning validated on no PDK yet, not ihp-sg13g2; the proposed change is a starting point \u2014 re-simulate and verify on this process."
+      ]
+    },
+    {
+      "index": 3,
+      "measurements": {
+        "gain_db": 28.35072
+      },
+      "checks": {
+        "gain_db": true
+      },
+      "clean": true,
+      "decision": "accepted",
+      "params": {
+        "nx": 3.375
+      },
+      "param_changes": {},
+      "rationale": "spec met across the analysis.",
+      "caveats": []
+    }
+  ],
+  "final": {
+    "measurements": {
+      "gain_db": {
+        "value": 28.35072,
+        "unit": "dB"
+      }
+    },
+    "spec": "hbt_ce_gain",
+    "provenance": {
+      "pdk": "ihp-sg13g2",
+      "simulator": "ngspice",
+      "corner": "worst-case",
+      "analysis": "ac",
+      "netlist": "/home/user/TapeWright/spikes/analog-a1-hbt/tmp243s20eu.spice",
+      "config_snapshot": {
+        "nx": 3.375
+      }
+    },
+    "checks": {
+      "gain_db": true
+    },
+    "clean": true
+  }
+}

@@ -213,8 +213,14 @@ starts as research and a decision, not code.
       across corners/samples → direction-aware `worst_case_result`, so `size_analog` sizes the
       worst corner to spec. Proven live (`size_ota_corners.py`: ss/tt/ff, worst-case gain
       26→40.5 dB, w_input 3.4→5.1). CI-locked by `tests/test_analog_corners.py`.
-- [ ] **A1 remaining:** a **real IHP-device** (PSP-103/OSDI) Miller-OTA reference design sized
-      across corners; a Pareto `optimize` frontier. Then A3 (mixed-signal full-chip LVS).
+- [x] **A1 real-device close** (`spikes/analog-a1-hbt/`): an IHP SiGe **HBT** CE amp (real
+      `npn13G2`, VBIC — no OpenVAF) sized by emitter fingers `nx` to ≥28 dB across
+      hbt_wcs/typ/bcs; worst-corner gain 17.5→28.35 dB in 4 steps. Added the `boost_device_size`
+      recipe. (Chose the HBT because it's IHP's flagship *and* VBIC-built-in; a MOS Miller OTA
+      needs PSP-103/OSDI.)
+- [ ] **A1 remaining:** a **MOS Miller-OTA** reference design — blocked on **OpenVAF→OSDI** for
+      IHP's PSP-103 MOS (OpenVAF isn't in nixpkgs/host; the binary download is sandbox-blocked).
+      Also a Pareto `optimize` frontier. Then A3 (mixed-signal full-chip LVS).
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.
