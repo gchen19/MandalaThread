@@ -233,8 +233,13 @@ starts as research and a decision, not code.
       Proven live (`optimize_miller.py`: the UGBW-vs-PM trade curve, Cc 2→16 pF → 19.4→2.7 MHz
       vs 47→68°). **A1 is complete** — the analog module set now mirrors the digital flow
       (`models`/`ingest`/`flow`/`sizing`/`loop`/`corners`/`optimize`).
-- [ ] **Next (A3):** mixed-signal full-chip LVS — typed Netgen over a digital + analog-macro
-      netlist (the other strong-fit A-track, per D-011 / `docs/mixed-signal-analog-rf.md` §5a).
+- [x] **A3 mixed-signal LVS** (`analog/lvs.py`): `NetgenLvsRunner` + `parse_netgen` run Netgen
+      LVS over a digital + analog-macro netlist → typed `LvsResult` (match-uniquely oracle).
+      Proven live (`spikes/analog-a3-lvs/`: a digital buffer + 5T OTA macro — clean match vs an
+      injected mirror-miswire mismatch). CI-locked Netgen-free by `tests/test_analog_lvs.py`.
+- [ ] **A-track remaining (research-only, D-011):** A4 analog auto-layout (ALIGN/MAGICAL,
+      sandboxed) + A5 RF/EM (openEMS/scikit-rf). The strong-fit tracks (A1 sizing, A3 LVS) are
+      done; A4/A5 are explicitly best-effort research, not trusted defaults.
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.
