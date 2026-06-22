@@ -252,6 +252,16 @@ What it takes:
 **Effort: High.** Real open-tool gaps (passives synthesis, EM-in-the-loop). Furthest out;
 pursue only after 5a/5b prove the pattern, and on **IHP SG13G2**.
 
+> **Update (2026-06-21) — the EM ingest half is proven.** `tapewright.analog.rf` drives one
+> **openEMS** FDTD solve → Touchstone → typed `RFResult`, with RF FoMs (insertion/return loss,
+> L/Q/SRF) signed off through the same `AnalogSpec` oracle as the sizing loop. Live proof:
+> `spikes/analog-a5-em/` (a SiO₂ microstrip, S11 −33.9 dB / S21 −0.024 dB @ 10 GHz → clean).
+> Environment finding: the nixpkgs `openems` package ships the FDTD engine **+ its Octave
+> interface** (`AddMSLPort`/`calcPort`), *not* Python bindings — so `EmRunner` drives it via
+> Octave (CSXCAD's `.m` files live in the separate `csxcad` store path; both are added to the
+> Octave path). What's still open is *passives synthesis* (geometry generation) and the
+> NF/HB/stability spec model — the genuine hard gaps. Scope: `docs/arc4-a4-a5-research-scope.md`.
+
 ---
 
 ## 6. Proposed phasing (A-track: Analog/RF)
@@ -266,7 +276,7 @@ safe). This is a *proposal* gated on a decision to extend scope.
 | **A2** | Sizing recipes + judgment | Conservative sizing recipe table, guard on multi-axis spec, judgment context pack for topology/bias | A failing spec axis is fixed by a guarded recipe; a taste-laden case escalates and is closed by an LLM proposal | M |
 | **A3** | Mixed-signal integration | Macro/abstract handling + **full-chip Netgen LVS** typed and gated; behavioral analog model for digital co-sim | Digital + analog macro integrate, pass full-chip DRC/LVS, typed signoff | M |
 | **A4** | Post-layout + assisted layout | Magic parasitic extraction + re-sim gate; optional sandboxed ALIGN/MAGICAL spike | Pre- vs post-layout spec compared and gated; (optional) auto-laid block passes DRC/LVS + re-sim | M–L |
-| **A5** | RF | openEMS + scikit-rf integration, S-param/NF/HB spec model, parametric passives + EM-verify | LNA/match on IHP SG13G2 meets an S-param/NF spec with EM-verified passives | L |
+| **A5** | RF | openEMS + scikit-rf integration, S-param/NF/HB spec model, parametric passives + EM-verify | LNA/match on IHP SG13G2 meets an S-param/NF spec with EM-verified passives | L — **EM→Touchstone→typed ingest DONE** (`analog/rf.py`, `spikes/analog-a5-em/`, live openEMS microstrip → clean RF signoff); passives *synthesis* + NF/HB remain the open gaps |
 
 **Sequencing rationale:** A1 (sim loop) is the cheapest fully-structured loop and the best fit —
 do it first, exactly as M0.5 (verification-first) led the digital build. A3 (mixed-signal) is

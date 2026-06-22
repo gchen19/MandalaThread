@@ -45,3 +45,6 @@ dump.*
 
 # Per-design run history (tapewright history/diff)
 .tapewright/
+
+# openEMS FDTD scratch (A5 spike)
+spikes/analog-a5-em/tmp/
