@@ -7,6 +7,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-06-21
+
 Post-roadmap work landed since **0.1.0**: a **peripheral / IP design library** that
 exercises previously-untested I/O and integration paths (bidirectional tristate,
 open-drain, multi-clock generation, third-party RTL vendoring, a hardened SRAM macro),
@@ -174,6 +176,7 @@ signoff.
   `designs/tt_um_tapewright_pwm/tt-submission/`.
 - Harness CI (`.github/workflows/ci.yml`) running the pytest suite.
 
-[Unreleased]: https://github.com/gchen19/TapeWright/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/gchen19/TapeWright/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/gchen19/TapeWright/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/gchen19/TapeWright/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/gchen19/TapeWright/releases/tag/v0.0.1
