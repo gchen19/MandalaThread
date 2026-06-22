@@ -44,7 +44,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ✅ **done (2026-06-21)** — `inprocess.py` + tile-fit gate Step; live pwm harden (#72) | — | — |
-| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **strong-fit done (2026-06-21)** — D-011 ratified; A1 sizing/corners/optimize (#63–#69) + A3 LVS (#70); **A5 RF/EM** (openEMS→typed S-params, `analog/rf.py`) done | Loopable | — (A4 auto-layout remains research-only) |
+| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **DONE (2026-06-21)** — D-011 ratified; A1 sizing/corners/optimize (#63–#69) + A3 LVS (#70) + **A5 RF/EM** (openEMS→typed S-params); **A4 auto-layout closed NO-GO** (D-019, mock-PDK-only tools) | Loopable | — (A-track fully resolved) |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
 ---
@@ -202,7 +202,7 @@ in-env smoke to a Docker/runner pass.
 
 ---
 
-## Arc 4 — Analog / IHP SG13G2 BiCMOS — ✅ STRONG-FIT DONE (2026-06-21)
+## Arc 4 — Analog / IHP SG13G2 BiCMOS — ✅ DONE (2026-06-21, A-track fully resolved)
 
 **Outcome.** What began as a scoping spike became the analog assist track. D-011 was ratified
 (Provisional → Accepted) on the A0 ngspice spike, and the two strong-fit tracks shipped, all
@@ -222,8 +222,15 @@ one **openEMS** FDTD solve (via its Octave interface, nixpkgs) → Touchstone �
 signed off through the same `AnalogSpec` oracle. Proven live in `spikes/analog-a5-em/` (a SiO₂
 microstrip: S11 −33.9 dB, S21 −0.024 dB @ 10 GHz → clean); CI-locked scikit-rf/openEMS-free in
 `tests/test_analog_rf.py`. In/out for a *broader* RF track (passives synthesis, NF/HB) is the
-maintainer's call — scope + evidence in `docs/arc4-a4-a5-research-scope.md`. **Remaining: A4**
-analog auto-layout (ALIGN/MAGICAL, sandboxed; time-boxed, may end in a readiness finding).
+maintainer's call — scope + evidence in `docs/arc4-a4-a5-research-scope.md`.
+
+**A4 — analog auto-layout (research-only, D-011): ⛔ NO-GO on a readiness finding (ADR D-019,
+2026-06-21).** Probed ALIGN + MAGICAL (read-only): both ship **mock PDKs only** (ALIGN
+Bulk45/65nm + FinFET14nm; MAGICAL `mockPDK`, unmaintained since 2021), **neither targets
+sky130/GF180/IHP** — so the mandatory Magic-DRC + Netgen-LVS + ngspice-re-sim gate on a real PDK
+is unreachable. Blocker is the PDK abstraction, not the circuit (ALIGN ships
+`current_mirror_ota`/`five_transistor_ota`). Human/assisted layout stays the trusted default.
+Finding in `spikes/analog-a4-layout/`. **With A4 closed, the analog A-track is fully resolved.**
 
 <details><summary>Original plan (for reference)</summary>
 
@@ -284,9 +291,11 @@ starts as research and a decision, not code.
       `AnalogSpec` oracle. Proven live (`spikes/analog-a5-em/`: a SiO₂ microstrip, S11 −33.9 dB /
       S21 −0.024 dB @ 10 GHz → clean); CI-locked scikit-rf/openEMS-free by `tests/test_analog_rf.py`.
       Broader-RF-track in/out = maintainer's call (`docs/arc4-a4-a5-research-scope.md`).
-- [ ] **A-track remaining (research-only, D-011):** A4 analog auto-layout (ALIGN/MAGICAL,
-      sandboxed) — time-boxed; may close on a written readiness finding. (A1 sizing, A3 LVS, A5
-      RF/EM done; A4 is best-effort research, never a trusted default.)
+- [x] **A4 analog auto-layout** (research-only, D-011): **NO-GO on a readiness finding (ADR
+      D-019, 2026-06-21).** Probed ALIGN + MAGICAL — both ship mock PDKs only, neither targets
+      sky130/GF180/IHP, so the mandatory DRC/LVS/re-sim gate on a real PDK is unreachable (blocker
+      is the PDK abstraction, not the circuit). Human/assisted layout stays the trusted default.
+      Finding in `spikes/analog-a4-layout/`. **→ the analog A-track is now fully resolved.**
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.

@@ -235,6 +235,15 @@ What it takes:
 
 **Effort: High / research-grade.** Maturity risk is real; keep it firmly optional and gated.
 
+> **Update (2026-06-21) — NO-GO on a readiness finding (D-019).** ALIGN and MAGICAL were probed
+> (read-only). Both ship **only mock PDKs** (ALIGN: Bulk45/65nm + FinFET14nm; MAGICAL: `mockPDK`,
+> unmaintained since 2021); **neither targets sky130, GF180, or IHP SG13G2**. So an auto-laid block
+> can't pass the mandatory **Magic DRC + Netgen LVS + ngspice post-layout re-sim on a real PDK**
+> gate — the gate is unreachable, which is the whole point. The blocker is the **PDK abstraction,
+> not the circuit** (ALIGN ships `current_mirror_ota`/`five_transistor_ota` examples). A4 closes
+> NO-GO; human/assisted layout stays the trusted default. Re-entry: when an open analog-APR tool
+> gains a real open-PDK abstraction. Evidence: `spikes/analog-a4-layout/`.
+
 ### 5d. RF — *highest effort, hardest open gaps*
 
 Adds electromagnetics and distributed structures on top of 5b/5c.
@@ -275,7 +284,7 @@ safe). This is a *proposal* gated on a decision to extend scope.
 | **A1** | Analog sim loop | `flow` SPICE wrapper (ngspice first), typed analog spec/result `models`, corner + MC fan-out, `ingest` for `.measure`/raw | A Miller OTA sized to a written spec across corners; Pareto set reported; decisions logged | M |
 | **A2** | Sizing recipes + judgment | Conservative sizing recipe table, guard on multi-axis spec, judgment context pack for topology/bias | A failing spec axis is fixed by a guarded recipe; a taste-laden case escalates and is closed by an LLM proposal | M |
 | **A3** | Mixed-signal integration | Macro/abstract handling + **full-chip Netgen LVS** typed and gated; behavioral analog model for digital co-sim | Digital + analog macro integrate, pass full-chip DRC/LVS, typed signoff | M |
-| **A4** | Post-layout + assisted layout | Magic parasitic extraction + re-sim gate; optional sandboxed ALIGN/MAGICAL spike | Pre- vs post-layout spec compared and gated; (optional) auto-laid block passes DRC/LVS + re-sim | M–L |
+| **A4** | Post-layout + assisted layout | Magic parasitic extraction + re-sim gate; optional sandboxed ALIGN/MAGICAL spike | Pre- vs post-layout spec compared and gated; (optional) auto-laid block passes DRC/LVS + re-sim — **auto-layout closed NO-GO (D-019): ALIGN/MAGICAL ship mock PDKs only, no sky130/IHP → gate unreachable** | M–L |
 | **A5** | RF | openEMS + scikit-rf integration, S-param/NF/HB spec model, parametric passives + EM-verify | LNA/match on IHP SG13G2 meets an S-param/NF spec with EM-verified passives | L — **EM→Touchstone→typed ingest DONE** (`analog/rf.py`, `spikes/analog-a5-em/`, live openEMS microstrip → clean RF signoff); passives *synthesis* + NF/HB remain the open gaps |
 
 **Sequencing rationale:** A1 (sim loop) is the cheapest fully-structured loop and the best fit —
