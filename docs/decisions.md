@@ -538,6 +538,43 @@ D-014 (off-chip QSPI PSRAM → slow → tick-period caveat), D-016 (the S-3 boot
 
 ---
 
+## D-019 — Analog auto-layout (A4): NO-GO on a readiness finding — open tools target no open PDK
+**Status:** Accepted (2026-06-21) — closes the A4 track of #73 on D-011's "or a written finding
+that the open tools aren't ready" acceptance · **Affects:** `docs/mixed-signal-analog-rf.md` §5c,
+the A-track, `spikes/analog-a4-layout/`
+
+**Decision.** TapeWright does **not** integrate an open analog place-&-route tool now. The two
+D-011 named — **ALIGN** (Intel/UMN) and **MAGICAL** (UT Austin) — were probed (read-only, time-
+boxed); both are obtainable but **ship only mock PDKs** (ALIGN: Bulk45/65nm + FinFET14nm + Intel-
+22nm-mock; MAGICAL: `mockPDK`, and unmaintained since 2021-09). **Neither targets sky130, GF180,
+or IHP SG13G2** — no open-PDK abstraction exists upstream. Human/assisted analog layout stays the
+trusted default (unchanged from D-011); the A1 sizing loop + A3 LVS remain the analog assist.
+
+**Why this is decisive (not a build flake).** D-011 requires any auto-laid block to pass **Magic
+DRC + Netgen LVS + ngspice post-layout re-sim on a real PDK** before it is believed. A block laid
+on an abstract mock 45 nm/FinFET process has no Magic techfile, no Netgen setup, and no ngspice
+models — so it **cannot be gated or re-simulated**, and the gate is the whole point. The blocker is
+**the PDK abstraction, not the circuit**: ALIGN ships `current_mirror_ota` / `five_transistor_ota`
+(the exact A4 toy class) as examples. Porting IHP (or sky130) into ALIGN's grid-based cell-
+generator abstraction is a substantial, upstream-unsupported research project that would itself
+need DRC/LVS validation — well beyond a sandboxed spike.
+
+**Re-entry condition.** Revisit if/when ALIGN (or a successor) ships a **sky130 or IHP SG13G2 PDK
+abstraction**, or an open analog-APR tool emerges that targets an open PDK directly. The gate A4
+would reuse already exists (the A1 re-sim loop + `analog/lvs.py` Netgen oracle), so re-running the
+spike then is little new harness work.
+
+**Scope honesty.** Finding is from read-only repo inspection; executing ALIGN's source build
+(untrusted external `setup.py` + C++ compile) was declined by the sandbox and not worked around. A
+build would at most confirm the engine runs on a *mock* PDK — still no path to a real-PDK gate.
+
+*(With this, the analog A-track is complete: A0 (spike) / A1 (sizing) / A3 (LVS) / A5 (RF-EM
+ingest) shipped; A4 closes NO-GO. Relates to D-011 (assist-only, sandboxed, gated posture — A4 was
+its explicit research-only carve-out), D-003 (sandboxed-plugin / never-trusted-default posture),
+D-010 (PDK-as-data + validated_pdks honesty).)*
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).

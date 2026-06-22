@@ -1,8 +1,9 @@
 # Arc 4 A4 / A5 — analog auto-layout + RF/EM (research-only) — scoping
 
-**Status:** scoping (2026-06-21) · **A5 spike DONE** (`src/tapewright/analog/rf.py` +
-`spikes/analog-a5-em/`, live openEMS run); **A4 open** (time-boxed) · tracks GitHub **#73** ·
-governed by **D-011**
+**Status:** COMPLETE (2026-06-21) · **A5 DONE** (`src/tapewright/analog/rf.py` +
+`spikes/analog-a5-em/`, live openEMS run); **A4 closed NO-GO** on a readiness finding (ADR D-019,
+`spikes/analog-a4-layout/`) — both A-track research items resolved, **#73 closeable** · governed by
+**D-011**
 (assist-only, sandboxed, re-sim/LVS-gated; A4/A5 are explicitly *best-effort research, never
 trusted defaults*). Prerequisite strong-fit tracks **A1** (sizing/corners/optimize) and **A3**
 (mixed-signal LVS) are **done** and live in `src/tapewright/analog/`.
@@ -184,9 +185,14 @@ cleared a genuine analog-matching cell. If it can't even be stood up, that's the
       broader RF track is the maintainer's call** — the spike supplies the evidence (recommend
       *in*: the EM→Touchstone→typed plumbing works cleanly; the open gaps are passives *synthesis*
       and NF/HB, not ingest).
-- [ ] **A4:** *either* one auto-laid toy cell (current mirror / diff pair) clearing DRC + LVS +
-      post-layout re-sim via the reused A1/A3 gate, with `spikes/analog-a4-layout/`; *or* a written
-      readiness finding. Time-boxed.
+- [x] **A4 — DONE (2026-06-21), NO-GO on a written readiness finding** (D-011's alternative
+      acceptance; ADR **D-019**). Probed ALIGN + MAGICAL (read-only, time-boxed): both ship **mock
+      PDKs only** (ALIGN Bulk45/65nm + FinFET14nm; MAGICAL `mockPDK`, unmaintained since 2021),
+      **neither targets sky130/GF180/IHP** — so the mandatory Magic-DRC + Netgen-LVS + ngspice
+      re-sim gate on a real PDK is unreachable. Blocker is the PDK abstraction, not the circuit
+      (ALIGN ships `current_mirror_ota`/`five_transistor_ota`). Finding in `spikes/analog-a4-layout/`;
+      human/assisted layout stays the trusted default. Re-entry: an open analog-APR tool with a real
+      open-PDK abstraction.
 - [ ] `docs/backlog.md` Arc 4 + `docs/mixed-signal-analog-rf.md` §5c/§5d updated to reflect the
       outcomes; #73 closed with the decisions summarized.
 
