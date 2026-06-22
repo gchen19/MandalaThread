@@ -44,7 +44,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ✅ **done (2026-06-21)** — `inprocess.py` + tile-fit gate Step; live pwm harden (#72) | — | — |
-| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **strong-fit done (2026-06-21)** — D-011 ratified; A1 sizing/corners/optimize (#63–#69) + A3 LVS (#70) | Loopable | — (A4 auto-layout / A5 RF/EM remain research-only) |
+| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **strong-fit done (2026-06-21)** — D-011 ratified; A1 sizing/corners/optimize (#63–#69) + A3 LVS (#70); **A5 RF/EM** (openEMS→typed S-params, `analog/rf.py`) done | Loopable | — (A4 auto-layout remains research-only) |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
 ---
@@ -215,8 +215,15 @@ live on real IHP models:
   netlist). PR #70.
 
 All harness logic is CI-locked simulator-free; the live demos live in `spikes/analog-a*/`.
-**Remaining (research-only, D-011): A4** analog auto-layout (ALIGN/MAGICAL, sandboxed) and
-**A5** RF/EM (openEMS/scikit-rf) — explicitly best-effort, never trusted defaults.
+
+**A5 — RF/EM assist (research-only, D-011): ✅ pipeline DONE (2026-06-21).** `analog/rf.py`
+(`Network`/`parse_touchstone`/`two_port_metrics`/`inductor_metrics`/`RFResult`/`EmRunner`) drives
+one **openEMS** FDTD solve (via its Octave interface, nixpkgs) → Touchstone → typed `RFResult`,
+signed off through the same `AnalogSpec` oracle. Proven live in `spikes/analog-a5-em/` (a SiO₂
+microstrip: S11 −33.9 dB, S21 −0.024 dB @ 10 GHz → clean); CI-locked scikit-rf/openEMS-free in
+`tests/test_analog_rf.py`. In/out for a *broader* RF track (passives synthesis, NF/HB) is the
+maintainer's call — scope + evidence in `docs/arc4-a4-a5-research-scope.md`. **Remaining: A4**
+analog auto-layout (ALIGN/MAGICAL, sandboxed; time-boxed, may end in a readiness finding).
 
 <details><summary>Original plan (for reference)</summary>
 
@@ -272,9 +279,14 @@ starts as research and a decision, not code.
       LVS over a digital + analog-macro netlist → typed `LvsResult` (match-uniquely oracle).
       Proven live (`spikes/analog-a3-lvs/`: a digital buffer + 5T OTA macro — clean match vs an
       injected mirror-miswire mismatch). CI-locked Netgen-free by `tests/test_analog_lvs.py`.
+- [x] **A5 RF/EM assist** (`analog/rf.py`, research-only, D-011): `EmRunner` drives one openEMS
+      FDTD solve → Touchstone → typed `RFResult`, RF FoMs (IL/RL, L/Q/SRF) signed off via the
+      `AnalogSpec` oracle. Proven live (`spikes/analog-a5-em/`: a SiO₂ microstrip, S11 −33.9 dB /
+      S21 −0.024 dB @ 10 GHz → clean); CI-locked scikit-rf/openEMS-free by `tests/test_analog_rf.py`.
+      Broader-RF-track in/out = maintainer's call (`docs/arc4-a4-a5-research-scope.md`).
 - [ ] **A-track remaining (research-only, D-011):** A4 analog auto-layout (ALIGN/MAGICAL,
-      sandboxed) + A5 RF/EM (openEMS/scikit-rf). The strong-fit tracks (A1 sizing, A3 LVS) are
-      done; A4/A5 are explicitly best-effort research, not trusted defaults.
+      sandboxed) — time-boxed; may close on a written readiness finding. (A1 sizing, A3 LVS, A5
+      RF/EM done; A4 is best-effort research, never a trusted default.)
 
 **Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
 metrics ingested into a typed model.

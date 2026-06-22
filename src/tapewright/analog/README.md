@@ -67,8 +67,17 @@ The A1 module set is the full analog mirror of the digital flow: `models` / `ing
 **A3 — mixed-signal LVS** (`lvs.py`): `NetgenLvsRunner` + `parse_netgen` run Netgen LVS over
 a digital + analog-macro netlist and ingest the report into a typed `LvsResult` (the
 match-uniquely oracle). Proven live in `spikes/analog-a3-lvs/` (a digital buffer + 5T OTA
-macro: clean match vs an injected mirror-miswire mismatch). A4 (analog auto-layout) + A5
-(RF/EM) remain sandboxed research (D-011).
+macro: clean match vs an injected mirror-miswire mismatch).
+
+**A5 — RF / EM assist** (`rf.py`, research-only, sandboxed per D-011): the frequency-domain
+mirror of `flow`→`ingest`→`models`. `EmRunner` drives one **openEMS** FDTD solve headlessly
+(via its Octave interface, pulled from nixpkgs), `parse_touchstone` ingests the emitted
+`.sNp` into a typed `Network` (S-matrix / Z₀ / freq axis), and `two_port_metrics` /
+`inductor_metrics` derive RF FoMs (insertion·return loss; L·Q·SRF). An `RFResult` signs those
+off through the **same** `AnalogSpec` oracle as the sizing loop. Proven live in
+`spikes/analog-a5-em/` (a SiO₂ microstrip line: S11 −33.9 dB, S21 −0.024 dB at 10 GHz →
+`clean`). CI-locked **scikit-rf-free / openEMS-free** in `tests/test_analog_rf.py`. **A4**
+(analog auto-layout) remains sandboxed research (see `docs/arc4-a4-a5-research-scope.md`).
 
 CI-locked by `tests/test_analog_{models,ingest,flow,sizing}.py` (all ngspice-free). The A0
 spike that proved the pipeline lives at `spikes/analog-a0/`.
