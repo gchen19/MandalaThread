@@ -7,6 +7,16 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## [Unreleased]
 
+### Added
+- `tapewright diagnose <run_dir>`: explains a failed LibreLane run from the run directory
+  alone (stopped step, failed signoff checks with the config var that controls each, failing
+  tool tail and log path, recipe-proposed config change). `--format markdown` and `--github`
+  (annotation + `$GITHUB_STEP_SUMMARY`) for CI. Exit 0 clean / 1 failed / 2 not a run.
+
+### Fixed
+- Pin `mcp<2` in the `mcp` extra: mcp 2.0 removed `mcp.server.fastmcp`, so a fresh
+  `pip install -e ".[mcp]"` produced a `tapewright-mcp` that could not start.
+
 ## [0.2.0] — 2026-06-21
 
 Post-roadmap work landed since **0.1.0**: a **peripheral / IP design library** that
