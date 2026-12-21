@@ -1,6 +1,6 @@
 # Boot from QSPI (flash → PSRAM, on-chip boot ROM) — scoped work order (SoC Arc S-3)
 
-**Status:** LOCAL DOD COMPLETE (iverilog lint clean; cocotb clean + both mutants pass via SIM=icarus; `tapewright verify` + `pytest -q` green — 268 passed, 5 skipped) · Signoff: **DEFERRED — optional for S-3** (acceptance is sim; the TT-silicon harden is S-5) · **Design dir:** designs/qspi_boot/ · **Depends on:** S-1 (designs/qspi_mem QSPI flash + PSRAM controllers + part models) and S-2 (designs/rv32_core PicoRV32 + bridge) · **Core:** PicoRV32 RV32IM (vendored, ISC; ADR D-015) · **Boot:** copy-boot via on-chip bootloader ROM (ADR D-016) · **Loop:** ralph
+**Status:** LOCAL DOD COMPLETE (iverilog lint clean; cocotb clean + both mutants pass via SIM=icarus; `mandalathread verify` + `pytest -q` green — 268 passed, 5 skipped) · Signoff: **DEFERRED — optional for S-3** (acceptance is sim; the TT-silicon harden is S-5) · **Design dir:** designs/qspi_boot/ · **Depends on:** S-1 (designs/qspi_mem QSPI flash + PSRAM controllers + part models) and S-2 (designs/rv32_core PicoRV32 + bridge) · **Core:** PicoRV32 RV32IM (vendored, ISC; ADR D-015) · **Boot:** copy-boot via on-chip bootloader ROM (ADR D-016) · **Loop:** ralph
 
 This is **SoC Arc S-3** (`docs/soc-roadmap.md`) — the QSPI boot path. It
 **assembles** the S-1 QSPI flash + PSRAM controllers (work order 10) and an
@@ -63,13 +63,13 @@ nix-shell -p pkgsCross.riscv32-embedded.buildPackages.gcc \
 - [x] `src/*.v` implement the spec; lint clean (`iverilog -Wall -g2012`; the only
       note is the benign per-module time-unit notice the other designs also emit).
 - [x] `test/test_qspi_boot.py` covers the listed cases; **clean + both mutants
-      pass** (SIM=icarus); `tapewright verify` → pass.
+      pass** (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top matches).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (268 passed, 5 skipped — no harness regression).
 
 *Signoff DoD (OPTIONAL for S-3 — acceptance is sim; harden is Arc S-5):*
-- [ ] `tapewright harden` → clean signoff (DRC 0 / LVS pass / antenna 0 / WNS).
+- [ ] `mandalathread harden` → clean signoff (DRC 0 / LVS pass / antenna 0 / WNS).
       **Deferred to S-5** per the roadmap (S-3's bar is "boots in sim"). A
       `config.yaml` is provided (DIE 900×900, ~33 MHz) so S-5 can pick it up.
 - [ ] tile-fit at the declared tile count. **Deferred to S-5.**
@@ -118,9 +118,9 @@ interrupts).
 Run with `MUTANT={'',BOOT_COPY,QSPI_TIMING}`; each gets its own `SIM_BUILD`.
 
 ```bash
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus                # CLEAN
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTANT=BOOT_COPY
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTANT=QSPI_TIMING
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus                # CLEAN
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTANT=BOOT_COPY
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTANT=QSPI_TIMING
 ```
 
 - [x] **Clean:** the "hello" image in the flash model boots → the bootloader
@@ -156,20 +156,20 @@ PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTA
       commit `test/fw_hex/{boot,boot_copybug}.hex` + `test/flash_img/hello_flash.bin`.
 - [x] `test/test_qspi_boot.py` + `test/qspi_models.py` (reused from S-1, made
       X-tolerant) + `test/Makefile` (MUTANT flow).
-- [x] iverilog lint clean; cocotb clean + 2 mutants pass; `tapewright verify` pass.
-- [ ] `tapewright harden` → clean signoff. **Deferred to S-5** (S-3 acceptance is sim).
+- [x] iverilog lint clean; cocotb clean + 2 mutants pass; `mandalathread verify` pass.
+- [ ] `mandalathread harden` → clean signoff. **Deferred to S-5** (S-3 acceptance is sim).
 
 ## Provenance (vendored / copied RTL)
 
-All RTL is original to TapeWright or copied **within this same repo** (no external
+All RTL is original to MandalaThread or copied **within this same repo** (no external
 vendoring beyond what S-1/S-2 already noted):
 
 - `picorv32.v` — copied from `designs/rv32_core/src/picorv32/picorv32.v` (PicoRV32,
   YosysHQ, **ISC**, pinned commit per ADR D-015; unmodified).
 - `pico_wb_bridge.v`, `gpio.v` — copied from `designs/rv32_core/src/` (original to
-  TapeWright, S-2).
+  MandalaThread, S-2).
 - `qspi_flash_ctrl.v`, `qspi_psram_ctrl.v` — copied from `designs/qspi_mem/src/`
-  (original to TapeWright, S-1; carry the `MUTANT_QSPI_TIMING` define used by S-3's
+  (original to MandalaThread, S-1; carry the `MUTANT_QSPI_TIMING` define used by S-3's
   Mutant B).
 - `test/qspi_models.py` — copied from `designs/qspi_mem/test/` (the QSPI flash +
   PSRAM behavioral part models), with one local hardening: `_bit()` is X/Z-tolerant
@@ -177,7 +177,7 @@ vendoring beyond what S-1/S-2 already noted):
   mutant still surfaces as the bounded timeout, not a hang).
 - `boot_rom.v`, `uart_tx.v`, `qspi_boot_bus.v`, `qspi_boot_soc.v`,
   `tt_um_qspi_boot.v`, `boot/boot.S`, `boot/bin2img.py`, `fw/*` — **new**, original
-  to TapeWright.
+  to MandalaThread.
 
 ## Out of scope (TODO — later arcs)
 
@@ -186,7 +186,7 @@ vendoring beyond what S-1/S-2 already noted):
   full-system **GL-sim boot** — Arc S-5 (TT silicon assembly).
 - **Spike instruction-lockstep co-sim** + a full **RTOS port** booting via this
   flow — Arc S-4.
-- `tapewright harden` clean signoff + tile-fit for `qspi_boot` — Arc S-5 (a
+- `mandalathread harden` clean signoff + tile-fit for `qspi_boot` — Arc S-5 (a
   `config.yaml` is provided so S-5 can pick it up directly).
 
 ## References

@@ -1,4 +1,4 @@
-"""Workspace confinement and the gate allowlist of tapewright-mcp.
+"""Workspace confinement and the gate allowlist of mandalathread-mcp.
 
 Only main() turns these on, so each test sets them and monkeypatch restores
 them; every other test calls the server unconfined.
@@ -10,7 +10,7 @@ import os
 import anyio
 import pytest
 
-from tapewright import mcp_server as m
+from mandalathread import mcp_server as m
 
 
 @pytest.fixture
@@ -35,14 +35,14 @@ class TestConfigure:
     def test_env(self, tmp_path, monkeypatch):
         monkeypatch.setattr(m, "WORKSPACE_ROOT", None)
         monkeypatch.setattr(m, "GATE_REPOS", None)
-        m.configure({"TAPEWRIGHT_ROOT": str(tmp_path),
-                     "TAPEWRIGHT_GATE_REPOS": "Me/A, me/b ,"})
+        m.configure({"MANDALATHREAD_ROOT": str(tmp_path),
+                     "MANDALATHREAD_GATE_REPOS": "Me/A, me/b ,"})
         assert m.WORKSPACE_ROOT == tmp_path.resolve()
         assert m.GATE_REPOS == frozenset({"me/a", "me/b"})
 
     def test_star_disables_paths(self, monkeypatch):
         monkeypatch.setattr(m, "WORKSPACE_ROOT", None)
-        m.configure({"TAPEWRIGHT_ROOT": "*"})
+        m.configure({"MANDALATHREAD_ROOT": "*"})
         assert m.WORKSPACE_ROOT is None
 
 
@@ -81,7 +81,7 @@ class TestGate:
 
     def test_unlisted_repo_refused(self, confined):
         r = m.gate_trigger_refusal("someone/else", "gds.yaml", "main")
-        assert r["ok"] is False and "TAPEWRIGHT_GATE_REPOS" in r["error"]
+        assert r["ok"] is False and "MANDALATHREAD_GATE_REPOS" in r["error"]
 
     def test_served_with_no_list_refuses_all(self, confined, monkeypatch):
         monkeypatch.setattr(m, "GATE_REPOS", frozenset())
@@ -115,7 +115,7 @@ class TestServedTools:
         out = anyio.run(lambda: server.call_tool(
             "tt_gate_trigger", {"repo": "someone/else"}))
         assert called == []
-        assert "TAPEWRIGHT_GATE_REPOS" in str(out)
+        assert "MANDALATHREAD_GATE_REPOS" in str(out)
 
     def test_schema_keeps_parameters(self):
         pytest.importorskip("mcp")

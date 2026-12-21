@@ -1,5 +1,5 @@
 # cocotb classic flow. LibreLane nix-shell: SIM=verilator.
-# Sandbox (no nix): PATH=~/TapeWright/.venv/bin:$PATH ... SIM=icarus
+# Sandbox (no nix): PATH=~/MandalaThread/.venv/bin:$PATH ... SIM=icarus
 # Compiles the wrapper + the BEHAVIORAL sim model of the macro (not the blackbox).
 SIM ?= verilator
 TOPLEVEL_LANG = verilog

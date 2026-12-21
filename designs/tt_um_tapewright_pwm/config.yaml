@@ -1,4 +1,4 @@
-# LibreLane config for the first TapeWright Tiny-Tapeout-tile target (spec §6).
+# LibreLane config for the first MandalaThread Tiny-Tapeout-tile target (spec §6).
 # Classic flow, SKY130, absolute die sized to a TT 1x1-class tile (~160x100 um).
 DESIGN_NAME: tt_um_tapewright_pwm
 

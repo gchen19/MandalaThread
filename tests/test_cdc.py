@@ -6,7 +6,7 @@ by a *pair* — a mutant carrying exactly one injected fault that must be caught
 
 CRITICAL CI CONSTRAINT: yosys is NOT on PATH on the CI runner. So these always-run
 tests parse the **committed** yosys-JSON netlists under ``tests/fixtures/cdc/``
-(generated offline once via ``tapewright.cdc.netlist_from_verilog``). The live
+(generated offline once via ``mandalathread.cdc.netlist_from_verilog``). The live
 end-to-end test that re-synthesizes from Verilog is skipped when yosys is absent.
 """
 
@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from tapewright.cdc import analyze_netlist_file, analyze_verilog
-from tapewright.models import CdcFinding
+from mandalathread.cdc import analyze_netlist_file, analyze_verilog
+from mandalathread.models import CdcFinding
 
 FIX = Path(__file__).parent / "fixtures" / "cdc"
 

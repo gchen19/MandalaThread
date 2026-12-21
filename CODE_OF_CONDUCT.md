@@ -2,7 +2,7 @@
 
 ## Our pledge
 
-The TapeWright project is committed to providing a welcoming, harassment-free, and
+The MandalaThread project is committed to providing a welcoming, harassment-free, and
 productive experience for everyone who participates — contributors, maintainers,
 and users alike — regardless of background or identity.
 

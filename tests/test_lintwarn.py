@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from tapewright import lintwarn
-from tapewright.lintwarn import (
+from mandalathread import lintwarn
+from mandalathread.lintwarn import (
     RULE_IMPLICIT_NET,
     RULE_INFERRED_LATCH,
     RULE_MULTI_DRIVEN,
@@ -115,8 +115,8 @@ def test_location_string_is_file_line_signal():
 # --- classify escalation (arc O-1 plumbing into the outcome classifier) ------
 def test_escalating_lint_blocks_clean_classification():
     """A signoff-clean + timing-met run with an inferred latch is NOT CLEAN."""
-    from tapewright.models import RunMetrics, Signoff, Timing
-    from tapewright.patterns import classify, OutcomeClass
+    from mandalathread.models import RunMetrics, Signoff, Timing
+    from mandalathread.patterns import classify, OutcomeClass
 
     clean_run = RunMetrics(
         timing=Timing(wns_ns=0.0),
@@ -130,8 +130,8 @@ def test_escalating_lint_blocks_clean_classification():
 
 def test_nonescalating_lint_does_not_block_clean():
     """A width truncation does not by itself downgrade an otherwise-clean run."""
-    from tapewright.models import RunMetrics, Signoff, Timing
-    from tapewright.patterns import classify, OutcomeClass
+    from mandalathread.models import RunMetrics, Signoff, Timing
+    from mandalathread.patterns import classify, OutcomeClass
 
     rm = RunMetrics(
         timing=Timing(wns_ns=0.0),
@@ -144,8 +144,8 @@ def test_nonescalating_lint_does_not_block_clean():
 # --- iterate pre-harden gate -------------------------------------------------
 def test_iterate_lint_gate_blocks_harden_on_latch():
     """iterate refuses to harden when the lint gate finds an escalating warning."""
-    from tapewright.iterate import iterate
-    from tapewright.models import OutcomeClass
+    from mandalathread.iterate import iterate
+    from mandalathread.models import OutcomeClass
 
     calls = {"n": 0}
 
@@ -166,9 +166,9 @@ def test_iterate_lint_gate_blocks_harden_on_latch():
 
 def test_iterate_lint_gate_passes_clean_rtl():
     """A lint-clean design proceeds to harden (gate doesn't block)."""
-    from tapewright.flow import RunResult
-    from tapewright.iterate import iterate
-    from tapewright.models import RunMetrics, Signoff, Timing
+    from mandalathread.flow import RunResult
+    from mandalathread.iterate import iterate
+    from mandalathread.models import RunMetrics, Signoff, Timing
 
     clean_metrics = RunMetrics(
         timing=Timing(wns_ns=0.0),
@@ -190,8 +190,8 @@ def test_iterate_lint_gate_passes_clean_rtl():
 
 # --- report card render ------------------------------------------------------
 def test_lint_section_renders_escalating_flag():
-    from tapewright.models import RunMetrics
-    from tapewright.report import _lint_section
+    from mandalathread.models import RunMetrics
+    from mandalathread.report import _lint_section
 
     rm = RunMetrics(lint=parse_log_file(FIX / "latch_mutant.yosys.log"))
     section = _lint_section(rm)
@@ -202,8 +202,8 @@ def test_lint_section_renders_escalating_flag():
 
 
 def test_lint_section_silent_when_clean():
-    from tapewright.models import RunMetrics
-    from tapewright.report import _lint_section
+    from mandalathread.models import RunMetrics
+    from mandalathread.report import _lint_section
 
     assert _lint_section(RunMetrics()) == ""
 

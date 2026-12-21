@@ -2,7 +2,7 @@
 # Run inside the LibreLane nix-shell (verilator + cocotb):
 #   nix-shell --run 'make -C designs/qspi_mem/test SIM=verilator'
 # In the Claude Code sandbox (no nix) run with Icarus instead:
-#   PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus
+#   PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus
 #
 # The (clean, mutant) oracle is selected by MUTANT={'',A,B}, which both compiles
 # the matching +define+ into the RTL and tells the testbench to flip its
@@ -10,7 +10,7 @@
 #   make SIM=icarus            # CLEAN
 #   make SIM=icarus MUTANT=A   # address-decode alias bug
 #   make SIM=icarus MUTANT=B   # QSPI command/timing bug
-# Each run writes results.xml (JUnit), which `tapewright verify` ingests.
+# Each run writes results.xml (JUnit), which `mandalathread verify` ingests.
 SIM ?= verilator
 TOPLEVEL_LANG = verilog
 

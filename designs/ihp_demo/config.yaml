@@ -1,9 +1,9 @@
 # Multi-PDK demo (roadmap P4b): the same closed loop, targeting IHP SG13G2 instead
 # of sky130/gf180. SG13G2 is the open 130nm BiCMOS process (D-011); its strength is
 # analog/RF, but the *digital* LibreLane flow is what gets validated here.
-# TapeWright's recipes act on flow-level OpenROAD variables, so the loop is
+# MandalaThread's recipes act on flow-level OpenROAD variables, so the loop is
 # PDK-agnostic; only the recipes' numeric *tuning* is sky130-validated, which the
-# harness surfaces as a caveat (see `tapewright pdk ihp-sg13g2` and the per-recipe
+# harness surfaces as a caveat (see `mandalathread pdk ihp-sg13g2` and the per-recipe
 # `pdk_warnings` in `classify`).
 DESIGN_NAME: ihp_counter
 

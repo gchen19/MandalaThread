@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tapewright.ttsubmit import scaffold, validate_info
+from mandalathread.ttsubmit import scaffold, validate_info
 
 DESIGN = Path(__file__).parent.parent / "designs" / "tt_um_tapewright_pwm"
 
@@ -45,7 +45,7 @@ def test_scaffold_unvalidated_pdk_warns(tmp_path, monkeypatch):
     # cell models, just with a warning.
     import dataclasses
 
-    from tapewright import pdk as pdk_profiles
+    from mandalathread import pdk as pdk_profiles
 
     unproven = dataclasses.replace(
         pdk_profiles.KNOWN_PDKS["ihp-sg13g2"], validated=False

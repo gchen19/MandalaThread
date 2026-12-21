@@ -22,7 +22,7 @@
  * program is strength-reduced to shifts by the compiler, so ENABLE_DIV — not
  * ENABLE_MUL — is the parameter the program actually exercises.
  *
- * Provenance: original to TapeWright; reuses picorv32/pico_wb_bridge/dp_ram.
+ * Provenance: original to MandalaThread; reuses picorv32/pico_wb_bridge/dp_ram.
  */
 `default_nettype none
 

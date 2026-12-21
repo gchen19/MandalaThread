@@ -1,5 +1,5 @@
 import pytest
-from tapewright.tiles import TT_TILE_1x1_UM2, fits_tt_tile, tile_utilisation
+from mandalathread.tiles import TT_TILE_1x1_UM2, fits_tt_tile, tile_utilisation
 
 
 def test_fits_single_tile():
@@ -23,7 +23,7 @@ def test_tile_utilisation():
 
 
 # --- macro-aware reporting (order 09) --------------------------------------
-from tapewright.tiles import tile_report, tiles_needed
+from mandalathread.tiles import tile_report, tiles_needed
 
 
 def test_tiles_needed():

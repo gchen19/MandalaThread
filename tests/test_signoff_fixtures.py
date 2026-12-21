@@ -1,6 +1,6 @@
 """Arc O-0 signoff oracle, gated on committed fixtures.
 
-These fixtures are the durable evidence of the in-session ``tapewright harden``
+These fixtures are the durable evidence of the in-session ``mandalathread harden``
 runs (2026-06-20) that converted the nine work-order designs from Local DoD to
 clean signoff (``docs/observability-roadmap.md`` Arc O-0). ``runs/`` is gitignored,
 so the small per-design ``metrics.json`` + OpenROAD ``report_checks`` + congestion
@@ -19,10 +19,10 @@ from pathlib import Path
 
 import pytest
 
-from tapewright import ingest
-from tapewright.models import OutcomeClass, RunMetrics
-from tapewright.patterns import classify
-from tapewright.tiles import fits_tt_tile, tiles_needed
+from mandalathread import ingest
+from mandalathread.models import OutcomeClass, RunMetrics
+from mandalathread.patterns import classify
+from mandalathread.tiles import fits_tt_tile, tiles_needed
 
 FIXTURES = Path(__file__).parent / "fixtures" / "signoff"
 

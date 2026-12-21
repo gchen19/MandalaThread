@@ -16,7 +16,7 @@ Tape out `tt_um_tapewright_pwm` on SKY130 through the Tiny Tapeout **`TTSKY26c`*
 ## 1. Generate the submission bundle (loopable — verified)
 
 ```bash
-.venv/bin/tapewright tt-submit designs/tt_um_tapewright_pwm \
+.venv/bin/mandalathread tt-submit designs/tt_um_tapewright_pwm \
     --out build/tt-submission --shuttle ttsky26c --pdk sky130A
 ```
 
@@ -75,4 +75,4 @@ it from `docs/decisions.md` to close the D-009 capstone.
 - `designs/tt_um_tapewright_pwm/tt-submission/` — the captured bundle + its README/runbook.
 - `docs/decisions.md` — D-004 (`tt-gds-action` is the acceptance oracle), D-009 (TTSKY26c
   target, deadline, cost, alternatives).
-- `src/tapewright/ttsubmit.py` / `tests/test_ttsubmit.py` — the `tt-submit` implementation.
+- `src/mandalathread/ttsubmit.py` / `tests/test_ttsubmit.py` — the `tt-submit` implementation.

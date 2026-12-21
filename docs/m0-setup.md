@@ -1,4 +1,4 @@
-# TapeWright — M0 Environment Setup (Runbook)
+# MandalaThread — M0 Environment Setup (Runbook)
 
 > **Primary target: this Linux dev machine** (Ubuntu 24.04, x86-64). Linux x86-64 is the
 > best-supported LibreLane path and the FOSSi binary cache covers it well, so toolchain

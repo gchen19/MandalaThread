@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Arc 4 / A0 spike — ingest ngspice `meas` output into a typed result.
 
-This is the A0 proof that TapeWright's *structured-data discipline* (raw tool text
--> typed model -> JSON, the same shape as `tapewright.ingest` for LibreLane) carries
+This is the A0 proof that MandalaThread's *structured-data discipline* (raw tool text
+-> typed model -> JSON, the same shape as `mandalathread.ingest` for LibreLane) carries
 over to the analog SPICE flow. It is intentionally self-contained (stdlib only) and
 lives under `spikes/` — when D-011 is ratified, the A1 build promotes this parser
-into `src/tapewright/analog/` with the real typed `models` and a proper `flow` runner.
+into `src/mandalathread/analog/` with the real typed `models` and a proper `flow` runner.
 
 Reads ngspice stdout on stdin, extracts `meas` results (lines like
 ``f_3db = 1.00e+03``), and emits a typed `AnalogResult` as JSON, with a pass/fail

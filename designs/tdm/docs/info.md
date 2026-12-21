@@ -40,7 +40,7 @@ TDM source driving `sd_in` aligned to the generated frame.
 
 ## Area / throughput sweep (NUM_SLOTS)
 
-`NUM_SLOTS` is the designated `tapewright optimize --sweep` axis: throughput
+`NUM_SLOTS` is the designated `mandalathread optimize --sweep` axis: throughput
 (slots per frame) trades against area. The functional parameterization is proven
 locally (the cocotb suite passes at NUM_SLOTS = 4 and 2). The hardened
 area-vs-slots table requires LibreLane and is a **self-hosted-runner deliverable**:
@@ -51,7 +51,7 @@ area-vs-slots table requires LibreLane and is a **self-hosted-runner deliverable
 | 4 (default) | 32 | _runner_ | _runner_ |
 | 8 | 64 | _runner_ | _runner_ |
 
-(Fill the area / tile-fit columns from `tapewright metrics`/`optimize --sweep`
+(Fill the area / tile-fit columns from `mandalathread metrics`/`optimize --sweep`
 once hardened on the runner.)
 
 ## Pinout

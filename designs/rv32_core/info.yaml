@@ -3,7 +3,7 @@
 # UART-RX on a Wishbone fabric, with WFI/deep-sleep clock gating. No on-chip SRAM
 # macro (D-014); firmware runs from a flop RAM in sim, external QSPI on silicon.
 project:
-  title: "TapeWright RV32 Core SoC"
+  title: "MandalaThread RV32 Core SoC"
   author: "George C"
   discord: ""
   description: "PicoRV32 RV32IM + CLINT + PLIC + GPIO/timer/UART + WFI clock gating (SoC Arc S-2/S-6)"

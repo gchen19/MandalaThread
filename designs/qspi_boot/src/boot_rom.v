@@ -22,7 +22,7 @@
  * fetch in GL sim). See ADR D-017 + docs/work/13 (GL-boot fix). RTL sim never defines
  * the macro, so it keeps the zero-loop + ROM_INIT-param path below.
  *
- * Provenance: original to TapeWright; mirrors the dp_ram pattern from
+ * Provenance: original to MandalaThread; mirrors the dp_ram pattern from
  * designs/rv32_core/src/dp_ram.v made read-only.
  */
 `default_nettype none

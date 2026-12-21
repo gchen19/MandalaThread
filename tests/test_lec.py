@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from tapewright.lec import build_lec_script, parse_lec_log, run_lec
+from mandalathread.lec import build_lec_script, parse_lec_log, run_lec
 
 FIX = Path(__file__).parent / "fixtures" / "lec"
 

@@ -44,8 +44,8 @@ bandwidth/resolution trade-off.
 comparator (threshold) in Python and **closes the loop through the DUT**:
 
 ```bash
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/ds_adc/test SIM=verilator'
-tapewright verify designs/ds_adc/test/results.xml
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/ds_adc/test SIM=verilator'
+mandalathread verify designs/ds_adc/test/results.xml
 ```
 
 Cases: **closed-loop modulator** (stable, 1-bit density tracks V<sub>in</sub>),
@@ -56,9 +56,9 @@ Cases: **closed-loop modulator** (stable, 1-bit density tracks V<sub>in</sub>),
 ## Harden (signoff)
 
 ```bash
-tapewright harden  designs/ds_adc/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/ds_adc --latest
-tapewright classify designs/ds_adc --latest
+mandalathread harden  designs/ds_adc/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/ds_adc --latest
+mandalathread classify designs/ds_adc --latest
 ```
 
 Target: clean signoff (DRC 0, LVS pass, antenna 0), fitting a single TT 1×1 tile,
@@ -68,4 +68,4 @@ with **no macros** (pure standard-cell digital).
 
 Second-order / MASH modulators, an on-chip comparator or integrator, a true
 on-chip analog ADC (needs the separate Tiny Tapeout analog flow — xschem/magic —
-which TapeWright does not drive), self-calibration, and DEM — all future work.
+which MandalaThread does not drive), self-calibration, and DEM — all future work.

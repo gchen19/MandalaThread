@@ -1,4 +1,4 @@
-"""Tests for the Markdown report-card renderer (:mod:`tapewright.report`).
+"""Tests for the Markdown report-card renderer (:mod:`mandalathread.report`).
 
 The fixtures under ``tests/fixtures/report/`` are self-contained mini run dirs
 (curated ``metrics.json`` + ``resolved.json`` + a real layout PNG) so the tests
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tapewright import report
+from mandalathread import report
 
 FIXTURES = Path(__file__).parent / "fixtures" / "report"
 CASES = ["clean_run", "setup_violation_run"]
@@ -55,7 +55,7 @@ def test_violation_verdict_surfaces_recipe(tmp_path: Path) -> None:
     ).read_text()
     assert md.startswith("# ◑ ITERATING")
     assert "`pattern_known`" in md
-    # TapeWright's read surfaces the concrete fix + its proposed config change.
+    # MandalaThread's read surfaces the concrete fix + its proposed config change.
     assert "setup_slack_resizer" in md
     assert "RUN_POST_GRT_RESIZER_TIMING" in md
 
@@ -108,9 +108,9 @@ def test_find_render_none_when_absent(tmp_path: Path) -> None:
 # Scenarios are produced by the *real* iterate() engine over deterministic stub
 # flows (mirroring tests/test_iterate.py), so the goldens exercise the actual
 # loop logic, not a hand-built history.
-from tapewright.flow import RunResult  # noqa: E402
-from tapewright.iterate import iterate  # noqa: E402
-from tapewright.models import Area, Routing, RunMetrics, Signoff, Timing  # noqa: E402
+from mandalathread.flow import RunResult  # noqa: E402
+from mandalathread.iterate import iterate  # noqa: E402
+from mandalathread.models import Area, Routing, RunMetrics, Signoff, Timing  # noqa: E402
 
 TRAJ_TITLE = "tt_um_tapewright_pwm"
 

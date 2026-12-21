@@ -1,5 +1,5 @@
 # cocotb classic flow. LibreLane nix-shell: SIM=verilator.
-# Sandbox (no nix): PATH=~/TapeWright/.venv/bin:$PATH ... SIM=icarus
+# Sandbox (no nix): PATH=~/MandalaThread/.venv/bin:$PATH ... SIM=icarus
 # NUM_SLOTS overrides the design parameter (also exported to the test) so the
 # same suite re-runs at a 2nd slot count: `make SIM=icarus NUM_SLOTS=2`.
 SIM ?= verilator

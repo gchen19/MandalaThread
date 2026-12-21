@@ -1,5 +1,5 @@
-from tapewright.guard import check_regression
-from tapewright.models import Area, Routing, RunMetrics, Signoff, Timing
+from mandalathread.guard import check_regression
+from mandalathread.models import Area, Routing, RunMetrics, Signoff, Timing
 
 
 def _m(wns=0.0, drc=0, antenna=0, lvs=True, area=1000.0):

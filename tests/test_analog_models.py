@@ -1,4 +1,4 @@
-from tapewright.analog.models import (
+from mandalathread.analog.models import (
     AnalogMeasurement,
     AnalogResult,
     AnalogSpec,

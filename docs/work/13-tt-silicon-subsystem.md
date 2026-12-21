@@ -4,7 +4,7 @@
 `tt_um_qspi_boot` **hardens clean to a TT multi-tile** (DRC 0 / LVS pass / antenna
 0 / WNS 0 ns; **25 1×1 tiles = 5×5**, 52.75% util, 73 084 inst, 0 macros), the
 **RTL boot oracle + both S-5 mutants are green**, **tile-fit is true at the
-measured 25 tiles**, the **`tapewright tt-submit` bundle is produced**, AND the
+measured 25 tiles**, the **`mandalathread tt-submit` bundle is produced**, AND the
 **hardened netlist boots in gate-level sim** — the UART banner `TW-BOOT OK` appears
 at cycle 17420 with GPIO DONE raised (Verilator `--x-initial 0`, the same oracle that
 gates the RTL run). The earlier GL-boot blocker (PicoRV32 trapped immediately) was a
@@ -30,7 +30,7 @@ Harden the **core + QSPI flash/PSRAM controllers + minimal peripherals** subsyst
 to a **Tiny Tapeout multi-tile** clean signoff, route the QSPI flash/PSRAM signals
 to the TT `uio` pins with a documented pin-mux, measure the tile count and declare
 it, prove the QSPI-flash image boots in **gate-level sim**, and produce a
-`tapewright tt-submit` bundle.
+`mandalathread tt-submit` bundle.
 
 ## Why
 
@@ -97,7 +97,7 @@ as CLEAN and asserts `tiles_needed(400000) == 25`.
       GPIO DONE raised (Verilator `--x-initial 0`, `test/Makefile.gl.vlt`, the same
       `test_qspi_boot.py` oracle as the RTL run). The "traps immediately" blocker was a
       ROM-bake bug, now fixed (see *GL-boot fix*).
-- [x] **`tapewright tt-submit`** the subsystem → a submission bundle (no warnings).
+- [x] **`mandalathread tt-submit`** the subsystem → a submission bundle (no warnings).
 - [x] RTL boot oracle still green (clean + 3 mutants); `pytest -q` green
       (275 passed, 5 skipped).
 
@@ -136,7 +136,7 @@ source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 WT=$(pwd); HEX="$WT/designs/qspi_boot/test/fw_hex/boot.hex"
 sed "s#REPLACE_WITH_ABS/designs/qspi_boot/test/fw_hex/boot.hex#$HEX#" \
     designs/qspi_boot/config_signoff.yaml > designs/qspi_boot/.config_signoff_run.yaml
-.venv/bin/tapewright harden designs/qspi_boot/.config_signoff_run.yaml \
+.venv/bin/mandalathread harden designs/qspi_boot/.config_signoff_run.yaml \
     --librelane-repo ~/librelane --pdk-root ~/.ciel
 rm designs/qspi_boot/.config_signoff_run.yaml          # temp, do not commit
 
@@ -161,7 +161,7 @@ nix-shell -p iverilog --run "iverilog -g2012 -DFUNCTIONAL -DUNIT_DELAY='#0' -o /
 ## tt-submit bundle
 
 ```bash
-.venv/bin/tapewright tt-submit designs/qspi_boot \
+.venv/bin/mandalathread tt-submit designs/qspi_boot \
     --out build/tt-submit/qspi_boot --shuttle ttsky26c --pdk sky130A
 ```
 
@@ -228,7 +228,7 @@ that localized the divergence, and `test/test_gl_trace.py` a short top-pin trace
   S-2 bridge/gpio — all same-repo copies).
 - `config_signoff.yaml` is **new** (S-5): tight 5×5 floorplan + ROM-bake via
   `VERILOG_DEFINES` (D-017). The S-3 `config.yaml` is left intact.
-- No `src/tapewright/` changes; no new Python deps. The `fits_tt_tile` mutant gate is
+- No `src/mandalathread/` changes; no new Python deps. The `fits_tt_tile` mutant gate is
   pure Python in `tests/test_tiles.py`; the signoff oracle reuses
   `tests/test_signoff_fixtures.py`.
 
@@ -249,5 +249,5 @@ concurrent (the host nix daemon is single-threaded for this work).
   D-016 (the boot subsystem), D-014/D-012 (off-chip QSPI / TT-silicon vehicle),
   D-015 (PicoRV32).
 - Upstream: `docs/work/12-qspi-boot.md` (S-3), `docs/work/11-rv32-core.md` (S-2),
-  `docs/work/10-qspi-memory.md` (S-1); `docs/arc1-first-silicon.md` + `src/tapewright/
-  ttsubmit.py` (tt-submit), `src/tapewright/tiles.py` (`fits_tt_tile`).
+  `docs/work/10-qspi-memory.md` (S-1); `docs/arc1-first-silicon.md` + `src/mandalathread/
+  ttsubmit.py` (tt-submit), `src/mandalathread/tiles.py` (`fits_tt_tile`).

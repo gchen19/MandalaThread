@@ -4,7 +4,7 @@ This is the (clean, mutant) oracle the roadmap requires. The RTL output streams
 were captured **offline** with iverilog (``tests/fixtures/cosim/capture/``) and
 committed under ``tests/fixtures/cosim/``; CI has no simulator at pytest time, so
 these tests only run numpy golden models against the committed streams via
-``tapewright.verify.diff_streams``. They never shell out to iverilog/cocotb.
+``mandalathread.verify.diff_streams``. They never shell out to iverilog/cocotb.
 
 The gate proves *sample-accuracy*, not "roughly right":
   * clean twins (pdm tone, pdm full-scale, ds_adc) match the model bit-exact ->
@@ -24,8 +24,8 @@ import pytest
 from designs._common.cic import cic_decimate
 from designs.ds_adc.model import ds_adc_model, ds_modulator
 from designs.pdm_cic.model import pdm_cic_model
-from tapewright.models import CosimResult
-from tapewright.verify import diff_streams, format_cosim_result, load_stream
+from mandalathread.models import CosimResult
+from mandalathread.verify import diff_streams, format_cosim_result, load_stream
 
 FIX = Path(__file__).parent / "fixtures" / "cosim"
 

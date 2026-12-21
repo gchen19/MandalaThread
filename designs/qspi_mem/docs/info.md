@@ -2,7 +2,7 @@
 
 ## How it works
 
-The external QSPI memory subsystem for TapeWright's RISC-V SoC (Arc S-1). A
+The external QSPI memory subsystem for MandalaThread's RISC-V SoC (Arc S-1). A
 single-master **Wishbone-classic** fabric connects four memory-mapped slaves:
 
 - an on-chip **boot ROM** (`0x0000_0000`, read-only, logic — no SRAM macro),

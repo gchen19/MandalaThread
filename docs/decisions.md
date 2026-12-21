@@ -1,8 +1,8 @@
-# TapeWright — Decision Log
+# MandalaThread — Decision Log
 
 Lightweight ADRs. One entry per decision. Status: **Accepted** | **Provisional** | **Open** |
 **Superseded**. Keep terse; link to `docs/ecosystem-assessment.md` for the evidence and to
-`tapewright-spec.md` for the spec sections affected. Re-verify anything date- or
+`mandalathread-spec.md` for the spec sections affected. Re-verify anything date- or
 version-sensitive at build time.
 
 ---
@@ -33,12 +33,12 @@ for sim/FPGA.
 ## D-003 — LibreSilicon (LSA) is excluded from the critical path
 **Status:** Accepted · **Affects:** scope
 
-LibreSilicon is an open *fab-process* effort (a different layer than TapeWright's tool-flow over
+LibreSilicon is an open *fab-process* effort (a different layer than MandalaThread's tool-flow over
 existing open PDKs). Its flagship org is dormant; the one live component is a two-person
 standard-cell *generator* (`thesourcerer8/StdCellLib`); all fabricated silicon to date is
 test/characterization structures. Using it would add verification risk versus the
 silicon-proven foundry libraries (`sky130_fd_sc_hd`, etc.). **Decision:** do not integrate.
-**Revisit-later trigger:** if TapeWright needs to *generate/augment* a cell library (custom drive
+**Revisit-later trigger:** if MandalaThread needs to *generate/augment* a cell library (custom drive
 strengths, or a PDK lacking a good open library), evaluate StdCellLib as a sandboxed optional
 plugin, foundry library always the trusted default.
 
@@ -75,11 +75,15 @@ Repo dir, Python package (`tapewright`), MCP server id, CLI, and the spec header
 **TapeWright**. A "wright" is a skilled maker (shipwright/wheelwright); "tape" = tapeout.
 "Anneal" and the fab-step alternates (Quench/Reflow/Sandcast) are retired. Resolves O-A.
 
+**Superseded (2026-12-21):** the project is renamed **MandalaThread** (repo
+`gchen19/MandalaThread`, Python package and CLI `mandalathread`, MCP server
+`mandalathread-mcp`, env vars `MANDALATHREAD_*`). The text above records the original naming.
+
 ## D-008 — M0/M0.5 bootstrapped on Linux x86-64; core harness implemented
 **Status:** Accepted (2026-06-13) · **Affects:** §3, §4, §5, §8
 
 Environment is up (Nix + LibreLane 3.0.4 + sky130A via ciel); `--smoke-test` passes; `spm`
-runs end-to-end to a clean-signoff GDSII. The `tapewright` package implements
+runs end-to-end to a clean-signoff GDSII. The `mandalathread` package implements
 models/ingest/config/patterns/iterate/flow/verify/steps/mcp_server/cli with 33 passing tests,
 including ingest verified against the **real** spm `metrics.json`, and the introspection path
 proven on real run output. The custom Step subclasses `librelane.steps.Step` in the env.
@@ -93,7 +97,7 @@ The optional physical capstone targets **SKY130** through **Tiny Tapeout
 deadline **2026-09-07** (verified on the live chips page; re-confirm ~2 weeks out);
 ~$150 (first-100 individuals) / $300 standard, all-in incl. packaged ASIC + demo
 board. Rationale: it is the only candidate that is simultaneously **open, turnkey,
-and cheap right now**, and SKY130A is exactly the PDK TapeWright already hardens
+and cheap right now**, and SKY130A is exactly the PDK MandalaThread already hardens
 clean on (D-008, the `tt_um_tapewright_pwm` tile) — **zero PDK-migration risk**,
 and the `tt-gds-action@ttsky26c` acceptance oracle (D-004) is already staged.
 
@@ -101,7 +105,7 @@ Alternatives considered and rejected for the *first digital* run:
 - **IHP SG13G2** — TT-IHP has **no open window** (last `TTIHP26a` closed 2026-03-23);
   the direct IHP open-source MPW is heavyweight (€2,800/mm², 90 mm² pooled minimum,
   bare die) and least documented in the digital LibreLane flow. Its strength is
-  BiCMOS/analog/RF (out of scope, spec §7). Revisit if TapeWright extends to analog.
+  BiCMOS/analog/RF (out of scope, spec §7). Revisit if MandalaThread extends to analog.
 - **GF180MCU** — viable and *faster to deliver* (~Oct–Nov 2026 via wafer.space's
   TT GF shuttles; officially LibreLane-supported) but offers no advantage over
   SKY130 for a digital block and would mean re-validating on an unfamiliar PDK.
@@ -119,12 +123,12 @@ docs. spec §2/§9.)*
 `ttsubmit.py`
 
 Widening beyond sky130 to **GF180MCU** (the D-009 fallback) and **IHP SG13G2** is done
-by capturing what actually differs per PDK as **data** (`tapewright.pdk.PdkProfile`: the
+by capturing what actually differs per PDK as **data** (`mandalathread.pdk.PdkProfile`: the
 LibreLane `PDK` values that map to a family, the PDK-root subdir, the std-cell library,
 the gate-level cell-model Verilog, and a `validated` flag) rather than branching the
 flow/recipe code per PDK.
 
-Rationale: TapeWright's recipes mutate **flow-level OpenROAD/LibreLane variables**
+Rationale: MandalaThread's recipes mutate **flow-level OpenROAD/LibreLane variables**
 (`FP_CORE_UTIL`, `CLOCK_PERIOD`, the resizer/diode passes) that exist across PDKs — so
 the loop is already PDK-agnostic in *mechanism*. What is PDK-specific is (a) the
 gate-level cell models the cocotb `gl_test` needs, and (b) whether a recipe's numeric
@@ -155,7 +159,7 @@ setup/hold met across all PVT corners; 177 instances, 86% util. Toolchain: **Lib
 LibreLane 3.0.4 pins in `pdk_hashes.yaml`). The golden `tests/fixtures/gf180_demo_metrics.json`
 arms `tests/test_pdk_validation.py`, which asserts the close is clean *and* that
 `pdk.is_validated("gf180mcuD")` flipped to `True` with it. A harness bug surfaced and was
-fixed here: `tapewright harden` now passes LibreLane's `--pdk` flag (in ciel mode the PDK
+fixed here: `mandalathread harden` now passes LibreLane's `--pdk` flag (in ciel mode the PDK
 *family* is resolved from `--pdk`, defaulting to `sky130A`, so a non-sky130 config alone
 landed the lookup in the wrong family's tree — "The PDK gf180mcuD was not found"). Close on
 *hardware* (a GF180 shuttle) remains future work.
@@ -174,27 +178,27 @@ strength stays out of scope (spec §7, D-011).
 
 ## D-011 — Analog / mixed-signal / RF is an opt-in *assist* extension, never auto-layout
 **Status:** **Accepted (2026-06-21)** — ratified on the A0 spike evidence; supersedes the
-Provisional (2026-06-15) proposal · resolves the D-009 "revisit if TapeWright extends to
+Provisional (2026-06-15) proposal · resolves the D-009 "revisit if MandalaThread extends to
 analog" trigger · **Affects:** §7 (amended), the A-track roadmap, `docs/mixed-signal-analog-rf.md`
 
 > **Ratified 2026-06-21 (backlog Arc 4).** The concrete first step this ADR asked for was
 > delivered by the A0 spike: `spikes/analog-a0/` runs a headless **ngspice-45** sim and
 > ingests its `meas` output into a typed `AnalogResult` (RC low-pass: f_3db 997.6 Hz vs 1 kHz
-> target, DC gain ~0 dB, −3.01 dB at fc → `clean: true`), proving TapeWright's
+> target, DC gain ~0 dB, −3.01 dB at fc → `clean: true`), proving MandalaThread's
 > raw-text→typed-model→JSON discipline transfers to the analog SPICE flow (CI-locked by
 > `tests/test_analog_a0_spike.py`, ngspice-free). On that evidence the ADR is **ratified
 > Provisional → Accepted and spec §7 amended** to make the assist extension accepted scope.
 > The hard boundaries are unchanged: assist-only, never auto-layout/auto-close; any analog
 > auto-layout stays a sandboxed DRC/LVS/re-sim-gated plugin (A4), RF/EM stays research (A5).
-> **A1 — the analog sim-driven sizing loop — is now sanctioned build work** (`src/tapewright/
+> **A1 — the analog sim-driven sizing loop — is now sanctioned build work** (`src/mandalathread/
 > analog/`). Env for A1: ngspice via `nix shell nixpkgs#ngspice`; IHP ships ngspice models
 > incl. the SiGe **HBT**; IHP MOS is PSP-103/OSDI (needs an OpenVAF-compiled `.osdi`).
 
-**Decision.** If TapeWright extends past digital, it does so as an **opt-in extension that
+**Decision.** If MandalaThread extends past digital, it does so as an **opt-in extension that
 *assists* analog / mixed-signal / RF** — orchestrating open **simulation** (ngspice / Xyce,
 OpenVAF Verilog-A), **physical verification** (Magic / Netgen / KLayout), and, for RF, **EM**
 (openEMS / scikit-rf) — with the same *structured-data + closed-loop + judgment* discipline
-TapeWright already applies to the digital flow. It explicitly does **not** automate analog
+MandalaThread already applies to the digital flow. It explicitly does **not** automate analog
 place-and-route: no turnkey open tool exists, so any auto-layout (ALIGN / MAGICAL) is a
 **sandboxed, DRC/LVS/re-sim-gated research plugin**, never the trusted default (the D-003
 posture). This does not overturn spec §7's auto-P&R non-goal; it scopes the "may assist later"
@@ -213,12 +217,12 @@ phasing):
 - **Out / research-only (sandboxed, best-effort):** analog **layout automation** (A4 —
   ALIGN/MAGICAL) and **RF** EM / passives synthesis (A5) — genuine open-tool gaps; always
   re-sim + LVS gated, never auto-trusted.
-- **Never:** any claim that TapeWright auto-lays-out or auto-closes analog. It *assists*; a human
+- **Never:** any claim that MandalaThread auto-lays-out or auto-closes analog. It *assists*; a human
   owns analog layout and taste.
 
 **Process / PDK.** Mixed-signal & baseline analog on **sky130** (mature Xschem/Magic analog flow)
 or **GF180MCU** (5 V analog-friendly); **RF / high-performance analog on IHP SG13G2** (open SiGe
-BiCMOS, the only open process with HBTs) — all three are already `tapewright.pdk` profiles. Carry
+BiCMOS, the only open process with HBTs) — all three are already `mandalathread.pdk` profiles. Carry
 the D-010 `validated_pdks` honesty for process-specific sizing tuning. Per the D-009 IHP caveat,
 RF *silicon* is a real-world shuttle-cost/cadence question; the *harness* work is independent.
 
@@ -228,7 +232,7 @@ ratify this ADR. That single spike proves the structured-data discipline transfe
 the whole arc — exactly how M0.5 (verification-first) preceded the digital build.
 
 Alternatives considered and rejected:
-- **Stay strictly digital (status quo).** Safe, but leaves TapeWright's best-fit *non*-digital
+- **Stay strictly digital (status quo).** Safe, but leaves MandalaThread's best-fit *non*-digital
   opportunity — sim-driven sizing + signoff, which *is* automatable and structurally identical to
   the digital loop — on the table. Remains the default until A0 ratifies this ADR.
 - **Ship analog auto-P&R as a headline feature.** Rejected: no silicon-proven open turnkey tool;
@@ -238,7 +242,7 @@ Alternatives considered and rejected:
 
 *(Evidence: `docs/mixed-signal-analog-rf.md` — open-tool maturity survey (ngspice / Xyce /
 OpenVAF / Xschem mature; Magic / Netgen / KLayout already in-stack; ALIGN / MAGICAL
-research-grade; openEMS / scikit-rf for RF), the TapeWright-primitive → analog mapping table,
+research-grade; openEMS / scikit-rf for RF), the MandalaThread-primitive → analog mapping table,
 per-track effort, and the A0–A5 phasing. Relates to D-003 (sandboxed-plugin posture), D-009 (IHP
 analog/RF note + revisit trigger), D-010 (PDK-as-data + validation caveat). spec §7.)*
 
@@ -519,7 +523,7 @@ schedules ≥2 tasks") needs. MIT licensing permits vendoring + modification wit
 **standard RISC-V trap CSRs** (`mstatus`/`mtvec`/`mepc`/`mcause`), `ecall`, and `mret`. **PicoRV32
 implements none of these** — it uses its own IRQ ABI (D-015): a fixed entry at `PROGADDR_IRQ`, the
 pending-IRQ bitmap in `q1`, the interrupted PC in `q0`, `retirq` to return, `maskirq` to mask. So the
-port layer (`rtos/port/portmacro.h`, `port.c`, `portasm.S`) is **original to TapeWright**:
+port layer (`rtos/port/portmacro.h`, `port.c`, `portasm.S`) is **original to MandalaThread**:
 context save/restore + first-task launch via the q-register ABI; the **CLINT machine-timer interrupt
 (`mti`, irq[3])** is the preemption tick and the **CLINT software interrupt (`msi`, irq[5])** is the
 `portYIELD` doorbell; critical sections use `maskirq`. Task notifications (in `tasks.c`) provide the
@@ -543,7 +547,7 @@ D-014 (off-chip QSPI PSRAM → slow → tick-period caveat), D-016 (the S-3 boot
 that the open tools aren't ready" acceptance · **Affects:** `docs/mixed-signal-analog-rf.md` §5c,
 the A-track, `spikes/analog-a4-layout/`
 
-**Decision.** TapeWright does **not** integrate an open analog place-&-route tool now. The two
+**Decision.** MandalaThread does **not** integrate an open analog place-&-route tool now. The two
 D-011 named — **ALIGN** (Intel/UMN) and **MAGICAL** (UT Austin) — were probed (read-only, time-
 boxed); both are obtainable but **ship only mock PDKs** (ALIGN: Bulk45/65nm + FinFET14nm + Intel-
 22nm-mock; MAGICAL: `mockPDK`, and unmaintained since 2021-09). **Neither targets sky130, GF180,

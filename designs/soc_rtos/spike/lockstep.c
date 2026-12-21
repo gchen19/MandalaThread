@@ -16,7 +16,7 @@
  * stub that sets the stack pointer FIRST (before any compiler-generated prologue
  * touches the stack), then calls run().
  *
- * Provenance: original to TapeWright.
+ * Provenance: original to MandalaThread.
  */
 
 #define RAM_BASE     0x80000000u

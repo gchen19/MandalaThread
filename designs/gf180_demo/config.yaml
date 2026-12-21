@@ -1,8 +1,8 @@
 # Multi-PDK demo (roadmap P4b): the same closed loop, targeting GF180MCU instead
 # of sky130. GF180MCU is the D-009 fallback PDK and is officially LibreLane-
-# supported. TapeWright's recipes act on flow-level OpenROAD variables, so the loop
+# supported. MandalaThread's recipes act on flow-level OpenROAD variables, so the loop
 # is PDK-agnostic; only the recipes' numeric *tuning* is sky130-validated, which the
-# harness surfaces as a caveat (see `tapewright pdk gf180mcuD` and the per-recipe
+# harness surfaces as a caveat (see `mandalathread pdk gf180mcuD` and the per-recipe
 # `pdk_warnings` in `classify`).
 DESIGN_NAME: gf180_counter
 

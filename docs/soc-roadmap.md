@@ -1,6 +1,6 @@
-# TapeWright — SoC Capability Roadmap (the penultimate conclusion)
+# MandalaThread — SoC Capability Roadmap (the penultimate conclusion)
 
-> **Context (2026-06-17).** This is the roadmap toward TapeWright's penultimate goal: an
+> **Context (2026-06-17).** This is the roadmap toward MandalaThread's penultimate goal: an
 > **RTOS-capable RISC-V SoC** — a PicoRV32/VexRiscv-class core + peripherals + clock-domain CPU
 > power states + **external QSPI memory** (flash + PSRAM), that **boots and runs an RTOS**
 > (FreeRTOS / Zephyr). **Two acceptance levels (D-012/D-014):** the **full RTOS SoC is validated in
@@ -210,7 +210,7 @@ millisecond of boot*, so **FPGA is the practical way to iterate firmware/drivers
 - ⚠️ **FPGA memory ≠ ASIC memory** — RAM maps to BRAM, "flash" to FPGA memory, so the exact memory
   subsystem you prove on FPGA is *not* the one you tape out (still needs gate-level sim + macro
   integration on the ASIC side).
-- ⚠️ Different toolchain (Vivado/Quartus, or yosys+nextpnr for ECP5/iCE40) — TapeWright is an
+- ⚠️ Different toolchain (Vivado/Quartus, or yosys+nextpnr for ECP5/iCE40) — MandalaThread is an
   ASIC-flow harness, so **FPGA is an adjacent, complementary tool**, not part of the closure loop.
 - 🔗 **LEC (O-7) is the bridge**: it guarantees the RTL you proved on FPGA is logically the netlist
   you hand to the ASIC flow. *FPGA-green is not silicon-confidence on its own.*
@@ -225,7 +225,7 @@ millisecond of boot*, so **FPGA is the practical way to iterate firmware/drivers
 - [x] **Spike lockstep co-sim** (`spike/`, `test_lockstep.py`): a standard-RV32IM program run on the
       core (PicoRV32 retire stream) and Spike, compared retire-by-retire; first-divergence instruction
       reported (O-3's first-divergence pattern at ISA granularity).
-- [x] Wire **O-7 LEC** as the RTL↔netlist gate (`tapewright lec` on `soc_rtos_bus`; committed yosys
+- [x] Wire **O-7 LEC** as the RTL↔netlist gate (`mandalathread lec` on `soc_rtos_bus`; committed yosys
       fixtures + pure-Python pytest in `tests/test_soc_rtos_lec.py`) so the sim-proven RTL == the
       synthesized netlist.
 - [ ] *(Optional, deferred per D-012)* an **FPGA target** (recommended: ECP5 via yosys+nextpnr):
@@ -295,7 +295,7 @@ RTOS SoC; TT silicon only has to prove the *core* runs from external memory in r
       run. The earlier "traps immediately" blocker was a synthesized-ROM-bake bug (the zero-init loop
       overrode `$readmemh`, baking an all-zero ROM → illegal first instruction); fixed in
       `src/boot_rom.v`, see D-017.
-- [x] `tapewright tt-submit` the subsystem → bundle produced (no warnings). **Precheck green on
+- [x] `mandalathread tt-submit` the subsystem → bundle produced (no warnings). **Precheck green on
       GitHub-hosted CI is the outward-facing human follow-up** (no external push without authz).
 
 **Acceptance.** The CPU subsystem hardens clean to a TT multi-tile, **boots the QSPI-flash image in

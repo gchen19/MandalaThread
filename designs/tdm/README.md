@@ -20,7 +20,7 @@ slot 0. No second clock tree, no CDC.
 `NUM_SLOTS` (default 4) and `SLOT_WIDTH` (default 8) are **compile-time
 parameters** that drive the frame length (`FSYNC` period) and the slot mux/demux
 array widths — changing `NUM_SLOTS` re-shapes the whole peripheral. This is the
-designated `tapewright optimize --sweep` candidate (area vs slot count). The
+designated `mandalathread optimize --sweep` candidate (area vs slot count). The
 cocotb suite is generic over `NUM_SLOTS` and passes at both 4 and 2 (the
 functional companion to the area sweep).
 
@@ -34,8 +34,8 @@ See `info.yaml` for the full pinout.
 `test/test_tdm.py` is a cocotb suite (run in a verilator+cocotb env):
 
 ```bash
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/tdm/test SIM=verilator'
-tapewright verify designs/tdm/test/results.xml
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/tdm/test SIM=verilator'
+mandalathread verify designs/tdm/test/results.xml
 # re-run at a 2nd slot count (parameter override):
 make -C designs/tdm/test SIM=verilator NUM_SLOTS=2
 ```
@@ -48,8 +48,8 @@ full-frame loopback** (`0x00`/`0xFF`/random slot values round-trip intact, with
 ## Harden + area/throughput sweep
 
 ```bash
-tapewright harden  designs/tdm/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright optimize --sweep ...   # over NUM_SLOTS (4, 8) -> area vs slots
+mandalathread harden  designs/tdm/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread optimize --sweep ...   # over NUM_SLOTS (4, 8) -> area vs slots
 ```
 
 Target: clean signoff (DRC 0, LVS pass, antenna 0) fitting a single TT 1×1 tile

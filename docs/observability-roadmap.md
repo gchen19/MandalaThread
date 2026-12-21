@@ -1,8 +1,8 @@
-# TapeWright — Observability & Hardening Roadmap (Next Work)
+# MandalaThread — Observability & Hardening Roadmap (Next Work)
 
 > **Context (2026-06-17).** The phased roadmap [`roadmap.md`](roadmap.md) **P1–P4 is complete
 > and merged**, and nine new work-order designs (`docs/work/01..09`) reached **Local DoD**
-> (RTL written, `iverilog` lint clean, cocotb + `tapewright verify` pass, TT-shaped config).
+> (RTL written, `iverilog` lint clean, cocotb + `mandalathread verify` pass, TT-shaped config).
 > This document is the companion to [`backlog.md`](backlog.md): same house style
 > (Goal → Scope → Acceptance), each entry an **independently selectable arc**.
 >
@@ -23,7 +23,7 @@
 > **Environment update (2026-06-17): live LibreLane now runs in-session.** Host nix was
 > reinstalled as a **Determinate multi-user daemon** (`nix 3.21.1`, `/nix/store` present,
 > `nix-daemon` active — `ops/nix-reinstall.sh`, memory `tt-gate-local-runner`). `nix-shell`
-> works from a normal Claude Code session, so a live `tapewright harden` (~3 min, pulls the
+> works from a normal Claude Code session, so a live `mandalathread harden` (~3 min, pulls the
 > LibreLane env + SKY130A PDK) is **no longer runner-only**. Two residual caveats: (a) a harden
 > is still ~3 min, so budget loop iterations for it; (b) the daemon is global, so the
 > **self-hosted systemd runner should now also see `/nix`** — verify that on its first job
@@ -74,8 +74,8 @@ gates run in-session or on the runner.
 | **O-4 — Critical-path / timing-path ingest** | WNS scalar → failing endpoints + path detail | 2 | Parse no / gen yes | sec (parse) + harden | **DONE (2026-06-20): parser + model + report + path-aware recipe; fresh induced report captured in-session** |
 | **O-5 — Spatial congestion / DRC localization** | Scalar → hotspot map + clustered violations | 2 | **DONE (2026-06-20)**: parser+clusterer on committed fixtures; real GRT overflow captured in-session | sec (parse) + harden | **Yes** |
 | **O-6 — CDC / reset / X-prop lint** | Multi-clock & reset-init bug surface | 3 | No | seconds | **DONE (2026-06-20): structural CDC + reset-init lint; clean/mutant fixture pairs green (yosys-off-PATH safe)** |
-| **O-7 — Synthesis-vs-RTL equivalence (LEC)** | Catch synth-introduced / X divergence | 3 | No (yosys/sby) | seconds | **DONE (2026-06-20): `tapewright lec` + distinguishing-counterexample gate; opt-in iterate gate** |
-| **O-8 — Loop self-observability** | Decision log + per-step runtime/memory | 4 | Yes (iterate) | harden | **DONE (2026-06-20): per-iteration `Decision` trail + per-step runtime/peak-mem on the trajectory card; `tapewright why`; happy-path + guard-revert gate pairs green** |
+| **O-7 — Synthesis-vs-RTL equivalence (LEC)** | Catch synth-introduced / X divergence | 3 | No (yosys/sby) | seconds | **DONE (2026-06-20): `mandalathread lec` + distinguishing-counterexample gate; opt-in iterate gate** |
+| **O-8 — Loop self-observability** | Decision log + per-step runtime/memory | 4 | Yes (iterate) | harden | **DONE (2026-06-20): per-iteration `Decision` trail + per-step runtime/peak-mem on the trajectory card; `mandalathread why`; happy-path + guard-revert gate pairs green** |
 
 **Suggested order:** O-1 → O-2 → O-3 (Tier 1, sandbox-fast, no harden, highest bug-catch ROI) in
 parallel with **O-0** (now runnable in-session); then O-4/O-5 (targeted physical fixes, fed by
@@ -87,7 +87,7 @@ anytime.
 ## Arc O-0 — Prove the nine deferred designs to clean signoff
 
 **Goal.** Run `uart, spi, i2c, i2s, tdm, pdm_cic, ds_adc, serv_riscv, sram_demo` through
-`tapewright harden` (and `iterate` where they don't close first-try) until each has a recorded
+`mandalathread harden` (and `iterate` where they don't close first-try) until each has a recorded
 **clean signoff** (`DRC 0 / LVS pass / antenna 0`) and a measured tile count — converting "Local
 DoD" into the same silicon-grade proof `tt_um_tapewright_pwm` already has.
 
@@ -97,7 +97,7 @@ with real GDSII. Proving the nine turns belief into evidence and exercises the l
 DRC/LVS/timing for the first time on diverse RTL. **Now unblocked in-session** (host nix daemon).
 
 **Scope (checklist).**
-- [x] For each design: `tapewright harden designs/<d>/config.yaml --librelane-repo ~/librelane
+- [x] For each design: `mandalathread harden designs/<d>/config.yaml --librelane-repo ~/librelane
       --pdk-root ~/.ciel` (in-session, 2026-06-20). `runs/` is gitignored, so durable evidence is
       the per-design `metrics.json` + `report_checks.rpt` + `congestion.rpt` under
       `tests/fixtures/signoff/` (gated by `tests/test_signoff_fixtures.py`).
@@ -169,7 +169,7 @@ and surface them in `classify` and the report card — especially the high-signa
 run** — pure parsing of structured tool output. Highest bug-catch ROI in the roadmap.
 
 **Scope (checklist).**
-- [x] New `tapewright.lintwarn` (2026-06-20): a `LintWarning` dataclass
+- [x] New `mandalathread.lintwarn` (2026-06-20): a `LintWarning` dataclass
       (`severity, rule, file, line, signal, message`) + parsers for the yosys synth log
       (`inferred_latch` / `undriven_net` / `multi_driven`) and the verilator `--lint-only`
       output (`width_truncation` / `implicit_net`; iverilog implicit-net fallback). Per-bit
@@ -179,11 +179,11 @@ run** — pure parsing of structured tool output. Highest bug-catch ROI in the r
       signoff-clean+timing-met run to `NEEDS_JUDGMENT` when an *escalating* class
       (latch/undriven/multi-driven) is present; truncation/implicit inform but don't block.
 - [x] `_lint_section` in `report.py` (silent when clean; ⚠ flag on escalating classes) wired into
-      the card; `tapewright lint <log>` CLI verb (parses committed logs anywhere; `--verilog`
+      the card; `mandalathread lint <log>` CLI verb (parses committed logs anywhere; `--verilog`
       runs the tool live where present; exits non-zero iff a blocking class is found).
 - [x] Pre-harden **lint gate** in `iterate` (`lint_fn`, runs first — seconds, before the cocotb
       verify gate): an escalating warning surfaces the localized findings and escalates instead
-      of spending a ~3-min harden. CLI: `tapewright iterate --lint-log <log>`.
+      of spending a ~3-min harden. CLI: `mandalathread iterate --lint-log <log>`.
 
 **Gate fixtures (the (clean, mutant) oracle).** Five ~10-line modules, one smell each, each with
 a clean twin; `tests/fixtures/lintwarn/`:
@@ -235,7 +235,7 @@ artifact, and it's all sandbox-doable (iverilog + cocotb already produce it).
       `Coverage(points_hit, points_total, by_bin)` with `missing_bins` / `complete`.
 - [x] Render failure + coverage + waveform on the report card (`report.render_verify_section`,
       one additive hook); expose via `mcp_server.explain_failure` prompt + `parse_failures` /
-      `parse_coverage` MCP tools and the extended `tapewright verify --vcd/--coverage` CLI.
+      `parse_coverage` MCP tools and the extended `mandalathread verify --vcd/--coverage` CLI.
 
 **Status (2026-06-20): DONE.** Gate is `tests/test_verify_o2.py` (13 tests) over committed
 fixtures under `tests/fixtures/verify/` (cocotb-shaped JUnit + VCD + coverage JSON, captured
@@ -274,7 +274,7 @@ broken filter. A reference model is the right oracle and is purely a sandbox/Pyt
 - [ ] `designs/pdm_cic/model.py` and `designs/ds_adc/model.py` numpy references; a small co-sim
       harness that drives the same stimulus into RTL (cocotb) and model, diffs the streams, and
       reports first-divergence sample + error magnitude.
-- [ ] A shared helper (in `tapewright.verify` or `designs/_common`) so future DSP designs reuse
+- [ ] A shared helper (in `mandalathread.verify` or `designs/_common`) so future DSP designs reuse
       the pattern; emit a typed pass / `first_divergence` result `verify` can ingest.
 - [ ] Document the pattern in `docs/work/README.md` as the DSP-design DoD addition.
 
@@ -310,7 +310,7 @@ everything" to "fix this path," and make `iterate`'s timing trajectory legible.
 
 **Scope (checklist).**
 - [x] `TimingPath` dataclass (`startpoint, endpoint, slack_ns, path_type, violated, stages`) +
-      a parser (`tapewright.timing_paths`) for the OpenROAD STA report; fixtures captured from a
+      a parser (`mandalathread.timing_paths`) for the OpenROAD STA report; fixtures captured from a
       real `tt_um_tapewright_pwm` run in-session (2026-06-20).
 - [x] Added `timing.failing_paths: list[TimingPath]` to `models.py` (appended at the END of
       `Timing`); ingested by `ingest_run` from the run's `report_checks`; top-N rendered on the
@@ -364,14 +364,14 @@ by macro M" and "38 of 42 are the same `met1` spacing rule clustered top-left" t
 
 **Scope (checklist).**
 - [x] Parse the routing congestion report into a coarse grid / ranked hotspots
-      (`CongestionHotspot(region, overflow)`); add to `models.Routing`. (`tapewright.spatial.
+      (`CongestionHotspot(region, overflow)`); add to `models.Routing`. (`mandalathread.spatial.
       parse_congestion_report`; wired into `ingest.ingest_run` via `hotspots_from_run`.)
 - [x] A DRC clustering pass over `Signoff.violations` → `(rule, region) → count`
       (`spatial.cluster_violations`, with `spatial.parse_magic_drc_report` to turn a magic
       `drc.magic.rpt` into per-violation records), surfaced in `report.py`
       (`_congestion_section` → "Spatial localization") and the `explain_violation` prompt.
 - [x] Annotated the `gds-preview` MCP resource with hotspot overlay metadata — a companion
-      `tapewright://gds-overlay/{path}` JSON resource (PNG bytes can't carry it).
+      `mandalathread://gds-overlay/{path}` JSON resource (PNG bytes can't carry it).
 - [x] **Validated the congestion-report format on a real run.** The committed reports are the
       OpenROAD **GRT-0096 layer-summary** table (not a per-(x,y) tile grid), so the honest
       "region" is the **routing layer**; on a dense block the local metals (met1/met2) saturate
@@ -447,7 +447,7 @@ simulation misses.
 mis-inferred logic). LEC is the standard guard; it's pure tooling, no live physical flow.
 
 **Scope (checklist).**
-- [ ] `tapewright lec <design>` wrapping yosys `equiv`/SBY against the post-synth netlist; typed
+- [ ] `mandalathread lec <design>` wrapping yosys `equiv`/SBY against the post-synth netlist; typed
       `LecResult(equivalent, counterexample?)`.
 - [ ] Wire as an optional gate in `iterate` (off by default; on for designs that opt in).
 
@@ -483,21 +483,21 @@ what makes the judgment layer trustworthy to a human reviewer.
 - [x] Extended `history.py` with a per-iteration `Decision(index, recipe, rationale, alternatives,
       confidence, guard_result, outcome)` distilled from each `Iteration`
       (`decision_from_iteration` / `decisions` / `append_decisions` / `load_decisions`,
-      persisted to `.tapewright/decisions.jsonl`); the trajectory card's `_decisions_section`
+      persisted to `.mandalathread/decisions.jsonl`); the trajectory card's `_decisions_section`
       now renders the trail (recipe + confidence ●●● + rationale + applied change + an explicit
       `⟲ guard:` line that NAMES the regressed metric on a revert).
 - [x] Added `per_step_runtime`/`per_step_peak_mem` (+ `slowest_step(s)` / `peak_mem_steps` /
       `total_runtime_s` helpers) to `Provenance`, appended at the END of the struct. New
-      `tapewright.steptiming` parses each LibreLane step's `*.process_stats.json`
+      `mandalathread.steptiming` parses each LibreLane step's `*.process_stats.json`
       (`time.runtime` HH:MM:SS.mmm + `peak_resources.memory_rss` KiB/MiB/GiB); `ingest_run`
       wires them in; the trajectory card gains a dedicated **Slowest steps** hook
       (`_runtime_section`, silent when absent).
-- [x] `tapewright why <design>` CLI verb prints the persisted decision trail (latest run, or
-      `--all`); `tapewright iterate` now persists the trail after each run.
+- [x] `mandalathread why <design>` CLI verb prints the persisted decision trail (latest run, or
+      `--all`); `mandalathread iterate` now persists the trail after each run.
 
 **Gate fixtures (the (clean, mutant) oracle).** Run `iterate` on the induced-violation PWM:
 - *Happy path:* one `Decision` per iteration (recipe, rationale, guard_result); per-step runtime
-  present and the slowest step identified; `tapewright why <run>` reproduces the trail.
+  present and the slowest step identified; `mandalathread why <run>` reproduces the trail.
 - *Falsifiability twin:* a run where the guard **reverts** a regression → the decision log
   records the revert and **names the regressed metric** (a decision log that omits the revert
   fails this).
@@ -509,7 +509,7 @@ pair on constructed `IterateResult`/history objects + committed step-timing fixt
 `tests/fixtures/steptiming/run_clean/` (real LibreLane 3.0.4 `*.process_stats.json`). Happy
 path: one `Decision` per iteration (recipe/rationale/`guard_result=ok`), the slowest step
 identified (`35-openroad-cts`, 6.441 s) and hungriest by RSS (`44-openroad-detailedrouting`,
-537 MiB), and `tapewright why` reproduces the persisted trail. Falsifiability twin: a
+537 MiB), and `mandalathread why` reproduces the persisted trail. Falsifiability twin: a
 diode-insertion fix that regresses WNS (+0.120 → −0.250 ns) is reverted and the decision log's
 `guard_result` NAMES the regressed metric (`WNS`) with before/after values and the reverted
 recipe; the clean twin logs zero reverts. CI never invokes an EDA tool — step timing parses from

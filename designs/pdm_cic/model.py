@@ -8,7 +8,7 @@ module is the design-specific entry point + parameters so the co-sim harness and
 the cocotb testbench agree on one source of truth.
 
 Usage (co-sim): drive the same PDM bit stream into the DUT and into
-``pdm_cic_model(bits)``, then ``tapewright.verify.diff_streams`` the two output
+``pdm_cic_model(bits)``, then ``mandalathread.verify.diff_streams`` the two output
 sample streams.
 """
 

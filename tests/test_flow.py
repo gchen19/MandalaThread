@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from tapewright import flow
-from tapewright.flow import LibreLaneRunner, RunResult, classify_flow_error
-from tapewright.models import FlowErrorKind
+from mandalathread import flow
+from mandalathread.flow import LibreLaneRunner, RunResult, classify_flow_error
+from mandalathread.models import FlowErrorKind
 
 FIXTURES = Path(__file__).parent / "fixtures" / "report"
 
@@ -168,7 +168,7 @@ def test_classify_flow_error_falls_back_to_log_tail(tmp_path):
 
 def test_run_appends_history(tmp_path, monkeypatch):
     """A run appends a record to the design's history (P1c)."""
-    from tapewright import history
+    from mandalathread import history
 
     (tmp_path / "config.yaml").write_text("DESIGN_NAME: x\n")
     _make_run_dir(tmp_path)

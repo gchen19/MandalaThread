@@ -1,4 +1,4 @@
-// Routing-dense demo design for the TapeWright congestion iterate loop.
+// Routing-dense demo design for the MandalaThread congestion iterate loop.
 //
 // Four parallel 8x8 multipliers feeding an adder tree and an accumulator. The
 // multiplier array is far denser (wiring-wise) than the PWM tile's shallow

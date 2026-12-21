@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_sram_demo (yaml_version 6, flat pinout).
 project:
-  title: "TapeWright SRAM macro demo"
+  title: "MandalaThread SRAM macro demo"
   author: "George C"
   discord: ""
   description: "Single sky130 SRAM macro (1024x8) behind a byte-wide read/write window"

@@ -11,7 +11,7 @@ validated.
 ## Run it
 
 ```bash
-.venv/bin/tapewright harden designs/ihp_demo/config.yaml \
+.venv/bin/mandalathread harden designs/ihp_demo/config.yaml \
   --librelane-repo ~/librelane --pdk-root ~/.ciel
 ```
 
@@ -29,7 +29,7 @@ clean; 194 instances, 71% util — under LibreLane 3.0.4 + ciel PDK
 
 ## What it demonstrates
 
-The harness treats the PDK as **data**, not code (`tapewright.pdk`):
+The harness treats the PDK as **data**, not code (`mandalathread.pdk`):
 
 | | sky130 | gf180mcu | ihp-sg13g2 |
 |---|---|---|---|
@@ -53,9 +53,9 @@ change is a starting point — re-tune/verify on this PDK.
 Inspect the PDK profiles and warnings without running the flow:
 
 ```bash
-.venv/bin/tapewright pdk                       # list known PDK profiles
-.venv/bin/tapewright pdk ihp-sg13g2            # detail one
-.venv/bin/tapewright classify <RUN_dir>        # `pdk_warnings` in the output
+.venv/bin/mandalathread pdk                       # list known PDK profiles
+.venv/bin/mandalathread pdk ihp-sg13g2            # detail one
+.venv/bin/mandalathread classify <RUN_dir>        # `pdk_warnings` in the output
 ```
 
 ## See also

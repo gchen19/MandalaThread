@@ -4,7 +4,7 @@
 # which copies the FreeRTOS image from the QSPI FLASH model into the QSPI PSRAM
 # model and jumps to it; FreeRTOS then schedules >=2 tasks off the CLINT tick.
 # Run with Icarus in the sandbox (no nix needed at test time):
-#   PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus
+#   PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus
 #
 # MUTANT selects the single-fault variant:
 #   (clean)        : correct CLINT timer-IRQ wiring -> tasks preempt + toggle GPIO

@@ -24,7 +24,7 @@
  *   116: gp(x3) 120: tp(x4)
  *   => 31 words + pc = 32 words = 128 bytes. (sp(x2) is *pxCurrentTCB itself.)
  *
- * Provenance: original to TapeWright. The custom IRQ opcodes are the public-domain
+ * Provenance: original to MandalaThread. The custom IRQ opcodes are the public-domain
  * picorv32 firmware/custom_ops.S macros (see designs/rv32_core/fw/custom_ops.S).
  */
 #include "custom_ops.S"

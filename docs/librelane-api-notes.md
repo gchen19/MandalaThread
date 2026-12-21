@@ -36,7 +36,7 @@ from librelane.config import Config, Variable      # librelane.config.{config,va
   `get_implementation_id`, `output_processors`, `layout_preview`.
   Registration: **`Step.factory.register()`** (decorator). A custom step's
   `run(self, state_in, **kwargs)` returns a `(views_update, metrics_update)` tuple.
-  *Verified:* `tapewright.steps.make_metric_annotation_step()` subclasses
+  *Verified:* `mandalathread.steps.make_metric_annotation_step()` subclasses
   `librelane.steps.step.Step` and registers without error in the nix env.
 - **`Flow`** — public: `factory`, `FlowFactory`, `Steps`, `init_with_config`,
   `run`, `run_dir`, `start`, `step_objects`, `toolbox`, `config_vars`,
@@ -80,7 +80,7 @@ render`. → the final **GDSII** is the `gds` key.
 
 ---
 
-## 3. Metric keys (METRICS 2.1) — what `tapewright.ingest` maps
+## 3. Metric keys (METRICS 2.1) — what `mandalathread.ingest` maps
 
 `final/metrics.json` is a flat dict of `__`-delimited names; many have a
 `__corner:<corner>` suffix (e.g. `nom_tt_025C_1v80`). The **non-suffixed**
@@ -120,9 +120,9 @@ period is **not** a metric — pull `CLOCK_PERIOD` from `resolved.json`.
   can't build an interactive bash and falls back to the env bash. The toolchain and
   `librelane` still run correctly. (Avoid by `nix develop` or setting `NIX_PATH`.)
 - **In-process vs subprocess:** `librelane` lives in the nix Python 3.13 env. To use
-  it in-process (needed for custom Steps), run TapeWright under that interpreter
+  it in-process (needed for custom Steps), run MandalaThread under that interpreter
   (`PYTHONPATH=.../src`); otherwise drive it as a subprocess (the default in
-  `tapewright.flow`). Custom-Step import was verified via `PYTHONPATH=src` inside
+  `mandalathread.flow`). Custom-Step import was verified via `PYTHONPATH=src` inside
   the nix-shell.
 
 ---
@@ -130,8 +130,8 @@ period is **not** a metric — pull `CLOCK_PERIOD` from `resolved.json`.
 ## 5. In-process Flow path (Arc 3) — VERIFIED LIVE 2026-06-21
 
 > Read off a real in-process Classic run of `tt_um_tapewright_pwm` inside the
-> nix-shell (`tapewright.inprocess.InProcessRunner`). This is the API
-> `tapewright.inprocess` is built on; re-verify if the pinned version bumps.
+> nix-shell (`mandalathread.inprocess.InProcessRunner`). This is the API
+> `mandalathread.inprocess` is built on; re-verify if the pinned version bumps.
 
 **Flow factory.** `Flow.factory` is a registry with `.get(name)`, `.list()`,
 `.register()`. `Flow.factory.list()` → `['Optimizing', 'Classic', 'VHDLClassic',
@@ -154,14 +154,14 @@ run_dir = flow.run_dir             # the RUN_*/tag directory
 subclassing with an extended `Steps` is safe:
 
 ```python
-class TapeWrightClassic(Classic):
+class MandalaThreadClassic(Classic):
     Steps = [*Classic.Steps, MetricAnnotation, TileFitGate]
 ```
 
 Appending puts the custom Steps *after* signoff, so they see the final metrics
 (die area, timing) in their incoming `State`. Verified: the 82-step pipeline ran
-clean and both `tapewright__annotation` and `tapewright__tile_*` metrics landed in
-`final/metrics.json` → `RunMetrics.raw` (`tapewright__prior_metric_count` = 307,
+clean and both `mandalathread__annotation` and `mandalathread__tile_*` metrics landed in
+`final/metrics.json` → `RunMetrics.raw` (`mandalathread__prior_metric_count` = 307,
 confirming the Step read prior State metrics).
 
 **Step failure.** `from librelane.steps import StepError` (subclass of

@@ -8,7 +8,7 @@ gain spec through repeated *real* ngspice simulations. It's the loop analogue of
 
 ## What it shows
 
-`size_analog` (`src/tapewright/analog/loop.py`) closes the analog loop the way `iterate`
+`size_analog` (`src/mandalathread/analog/loop.py`) closes the analog loop the way `iterate`
 closes the digital one:
 
 ```
@@ -66,6 +66,6 @@ with the sizing knob `w_input` mapped to `Gm = GM0·w_input`. It is **not** a tr
 netlist. The real A1 target is an IHP **Miller OTA** with PSP-103 MOS devices across PVT
 corners + Monte-Carlo, feeding `models.worst_case`. That needs the IHP MOS models loaded via
 **OSDI** (OpenVAF-compiled Verilog-A) through the PDK's `.spiceinit` — the open task called
-out in `src/tapewright/analog/README.md` and `docs/mixed-signal-analog-rf.md` §6. The SiGe
+out in `src/mandalathread/analog/README.md` and `docs/mixed-signal-analog-rf.md` §6. The SiGe
 **HBT** is plain-includable (no OSDI), so an HBT-based stage is an alternative real-device
 entry point.

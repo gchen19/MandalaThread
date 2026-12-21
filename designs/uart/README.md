@@ -1,7 +1,7 @@
 # tt_um_uart — configurable-baud 8N1 UART (work order 01)
 
 An 8N1 UART with independent TX and RX paths on the Tiny Tapeout tile interface,
-driven RTL→GDSII by TapeWright. TX serializes a loaded byte LSB-first (start, 8
+driven RTL→GDSII by MandalaThread. TX serializes a loaded byte LSB-first (start, 8
 data, stop) at a compile-time baud divisor; RX recovers bytes from an incoming
 8N1 waveform using 16× oversampling with start-bit detection, mid-bit sampling,
 and stop-bit/framing-error checking.
@@ -22,8 +22,8 @@ and stop-bit/framing-error checking.
 `test/test_uart.py` is a cocotb suite (run in a verilator+cocotb env):
 
 ```bash
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/uart/test SIM=verilator'
-tapewright verify designs/uart/test/results.xml
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/uart/test SIM=verilator'
+mandalathread verify designs/uart/test/results.xml
 ```
 
 Cases: **TX frame timing** (exact 8N1 waveform + `tx_busy` envelope), **RX of a
@@ -34,9 +34,9 @@ injection** (low stop bit raises `frame_err`, byte still surfaced).
 ## Harden (signoff)
 
 ```bash
-tapewright harden  designs/uart/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/uart --latest
-tapewright classify designs/uart --latest
+mandalathread harden  designs/uart/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/uart --latest
+mandalathread classify designs/uart --latest
 ```
 
 Target: clean signoff (DRC 0, LVS pass, antenna 0) fitting a single TT 1×1 tile.

@@ -46,7 +46,7 @@ jobs:
             exit 1
           fi
           . .venv/bin/activate
-          tapewright harden "${{ inputs.design }}" \
+          mandalathread harden "${{ inputs.design }}" \
             --librelane-repo "$LIBRELANE_REPO" \
             --pdk-root "$PDK_ROOT"
       - name: Upload run reports

@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_ds_adc (yaml_version 6, flat pinout).
 project:
-  title: "TapeWright Delta-Sigma ADC"
+  title: "MandalaThread Delta-Sigma ADC"
   author: "George C"
   discord: ""
   description: "First-order delta-sigma ADC; on-chip 100% digital, external RC loop filter"

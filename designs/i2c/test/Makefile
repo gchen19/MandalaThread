@@ -1,5 +1,5 @@
 # cocotb classic flow. In the LibreLane nix-shell: SIM=verilator.
-# In the Claude Code sandbox (no nix): PATH=~/TapeWright/.venv/bin:$PATH ... SIM=icarus
+# In the Claude Code sandbox (no nix): PATH=~/MandalaThread/.venv/bin:$PATH ... SIM=icarus
 SIM ?= verilator
 TOPLEVEL_LANG = verilog
 

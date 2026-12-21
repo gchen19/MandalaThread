@@ -14,7 +14,7 @@
  * Decode is combinational; exactly one slave's STB is asserted per cycle. Any
  * unmapped address ACKs immediately (read 0) so a stray access never hangs.
  *
- * Provenance: original to TapeWright; the ROM/flash/PSRAM/GPIO/UART decode is
+ * Provenance: original to MandalaThread; the ROM/flash/PSRAM/GPIO/UART decode is
  * copied from designs/qspi_boot/src/qspi_boot_bus.v (mutation-free reference),
  * with the CLINT window added for the RTOS tick.
  */

@@ -1,6 +1,6 @@
-from tapewright import pdk
-from tapewright.models import Area, Provenance, RunMetrics, Signoff, Timing
-from tapewright.patterns import (
+from mandalathread import pdk
+from mandalathread.models import Area, Provenance, RunMetrics, Signoff, Timing
+from mandalathread.patterns import (
     DEFAULT_VALIDATED_PDKS,
     match_recipes,
     pdk_recipe_warnings,

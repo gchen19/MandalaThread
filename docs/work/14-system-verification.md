@@ -52,7 +52,7 @@ designs/soc_rtos/
                              copied verbatim from designs/qspi_boot/src + designs/rv32_core/src
   rtos/
     FreeRTOS-Kernel/         vendored MIT kernel core (tasks/list/queue/heap_4 + headers) — PROVENANCE.md
-    port/                    ORIGINAL TapeWright port for the PicoRV32 IRQ ABI (portmacro.h, port.c, portasm.S)
+    port/                    ORIGINAL MandalaThread port for the PicoRV32 IRQ ABI (portmacro.h, port.c, portasm.S)
     PROVENANCE.md            source/version/license + what is vendored vs original
   fw/                        the RTOS application (main.c: blink + uart + worker tasks), start.S,
                              FreeRTOSConfig.h, socrtos.h, app.ld, libc_min.c, custom_ops.S
@@ -88,8 +88,8 @@ watches the GPIO pins:
 counter advanced to 2 — **≥2 tasks scheduled preemptively** (completes ~4.1M clk).
 
 ```bash
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus                 # CLEAN
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus MUTANT=SCHED    # Mutant A
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus                 # CLEAN
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus MUTANT=SCHED    # Mutant A
 ```
 
 ## (b) Spike instruction-lockstep co-sim
@@ -112,16 +112,16 @@ instructions — zero divergence**.
 source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 nix-shell -p spike --run designs/soc_rtos/spike/run_spike.sh > designs/soc_rtos/test/fw_hex/spike_pc.txt
 # compare (Icarus, no nix at test time):
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test -f Makefile.lockstep SIM=icarus            # CLEAN
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test -f Makefile.lockstep SIM=icarus MUTANT=ISA # ISA sub-gate
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test -f Makefile.lockstep SIM=icarus            # CLEAN
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test -f Makefile.lockstep SIM=icarus MUTANT=ISA # ISA sub-gate
 ```
 
 ## O-7 LEC bridge (RTL ↔ synth netlist)
 
 `soc_rtos_bus` (the SoC interconnect + memory-window decode) is synthesized by
 yosys to a generic-gate netlist (`test/lec/soc_rtos_bus_netlist_clean.v`); a
-mutant netlist swaps one OR→AND in the decode (`…_mutant.v`). `tapewright lec`
-(Arc O-7, `src/tapewright/lec.py`) miters RTL vs each netlist:
+mutant netlist swaps one OR→AND in the decode (`…_mutant.v`). `mandalathread lec`
+(Arc O-7, `src/mandalathread/lec.py`) miters RTL vs each netlist:
 
 - **clean** → `equivalent: true`, no counterexample.
 - **mutant** → `equivalent: false` with a **distinguishing counterexample** input
@@ -135,7 +135,7 @@ No new Python deps.
 ```bash
 # live (nix yosys):
 source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
-nix-shell -p yosys --run "tapewright lec designs/soc_rtos/src/soc_rtos_bus.v designs/soc_rtos/test/lec/soc_rtos_bus_netlist_clean.v --top soc_rtos_bus"
+nix-shell -p yosys --run "mandalathread lec designs/soc_rtos/src/soc_rtos_bus.v designs/soc_rtos/test/lec/soc_rtos_bus_netlist_clean.v --top soc_rtos_bus"
 # always-run gate (no yosys):
 .venv/bin/pytest tests/test_soc_rtos_lec.py -q
 ```
@@ -152,7 +152,7 @@ nix-shell -p yosys --run "tapewright lec designs/soc_rtos/src/soc_rtos_bus.v des
 
 FreeRTOS' stock GCC/RISC-V port uses the standard trap CSRs
 (`mstatus`/`mtvec`/`mret`/`ecall`) PicoRV32 does **not** have. The port
-(`rtos/port/`) is **original to TapeWright**, against the PicoRV32 IRQ ABI (D-015):
+(`rtos/port/`) is **original to MandalaThread**, against the PicoRV32 IRQ ABI (D-015):
 
 - `portasm.S` `irq_entry` (placed at `PROGADDR_IRQ = 0x0300_0010`): saves the full
   integer context to the running task's stack, stores SP into `*pxCurrentTCB`,
@@ -220,6 +220,6 @@ the firmware/RTOS sources change.
   (full RTOS SoC sim-accepted, FPGA optional), D-015 (PicoRV32 IRQ ABI), D-014
   (off-chip QSPI), D-016 (the S-3 boot flow reused).
 - Upstream arcs: `docs/work/12-qspi-boot.md` (S-3 boot), `docs/work/11-rv32-core.md`
-  (S-2 core/CLINT/PLIC). Observability: Arc O-7 (`src/tapewright/lec.py`), O-3
+  (S-2 core/CLINT/PLIC). Observability: Arc O-7 (`src/mandalathread/lec.py`), O-3
   (first-divergence pattern).
 - RTOS provenance: `designs/soc_rtos/rtos/PROVENANCE.md` (FreeRTOS V11.1.0+, MIT).

@@ -3,7 +3,7 @@
 # Runs the standard-RV32IM lockstep program on the PicoRV32 core (lockstep_top,
 # flop RAM at 0x8000_0000) and compares its committed-PC stream to Spike's trace
 # (fw_hex/spike_pc.txt, built by ../spike/run_spike.sh). Icarus, no nix at test:
-#   PATH=~/TapeWright/.venv/bin:$PATH make -f Makefile.lockstep SIM=icarus
+#   PATH=~/MandalaThread/.venv/bin:$PATH make -f Makefile.lockstep SIM=icarus
 #
 #   (clean)        : core matches Spike retire-by-retire (zero divergence)
 #   MUTANT=ISA     : ENABLE_MUL=0 -> core diverges; reported as first-divergence PC

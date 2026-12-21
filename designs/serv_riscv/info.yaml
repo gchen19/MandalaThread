@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_serv (yaml_version 6, flat pinout).
 project:
-  title: "TapeWright SERV RV32I"
+  title: "MandalaThread SERV RV32I"
   author: "George C"
   discord: ""
   description: "Vendored SERV bit-serial RV32I core + on-chip ROM firmware + GPIO"

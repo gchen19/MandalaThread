@@ -9,8 +9,8 @@ Netgen-free `lvs` tests.
 
 import math
 
-from tapewright.analog import rf
-from tapewright.analog.models import AnalogSpec, Direction, MetricSpec
+from mandalathread.analog import rf
+from mandalathread.analog.models import AnalogSpec, Direction, MetricSpec
 
 # --- captured fixtures (analytic; see the generator in spikes/analog-a5-em) --------------
 

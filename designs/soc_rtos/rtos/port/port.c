@@ -16,7 +16,7 @@
  * clears msip. The IRQ entry runs with all IRQs masked (PicoRV32 masks on entry),
  * so xPortIrqDispatch is non-reentrant by construction.
  *
- * Provenance: original to TapeWright.
+ * Provenance: original to MandalaThread.
  */
 #include "FreeRTOS.h"
 #include "task.h"

@@ -1,7 +1,7 @@
 # tt_um_spi — dual-role SPI, all 4 CPOL/CPHA modes (work order 02)
 
 A runtime-configurable 8-bit SPI block that is **both** a master and a slave,
-MSB-first, driven RTL→GDSII by TapeWright.
+MSB-first, driven RTL→GDSII by MandalaThread.
 
 - **Master:** generates `SCLK` from an integer clock divider and frames one byte
   per transfer with `CS` (active-low) — `CS` asserts with `SCLK` already at its
@@ -28,8 +28,8 @@ strobes for one cycle per completed byte. See `info.yaml` for the full pinout.
 `test/test_spi.py` is a cocotb suite (run in a verilator+cocotb env):
 
 ```bash
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/spi/test SIM=verilator'
-tapewright verify designs/spi/test/results.xml
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/spi/test SIM=verilator'
+mandalathread verify designs/spi/test/results.xml
 ```
 
 Cases (all parametrized over the four `(cpol,cpha)` modes): **DUT master vs
@@ -40,9 +40,9 @@ when `CS` high, driven when low), and **`done` strobes once / `rx_byte` stable**
 ## Harden (signoff)
 
 ```bash
-tapewright harden  designs/spi/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/spi --latest
-tapewright classify designs/spi --latest
+mandalathread harden  designs/spi/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/spi --latest
+mandalathread classify designs/spi --latest
 ```
 
 Target: clean signoff (DRC 0, LVS pass, antenna 0) fitting a single TT 1×1 tile.

@@ -33,8 +33,8 @@ consumer.
 Makefile compiles both source files):
 
 ```bash
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/pdm_cic/test SIM=verilator'
-tapewright verify designs/pdm_cic/test/results.xml
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/pdm_cic/test SIM=verilator'
+mandalathread verify designs/pdm_cic/test/results.xml
 ```
 
 Cases: **DC / constant density** (all-ones → 1024, all-zeros → 0, 1/2 → 512, 1/4 →
@@ -45,9 +45,9 @@ all-ones holds full-scale and never wraps).
 ## Harden (signoff)
 
 ```bash
-tapewright harden  designs/pdm_cic/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/pdm_cic --latest
-tapewright classify designs/pdm_cic --latest
+mandalathread harden  designs/pdm_cic/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/pdm_cic --latest
+mandalathread classify designs/pdm_cic --latest
 ```
 
 Target: clean signoff (DRC 0, LVS pass, antenna 0) fitting a single TT 1×1 tile.

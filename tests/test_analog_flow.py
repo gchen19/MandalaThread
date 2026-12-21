@@ -1,8 +1,8 @@
 import subprocess
 from types import SimpleNamespace
 
-from tapewright.analog.flow import SpiceRunner
-from tapewright.analog.models import AnalogSpec, Direction, MetricSpec
+from mandalathread.analog.flow import SpiceRunner
+from mandalathread.analog.models import AnalogSpec, Direction, MetricSpec
 
 NGSPICE_OUT = """\
 gain_db = 45.0

@@ -1,4 +1,4 @@
-// Small synchronous design for the TapeWright multi-PDK demo (roadmap P4b).
+// Small synchronous design for the MandalaThread multi-PDK demo (roadmap P4b).
 //
 // An 8-bit free-running counter with a synchronous load and a registered
 // compare output — shallow logic with registered I/O, chosen so it hardens

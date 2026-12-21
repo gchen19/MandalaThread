@@ -1,4 +1,4 @@
-* Arc 4 / A0 spike — a throwaway analog testbench (NOT a TapeWright design).
+* Arc 4 / A0 spike — a throwaway analog testbench (NOT a MandalaThread design).
 *
 * Purpose: prove the structured-data discipline transfers to the analog flow —
 * run one headless ngspice analysis and emit machine-parseable measurements that

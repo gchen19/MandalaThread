@@ -1,13 +1,13 @@
 # SRAM macro integration — capability arc (scoped work order)
 
-**Status:** SIGNOFF BLOCKED — precise blocker filed (A+B+D done; macro flow advanced through placement/PDN/STA, aborts at `repair_design` on the macro `.lib` 40 ps `max_transition`; O-0, 2026-06-20 — see "O-0 frontier blocker" below) · **Design dir:** designs/sram_demo/ · **Depends on:** 08-serv-riscv (motivating consumer) · **Est. tiles:** multi (macro alone ~12.7 tiles) · **Loop:** ralph (multi-run arc) · **Touches harness:** yes (src/tapewright/)
+**Status:** SIGNOFF BLOCKED — precise blocker filed (A+B+D done; macro flow advanced through placement/PDN/STA, aborts at `repair_design` on the macro `.lib` 40 ps `max_transition`; O-0, 2026-06-20 — see "O-0 frontier blocker" below) · **Design dir:** designs/sram_demo/ · **Depends on:** 08-serv-riscv (motivating consumer) · **Est. tiles:** multi (macro alone ~12.7 tiles) · **Loop:** ralph (multi-run arc) · **Touches harness:** yes (src/mandalathread/)
 
 ## Goal
 
 Get **one** design that instantiates a **single SKY130 SRAM macro** through LibreLane to a
 **CLEAN signoff** — the macro physically placed, the PDN drawn over/around it, the design
 routed, and **LVS passing WITH the macro present as a black-box cell** (DRC 0, antenna 0,
-setup met) — **AND** extend TapeWright so a macro-bearing run is correctly **ingested,
+setup met) — **AND** extend MandalaThread so a macro-bearing run is correctly **ingested,
 classified, tile-fit-checked, and has at least one macro-aware fix recipe**.
 
 This is the deliberate capability investment from `docs/toy-problems.md`: SKY130 **SRAM
@@ -17,7 +17,7 @@ and to any accelerator with on-chip memory. The RTL is intentionally trivial —
 the *macro flow capability*, not the logic.
 
 This order is the **frontier**. Unlike the peripheral orders, it touches the harness
-(`src/tapewright/`). It will likely span **several ralph-loop runs**; it is framed as four
+(`src/mandalathread/`). It will likely span **several ralph-loop runs**; it is framed as four
 **independently completable sub-deliverables** so the loop can finish one per run.
 
 ## Sub-deliverables
@@ -52,13 +52,13 @@ once A has identified the macro's port/area shape.
 
 *Local DoD (inherited from `docs/work/README.md` — a session can finish these without hardware):*
 - [x] `src/tt_um_sram_demo.v` (wrapper) + the macro **black-box** stub lint clean: `iverilog -Wall -g2012` (`verilator --lint-only` DEFERRED: runner).
-- [x] `test/test_sram_demo.py` covers the listed cases; all 4 pass (SIM=icarus); `tapewright verify` → pass.
+- [x] `test/test_sram_demo.py` covers the listed cases; all 4 pass (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
 - [x] `README.md` + `docs/info.md` written (`docs/info.md` records the macro investigation, sub-deliverable A).
 - [x] `.venv/bin/pytest -q` still green (129 passed, incl. 7 new macro tests — no regression).
 
 *Signoff DoD (O-0 2026-06-20 — PRECISE BLOCKER FILED, an acceptable frontier outcome per the arc):*
-- [ ] `tapewright harden` → clean signoff: DRC 0, **LVS pass WITH the macro**, antenna 0. — **BLOCKED at `repair_design`** (see below). Everything *up to* repair works: config validation, lint, set-power-connections, macro placement, PDN-over-macro, global placement, power-grid check, STA.
+- [ ] `mandalathread harden` → clean signoff: DRC 0, **LVS pass WITH the macro**, antenna 0. — **BLOCKED at `repair_design`** (see below). Everything *up to* repair works: config validation, lint, set-power-connections, macro placement, PDN-over-macro, global placement, power-grid check, STA.
 - [x] tile-fit: tile count **recorded** — `DIE_AREA [0,0,560,560]` = 313600 µm² ≈ **19.6 1×1 tiles** (the 455×446 µm macro alone is ~12.7); `fits_tt_tile` at 1×1 → False (asserted in `tests/test_signoff_fixtures.py`). Tile-fit is not a gate here.
 
 > **O-0 frontier blocker (2026-06-20): macro-lib `max_transition` vs OpenROAD `repair_design`.**
@@ -140,7 +140,7 @@ Ordered, grouped A→D. Finish one sub-deliverable per loop run; check boxes in-
       port map; **behavioral sim model** + ports-only **black-box stub** carried in `src/`.
 - [x] `test/test_sram_demo.py` (cocotb) + `test/Makefile`: write-then-read, multiple addresses,
       overwrite, reset → `results.xml`.
-- [x] Lint clean (`iverilog -Wall`; `verilator --lint-only` DEFERRED: runner) and `tapewright verify` green.
+- [x] Lint clean (`iverilog -Wall`; `verilator --lint-only` DEFERRED: runner) and `mandalathread verify` green.
 - [x] `config.yaml`: `DESIGN_NAME`, `VERILOG_FILES` (wrapper only), macro via **`MACROS`** (gds/lef/lib +
       blackbox `nl` + fixed-location instance), **PDN-over-macro** (`PDN_CONNECT_MACROS_TO_GRID`) +
       **macro halo** (`FP_MACRO_{H,V}_HALO`). Keys verified vs the 3.0.4 resolved config; recorded in
@@ -148,7 +148,7 @@ Ordered, grouped A→D. Finish one sub-deliverable per loop run; check boxes in-
 - [x] Sized `DIE_AREA` to `560×560` to contain the macro + halo (exceeds a 1×1 tile — expected).
 
 **C. Signoff (O-0 2026-06-20, in-session — PRECISE BLOCKER FILED; see "O-0 frontier blocker" above):**
-- [x] `tapewright harden designs/sram_demo/config.yaml ...` run in-session; advanced through placement/PDN/STA.
+- [x] `mandalathread harden designs/sram_demo/config.yaml ...` run in-session; advanced through placement/PDN/STA.
 - [x] Iterated on **macro-specific** failures and **fixed four real ones**: (1) macro view paths
       `$PDK_ROOT/...` → `pdk_dir::...` (LibreLane doesn't shell-expand `$PDK_ROOT` in macro strings);
       (2) verilator PORTSHORT on the macro power pins → wire `vccd1`/`vssd1` to named `VPWR`/`VGND` nets;
@@ -156,10 +156,10 @@ Ordered, grouped A→D. Finish one sub-deliverable per loop run; check boxes in-
       (4) added a faithful-copy `PNR_SDC_FILE`.
 - [ ] Confirm CLEAN: DRC 0 / LVS pass (with macro) / antenna 0 / setup met. — **BLOCKED** at
       `repair_design` (RSZ-0090: macro `.lib` 40 ps `max_transition` unachievable). Precise blocker filed above.
-- [x] `tapewright metrics`/`classify designs/sram_demo --latest`: not reachable (flow aborts pre-metrics);
+- [x] `mandalathread metrics`/`classify designs/sram_demo --latest`: not reachable (flow aborts pre-metrics);
       die area + tile count recorded from config (313600 µm² ≈ 19.6 tiles).
 
-**D. Harness extension (`src/tapewright/` — this order explicitly authorizes harness work):**
+**D. Harness extension (`src/mandalathread/` — this order explicitly authorizes harness work):**
 - [x] `ingest.py`: surfaces **macro presence + macro area** (`design__instance__count__macros` /
       `design__instance__area__macros` metrics, resolved-`MACROS` fallback) onto `Area.macro_count` /
       `Area.macro_area_um2` (new fields in `models.py`). Structured surfaces, no log scraping.
@@ -205,6 +205,6 @@ Ordered, grouped A→D. Finish one sub-deliverable per loop run; check boxes in-
 
 - `docs/toy-problems.md` — the SRAM-macro gap ("single biggest untested gap"; gate to Ibex-class cores).
 - `docs/librelane-api-notes.md` — VERIFIED LibreLane 3.0.4 facts; verify new macro/PDN config keys here and record them back.
-- `src/tapewright/ingest.py` · `src/tapewright/tiles.py` · `src/tapewright/patterns.py` — the harness modules sub-deliverable D extends.
+- `src/mandalathread/ingest.py` · `src/mandalathread/tiles.py` · `src/mandalathread/patterns.py` — the harness modules sub-deliverable D extends.
 - LibreLane macro / PDN documentation (under `~/librelane`) — `EXTRA_LEFS`/`EXTRA_GDS`/`EXTRA_VERILOG`, macro placement, and PDN-over-macro keys (verify against the installed 3.0.4).
 - Runbook + shared conventions: `docs/work/README.md` (inherited Local + Signoff DoD, file layout, commands).

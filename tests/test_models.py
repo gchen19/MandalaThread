@@ -1,4 +1,4 @@
-from tapewright.models import (
+from mandalathread.models import (
     OutcomeClass,
     RunMetrics,
     Signoff,

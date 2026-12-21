@@ -1,7 +1,7 @@
-# tt_um_tapewright_pwm — first TapeWright TT-tile target (spec §6)
+# tt_um_tapewright_pwm — first MandalaThread TT-tile target (spec §6)
 
 An 8-bit PWM peripheral on the Tiny Tapeout tile interface, driven RTL→GDSII by
-TapeWright on this machine. First real target after the `spm` smoke test.
+MandalaThread on this machine. First real target after the `spm` smoke test.
 
 - **Function:** a free-running 8-bit counter; `pwm_out` (`uo_out[0]`) is high while
   `counter < ui_in`, so the duty cycle = `ui_in/256`. `uo_out[7:1]` expose
@@ -11,10 +11,10 @@ TapeWright on this machine. First real target after the `spm` smoke test.
 
 ## Verified result (LibreLane 3.0.4, SKY130A, 2026-06-13)
 
-Hardened through TapeWright's own flow wrapper:
+Hardened through MandalaThread's own flow wrapper:
 
 ```bash
-tapewright harden designs/tt_um_tapewright_pwm/config.yaml \
+mandalathread harden designs/tt_um_tapewright_pwm/config.yaml \
   --librelane-repo ~/librelane --pdk-root ~/.ciel
 ```
 
@@ -34,7 +34,7 @@ This satisfies spec §6 definition-of-done #1 (headless single entrypoint → GD
 ## Testbench
 
 `test/test_pwm.py` is a cocotb testbench (exact, phase-independent duty check).
-**Verified passing** on Verilator (`tapewright verify` → `passed: true`, 1/1: duty
+**Verified passing** on Verilator (`mandalathread verify` → `passed: true`, 1/1: duty
 0/1/64/128/200/255 all correct). cocotb is not bundled in the LibreLane nix-shell,
 so run it in a sim env that has both cocotb and verilator:
 
@@ -42,7 +42,7 @@ so run it in a sim env that has both cocotb and verilator:
 # inside the LibreLane nix-shell (has verilator), with cocotb available:
 python3 -m venv --system-site-packages /tmp/ttcocotb && /tmp/ttcocotb/bin/pip install cocotb
 cd designs/tt_um_tapewright_pwm/test && PATH=/tmp/ttcocotb/bin:$PATH make SIM=verilator
-tapewright verify results.xml
+mandalathread verify results.xml
 ```
 
 ## Closed iterate loop, live (DoD #3)
@@ -51,7 +51,7 @@ tapewright verify results.xml
 (`SETUP_VIOLATION_CORNERS: [""]` lets the flow report it instead of quitting), then:
 
 ```bash
-tapewright iterate designs/tt_um_tapewright_pwm/config_speed.yaml \
+mandalathread iterate designs/tt_um_tapewright_pwm/config_speed.yaml \
   --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 3
 ```
 

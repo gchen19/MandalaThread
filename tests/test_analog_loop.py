@@ -5,8 +5,8 @@ models a toy OTA whose DC gain and power rise with the input-pair width `w_input
 `boost_input_pair_gain` recipe (×1.5 on `w_input`) actually moves the design toward spec.
 """
 
-from tapewright.analog.loop import size_analog, spec_regressions
-from tapewright.analog.models import (
+from mandalathread.analog.loop import size_analog, spec_regressions
+from mandalathread.analog.models import (
     AnalogMeasurement,
     AnalogProvenance,
     AnalogResult,

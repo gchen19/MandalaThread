@@ -11,7 +11,7 @@
  * irq_entry (portasm.S) saves the full context, runs xPortIrqDispatch, and
  * retirq's — it is too large to inline at 0x10, so the vector is a single jump.
  *
- * Provenance: original to TapeWright; mirrors designs/rv32_core/fw/start.S.
+ * Provenance: original to MandalaThread; mirrors designs/rv32_core/fw/start.S.
  */
 #include "custom_ops.S"
 

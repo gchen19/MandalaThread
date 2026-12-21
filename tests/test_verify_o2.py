@@ -24,8 +24,8 @@ from pathlib import Path
 
 import pytest
 
-from tapewright.report import render_verify_section
-from tapewright.verify import (
+from mandalathread.report import render_verify_section
+from mandalathread.verify import (
     Coverage,
     TestFailure,
     format_coverage,

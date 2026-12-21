@@ -10,8 +10,8 @@ dependency in the build graph (`05←04`, `07←06`, `08←02`, `09←08`).
 ## Conventions baked into every launcher
 
 - **Scope = Local DoD.** A loop runs to the *Local DoD* (lint clean, cocotb +
-  `tapewright verify` pass, config/info TT-shaped, docs written, `pytest -q`
-  green). The *Signoff DoD* (`tapewright harden` → DRC0/LVS/antenna, tile-fit) **now runs
+  `mandalathread verify` pass, config/info TT-shaped, docs written, `pytest -q`
+  green). The *Signoff DoD* (`mandalathread harden` → DRC0/LVS/antenna, tile-fit) **now runs
   in-session** (host nix is a Determinate multi-user daemon as of 2026-06-17 — see memory
   `tt-gate-local-runner`; ~3 min/run), so a loop should attempt *and complete* it rather than
   defer. The `DEFERRED: runner` annotations in the launchers below are historical (written
@@ -24,7 +24,7 @@ dependency in the build graph (`05←04`, `07←06`, `08←02`, `09←08`).
   task / test-plan boxes in the order file and updates its `Status` line, so the
   next iteration resumes from the first unchecked item.
 - **Guardrails.** Permissive licenses only (note provenance for vendored RTL); do
-  **not** touch `src/tapewright/` except where the order explicitly says so (only
+  **not** touch `src/mandalathread/` except where the order explicitly says so (only
   09); keep `tt_um_*` naming and `yaml_version: 6`; convert relative dates to
   absolute.
 - **Stop at the PR.** A loop run cannot merge to `main` (memory
@@ -113,10 +113,10 @@ DoD box is checked and pytest -q is green, emit <promise>SERV LOCAL DOD COMPLETE
 
 ## Wave 3 — capability arc (run last)
 
-### 09 · SRAM macro → `designs/sram_demo/`  *(needs 08; **touches `src/tapewright/`** — allowed by this order only)*
+### 09 · SRAM macro → `designs/sram_demo/`  *(needs 08; **touches `src/mandalathread/`** — allowed by this order only)*
 ```
 /ralph-loop  Execute docs/work/09-sram-macro.md to its Local Definition of Done. This order
-explicitly authorizes harness changes under src/tapewright/ (macro placement + PDN); keep all
+explicitly authorizes harness changes under src/mandalathread/ (macro placement + PDN); keep all
 existing tests green. After each step, check off completed DoD / task / test-plan boxes in
 that file and update its Status line. Attempt the Signoff DoD; if nix is verified down (it now runs in-session, 2026-06-17),
 leave those boxes unchecked and annotate "DEFERRED: runner". When every Local DoD box is

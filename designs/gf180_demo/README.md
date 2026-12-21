@@ -9,7 +9,7 @@ that drive sky130 — no per-PDK code forks.
 ## Run it
 
 ```bash
-.venv/bin/tapewright iterate designs/gf180_demo/config.yaml \
+.venv/bin/mandalathread iterate designs/gf180_demo/config.yaml \
   --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5
 ```
 
@@ -20,7 +20,7 @@ loop's PDK-agnostic behaviour is locked in deterministically by
 
 ## What it demonstrates
 
-The harness treats the PDK as **data**, not code (`tapewright.pdk`):
+The harness treats the PDK as **data**, not code (`mandalathread.pdk`):
 
 | | sky130 | gf180mcu | ihp-sg13g2 |
 |---|---|---|---|
@@ -43,21 +43,21 @@ change is a starting point — re-tune/verify on this PDK.
 Inspect the PDK profiles and warnings without running the flow:
 
 ```bash
-.venv/bin/tapewright pdk                       # list known PDK profiles
-.venv/bin/tapewright pdk gf180mcuD             # detail one
-.venv/bin/tapewright classify <RUN_dir>        # `pdk_warnings` in the output
+.venv/bin/mandalathread pdk                       # list known PDK profiles
+.venv/bin/mandalathread pdk gf180mcuD             # detail one
+.venv/bin/mandalathread classify <RUN_dir>        # `pdk_warnings` in the output
 ```
 
 ## How the pieces fit
 
-- `tapewright.pdk` — `PdkProfile` registry: which LibreLane `PDK` values map to a
+- `mandalathread.pdk` — `PdkProfile` registry: which LibreLane `PDK` values map to a
   family, the std-cell library, the gate-level cell models (for `tt-submit`'s
   cocotb `gl_test` Makefile), and a `validated` flag.
-- `tapewright.patterns` — recipes carry `validated_pdks`; `recipe_pdk_warning` /
+- `mandalathread.patterns` — recipes carry `validated_pdks`; `recipe_pdk_warning` /
   `pdk_recipe_warnings` surface (never block) recipes applied off their proven PDK.
-- `tapewright.iterate` — records the caveat in the trajectory when it applies a
+- `mandalathread.iterate` — records the caveat in the trajectory when it applies a
   recipe on an unvalidated PDK.
-- `tapewright.ttsubmit` — `tt-submit --pdk` emits the right gate-level cell models
+- `mandalathread.ttsubmit` — `tt-submit --pdk` emits the right gate-level cell models
   per PDK (sky130/gf180/ihp), warning when they're best-effort.
 
 `tt_um_tapewright_pwm` remains the proven sky130 path (D-009); this demo widens the

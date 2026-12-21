@@ -1,7 +1,7 @@
 # tt_um_sram_demo — single SKY130 SRAM macro (work order 09, capability arc)
 
 The frontier order: get **one** design that instantiates a **single SKY130 SRAM
-macro** through the flow, and extend TapeWright so a macro-bearing run is
+macro** through the flow, and extend MandalaThread so a macro-bearing run is
 ingested / tile-fit-checked / has a macro-aware fix recipe. SRAM macros are the
 single biggest previously-untested gap — this is the **gate to Ibex/VexRiscv-class
 cores** and any accelerator with on-chip memory. The RTL is deliberately trivial;
@@ -42,10 +42,10 @@ tuned on the runner during C.
 
 ## C — signoff (DEFERRED: runner)
 
-`tapewright harden` to DRC 0 / **LVS pass with the macro as a black box** /
+`mandalathread harden` to DRC 0 / **LVS pass with the macro as a black box** /
 antenna 0, then measure die area + tile count. Needs LibreLane (no nix here).
 
-## D — harness extension (`src/tapewright/`)
+## D — harness extension (`src/mandalathread/`)
 
 This order explicitly authorizes harness work. Landed:
 

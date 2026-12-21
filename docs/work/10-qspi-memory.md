@@ -1,6 +1,6 @@
 # QSPI external memory subsystem — scoped work order (SoC Arc S-1)
 
-**Status:** SIGNOFF COMPLETE (hardened clean in-session, O-0, 2026-06-20: DRC 0 / LVS pass / antenna 0 / WNS 0 ns; DIE 340×340 = **8 1×1 tiles** → declared **3×3** TT multi-tile, 22617 inst, 40.6% util) · Local DoD: iverilog lint clean; cocotb clean + both mutants pass (SIM=icarus); `tapewright verify` + `pytest -q` green · **Design dir:** designs/qspi_mem/ · **Depends on:** none (first SoC arc) · **Tiles:** 8 (MEASURED) / 3×3 declared · **Loop:** ralph
+**Status:** SIGNOFF COMPLETE (hardened clean in-session, O-0, 2026-06-20: DRC 0 / LVS pass / antenna 0 / WNS 0 ns; DIE 340×340 = **8 1×1 tiles** → declared **3×3** TT multi-tile, 22617 inst, 40.6% util) · Local DoD: iverilog lint clean; cocotb clean + both mutants pass (SIM=icarus); `mandalathread verify` + `pytest -q` green · **Design dir:** designs/qspi_mem/ · **Depends on:** none (first SoC arc) · **Tiles:** 8 (MEASURED) / 3×3 declared · **Loop:** ralph
 
 This is the first **SoC capability arc** (`docs/soc-roadmap.md` Arc S-1). It builds
 the external-memory subsystem the RISC-V core (S-2) will fetch and run from, under
@@ -33,13 +33,13 @@ there is a controller + bus to external memory, so this is the first dependency.
 
 *Local DoD (no hardware needed):*
 - [x] `src/*.v` implement the spec; lint clean (`iverilog -Wall -g2012`; `verilator --lint-only` DEFERRED: runner).
-- [x] `test/test_qspi_mem.py` covers the listed cases; **clean + both mutants pass** (SIM=icarus); `tapewright verify` → pass.
+- [x] `test/test_qspi_mem.py` covers the listed cases; **clean + both mutants pass** (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression — 256 passed, 5 skipped).
 
 *Signoff DoD (hardened in-session, O-0 2026-06-20):*
-- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/qspi_mem/`
+- [x] `mandalathread harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/qspi_mem/`
 - [x] tile-fit: `fits_tt_tile` true at **8 1×1 tiles** (DIE 340×340 = 115600 µm²; declared **3×3** = 9-tile container, ~80% budget; 22617 inst, 40.6% util).
 
 ## Scope checklist (per docs/soc-roadmap.md Arc S-1)
@@ -89,9 +89,9 @@ mutant gets its own `SIM_BUILD` dir so switching MUTANT never reuses a stale
 compiled binary (the `+define+` alone does not invalidate cocotb's build cache).
 
 ```bash
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus            # CLEAN
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTANT=A   # alias
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTANT=B   # timing
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus            # CLEAN
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTANT=A   # alias
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTANT=B   # timing
 ```
 
 - [x] **Clean:** `test_psram_roundtrip` writes then reads back **every word** of an
@@ -123,16 +123,16 @@ PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTAN
 - [x] `host_port.v` — core-stub Wishbone master driven from the TT pins.
 - [x] `tt_um_qspi_mem.v` — wire it all together; share the QSPI bus by chip-select.
 - [x] `test/qspi_models.py` + `test/test_qspi_mem.py` + `test/Makefile` (MUTANT flow).
-- [x] Lint (`iverilog -Wall -g2012`) clean; cocotb clean+A+B pass; `tapewright verify` pass.
-- [x] `tapewright harden` → clean signoff; tile-fit. — _see Harden section_
+- [x] Lint (`iverilog -Wall -g2012`) clean; cocotb clean+A+B pass; `mandalathread verify` pass.
+- [x] `mandalathread harden` → clean signoff; tile-fit. — _see Harden section_
 
 ## Harden (signoff)
 
 ```bash
 source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
-tapewright harden  designs/qspi_mem/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/qspi_mem --latest
-tapewright classify designs/qspi_mem --latest
+mandalathread harden  designs/qspi_mem/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/qspi_mem --latest
+mandalathread classify designs/qspi_mem --latest
 ```
 
 <!-- HARDEN_RESULTS -->
@@ -159,7 +159,7 @@ Durable evidence (runs/ is gitignored): `tests/fixtures/signoff/qspi_mem/` holds
 
 - Roadmap: `docs/soc-roadmap.md` Arc S-1 (Goal/Why/Scope/Acceptance/Gate fixtures).
 - Conventions / shared DoD: `docs/work/README.md`; house style: `docs/work/02-spi.md`.
-- Provenance: all RTL and part models are **original to TapeWright** (no vendored
+- Provenance: all RTL and part models are **original to MandalaThread** (no vendored
   cores). The QSPI command sets are the public vendor-neutral SPI-mode opcodes
   (`0x02`/`0x03` PSRAM, `0x0B` FAST READ flash); the behavioral part models stand
   in for an AP Memory APS6404L-class PSRAM and a Winbond W25Q-class NOR flash,

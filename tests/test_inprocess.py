@@ -17,10 +17,10 @@ from pathlib import Path
 
 import pytest
 
-from tapewright import inprocess
-from tapewright.inprocess import InProcessRunner, build_tapewright_classic_flow
-from tapewright.steps.annotate import ANNOTATION_METRIC, make_metric_annotation_step
-from tapewright.steps.tilegate import (
+from mandalathread import inprocess
+from mandalathread.inprocess import InProcessRunner, build_mandalathread_classic_flow
+from mandalathread.steps.annotate import ANNOTATION_METRIC, make_metric_annotation_step
+from mandalathread.steps.tilegate import (
     DIE_AREA_METRIC,
     TILE_FITS_METRIC,
     TILE_UTIL_METRIC,
@@ -98,7 +98,7 @@ def test_annotation_step_emits_metric(stub_librelane):
     views, metrics = step.run(_StubState({"design__instance__count": 10}))
     assert views == {}
     assert metrics[ANNOTATION_METRIC] == 1
-    assert metrics["tapewright__prior_metric_count"] == 1
+    assert metrics["mandalathread__prior_metric_count"] == 1
 
 
 def test_tile_gate_annotates_fit(stub_librelane):
@@ -133,19 +133,19 @@ def test_tile_gate_enforce_passes_when_fits(stub_librelane):
     assert metrics[TILE_FITS_METRIC] == 1
 
 
-# --- Flow-builder wiring (TapeWright Steps appended to the Classic pipeline) ---
+# --- Flow-builder wiring (MandalaThread Steps appended to the Classic pipeline) ---
 
 
-def test_builder_appends_tapewright_steps(stub_librelane):
-    flow = build_tapewright_classic_flow(
+def test_builder_appends_mandalathread_steps(stub_librelane):
+    flow = build_mandalathread_classic_flow(
         {"PDK": "sky130A"}, Path("/tmp/design"), pdk_root=Path("/tmp/pdk")
     )
     step_ids = [getattr(s, "id", None) for s in flow.Steps]
-    # Stock step preserved, both TapeWright steps appended after it.
+    # Stock step preserved, both MandalaThread steps appended after it.
     assert step_ids[0] == "Yosys.Synthesis"
-    assert "TapeWright.MetricAnnotation" in step_ids
-    assert "TapeWright.TileFitGate" in step_ids
-    assert step_ids[-2:] == ["TapeWright.MetricAnnotation", "TapeWright.TileFitGate"]
+    assert "MandalaThread.MetricAnnotation" in step_ids
+    assert "MandalaThread.TileFitGate" in step_ids
+    assert step_ids[-2:] == ["MandalaThread.MetricAnnotation", "MandalaThread.TileFitGate"]
     # PDK + roots threaded into the flow constructor.
     assert flow.kwargs["pdk"] == "sky130A"
     assert flow.kwargs["design_dir"] == "/tmp/design"
@@ -174,7 +174,7 @@ def test_runner_ingests_step_output_into_typed_metrics(tmp_path):
     (design_dir / "config.yaml").write_text("DESIGN_NAME: stub\n")
 
     # Stub flow: start() simulates a completed run whose final metrics carry the
-    # TapeWright Step annotations (what the real Steps would have written).
+    # MandalaThread Step annotations (what the real Steps would have written).
     annotation = {ANNOTATION_METRIC: 1, TILE_FITS_METRIC: 1, TILES_NEEDED_METRIC: 1}
 
     def fake_builder(config, design_dir_arg, **opts):
@@ -238,4 +238,4 @@ def test_inprocess_imports_without_librelane(monkeypatch):
     importlib.reload(inprocess)
     assert hasattr(inprocess, "InProcessRunner")
     with pytest.raises(ModuleNotFoundError):
-        inprocess.build_tapewright_classic_flow({}, Path("/tmp/d"))
+        inprocess.build_mandalathread_classic_flow({}, Path("/tmp/d"))

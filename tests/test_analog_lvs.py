@@ -1,13 +1,13 @@
 """Tests for mixed-signal Netgen LVS ingest (A-track A3) — CI-safe, no Netgen.
 
 Feeds captured Netgen `-batch lvs` output to the parser (the same raw-text→typed-model
-contract the rest of TapeWright uses), and exercises the runner with a stubbed Netgen.
+contract the rest of MandalaThread uses), and exercises the runner with a stubbed Netgen.
 """
 
 import subprocess
 from types import SimpleNamespace
 
-from tapewright.analog.lvs import NetgenLvsRunner, parse_netgen
+from mandalathread.analog.lvs import NetgenLvsRunner, parse_netgen
 
 # Trimmed but representative Netgen 1.5 `-batch lvs` reports.
 MATCH = """\

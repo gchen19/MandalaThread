@@ -11,7 +11,7 @@ any off-chip dependency. Expose one **observable output**: a GPIO register the f
 increments/toggles, surfaced on `uo_out`. Run that firmware in **cocotb** for `K` cycles and
 assert the output trace matches the firmware's expected behavior (a counting / blink pattern).
 Then harden to clean signoff and **MEASURE the actual tile count** — this is likely the first
-**multi-tile** TapeWright design.
+**multi-tile** MandalaThread design.
 
 SERV uses a **latch/flop-based register file**, so there is **NO SRAM macro** here — that is
 the whole point of choosing SERV as the RISC-V on-ramp. This order is **integration of
@@ -21,13 +21,13 @@ silicon-proven RTL**, not CPU design. The SRAM-macro problem is deferred to orde
 
 *Local DoD — a session can finish these without dedicated hardware (inherited from backbone):*
 - [x] `src/tt_um_serv.v` wrapper implements the spec; lint clean (`iverilog -Wall -g2012` on wrapper + vendored tree; `verilator --lint-only` DEFERRED: runner — see waiver note).
-- [x] `test/test_serv.py` covers the listed cases; all 2 pass (SIM=icarus); `tapewright verify` → pass.
+- [x] `test/test_serv.py` covers the listed cases; all 2 pass (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module `tt_um_serv`).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
 *Signoff DoD (hardened in-session, O-0 2026-06-20):*
-- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/serv_riscv/`
+- [x] `mandalathread harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/serv_riscv/`
 - [x] tile-fit: `fits_tt_tile` true at the **measured** tile count (**~11** 1×1 tiles; die 168100 µm²). **Does NOT fit 1×1 or 2×1.**
 
 > **O-0 measured tile count (2026-06-20).** A 1×1 tile overflows hard — global placement
@@ -48,7 +48,7 @@ silicon-proven RTL**, not CPU design. The SRAM-macro problem is deferred to orde
       runner — SERV upstream may need width/unused waivers there; **waive, do not edit** the
       vendored sources (documented in README). `tt_um_serv.v` itself needs no waivers.
 - [x] harden reaches clean signoff (O-0, 2026-06-20).
-- [x] the **ACTUAL** die area + tile count measured via `tapewright metrics --latest`: die 168100 µm²
+- [x] the **ACTUAL** die area + tile count measured via `mandalathread metrics --latest`: die 168100 µm²
       = ~11 1×1 tiles (DIE 410×410). Recorded in the header above + config.yaml comment.
 
 ## Interface (TT pinout)
@@ -86,10 +86,10 @@ QSPI program loader (input / unused for now).
 - [x] **cocotb firmware test** (`test/test_serv.py`).
 - [x] **Lint:** `iverilog -Wall -g2012` clean on wrapper + vendored tree; `verilator --lint-only`
       DEFERRED: runner (waive vendored-SERV warnings, don't edit — documented in README).
-- [x] **cocotb:** 2/2 PASS (SIM=icarus); `tapewright verify` → pass.
-- [x] **verify:** `.venv/bin/tapewright verify designs/serv_riscv/test/results.xml` → pass.
-- [x] **harden:** `tapewright harden designs/serv_riscv/config.yaml` → clean signoff (O-0, 2026-06-20).
-- [x] **measure tiles:** `tapewright metrics --latest` → die 168100 µm² ≈ 11 1×1 tiles; recorded in header + config.
+- [x] **cocotb:** 2/2 PASS (SIM=icarus); `mandalathread verify` → pass.
+- [x] **verify:** `.venv/bin/mandalathread verify designs/serv_riscv/test/results.xml` → pass.
+- [x] **harden:** `mandalathread harden designs/serv_riscv/config.yaml` → clean signoff (O-0, 2026-06-20).
+- [x] **measure tiles:** `mandalathread metrics --latest` → die 168100 µm² ≈ 11 1×1 tiles; recorded in header + config.
 - [x] **tile-fit** at the measured tile count; re-hardened at `DIE_AREA [0,0,410,410]` after the 1×1 overflow (617%).
 - [x] **`README.md` + `docs/info.md`:** what/how, firmware behavior, pinout, vendoring/provenance.
 
