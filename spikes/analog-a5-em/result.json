@@ -21,7 +21,7 @@
     "pdk": "ihp-sg13g2",
     "simulator": "openems",
     "analysis": "em",
-    "netlist": "/home/user/TapeWright/spikes/analog-a5-em/msl_ihp.m"
+    "netlist": "spikes/analog-a5-em/msl_ihp.m"
   },
   "checks": {
     "s21_db": true,

@@ -167,8 +167,12 @@ else
 fi
 
 # Confirm a running runner's namespace can see the populated store.
-rpid="$(systemctl show -p MainPID --value \
-        actions.runner.gchen19-TapeWright.local-runner.service 2>/dev/null || true)"
+# The runner's unit is actions.runner.<owner>-<repo>.<runner-name>.service;
+# set RUNNER_SERVICE to pick one when the host runs more than one.
+RUNNER_SERVICE="${RUNNER_SERVICE:-$(systemctl list-units --type=service --all --plain --no-legend \
+        'actions.runner.*TapeWright*' 2>/dev/null | awk 'NR==1{print $1}' || true)}"
+rpid=""
+[ -n "${RUNNER_SERVICE:-}" ] && rpid="$(systemctl show -p MainPID --value "$RUNNER_SERVICE" 2>/dev/null || true)"
 if [ -n "${rpid:-}" ] && [ "$rpid" != "0" ]; then
   runner_paths="$($SUDO ls "/proc/$rpid/root/nix/store" 2>/dev/null | wc -l)"
   echo "    runner (PID $rpid) sees /nix/store paths: $runner_paths"
@@ -180,4 +184,4 @@ log "Done. The harden/signoff workflow should now find nix-shell on the runner."
 echo "Note: running services capture env at start. The harden job sources the nix"
 echo "profile in-step, so no restart is required, but you may restart the runner"
 echo "to pick up nix on its default PATH:"
-echo "    sudo systemctl restart actions.runner.gchen19-TapeWright.local-runner.service"
+echo "    sudo systemctl restart ${RUNNER_SERVICE:-actions.runner.<owner>-TapeWright.<runner-name>.service}"

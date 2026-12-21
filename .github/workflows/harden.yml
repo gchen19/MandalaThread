@@ -20,11 +20,12 @@ jobs:
     name: harden ${{ inputs.design }}
     runs-on: [self-hosted, tapewright]
     timeout-minutes: 30
-    env:
-      LIBRELANE_REPO: /home/user/librelane
-      PDK_ROOT: /home/user/.ciel
     steps:
       - uses: actions/checkout@v5
+      - name: Locate toolchain (runner home unless the runner sets these)
+        run: |
+          echo "LIBRELANE_REPO=${LIBRELANE_REPO:-$HOME/librelane}" >> "$GITHUB_ENV"
+          echo "PDK_ROOT=${PDK_ROOT:-$HOME/.ciel}" >> "$GITHUB_ENV"
       - name: Create venv + install
         run: |
           python3.12 -m venv .venv

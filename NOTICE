@@ -10,6 +10,20 @@ Tiny Tapeout tooling, or the open PDKs (SKY130, IHP SG13G2, GF180MCU). Those are
 installed and pinned separately (via nix-eda and ciel) and remain under their own
 respective licenses and copyrights.
 
+Third-party source included in this repository
+-----------------------------------------------
+A few example designs vendor third-party RTL and firmware so they build without
+network access. Each keeps its original copyright and licence header, and is
+distributed under its own licence, not Apache-2.0:
+
+- PicoRV32, Copyright (C) 2015 Claire Xenia Wolf, ISC licence.
+  designs/qspi_boot/src/picorv32.v, designs/soc_rtos/src/picorv32.v,
+  designs/rv32_core/src/picorv32/ (see PROVENANCE.md there).
+- SERV, Copyright (C) 2018-2022 Olof Kindgren, ISC licence.
+  designs/serv_riscv/src/serv/ (see PROVENANCE.md there).
+- FreeRTOS Kernel V11.1.0+, Copyright (C) Amazon.com, Inc. or its affiliates,
+  MIT licence. designs/soc_rtos/rtos/FreeRTOS-Kernel/ (LICENSE.md there).
+
 Portions of this project's documentation reference third-party projects and
 trademarks (e.g. "Tiny Tapeout", "SkyWater", "LibreLane") solely to describe
 interoperability and origin; see TRADEMARKS.md.

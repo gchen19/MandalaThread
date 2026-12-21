@@ -7,6 +7,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## [Unreleased]
 
+### Security
+- `tapewright-mcp` confines every served path argument and `tapewright://` resource
+  path to a workspace root (`TAPEWRIGHT_ROOT`, default the server's starting
+  directory), and `tt_gate_trigger` dispatches only to repos listed in
+  `TAPEWRIGHT_GATE_REPOS`; with none listed it dispatches nowhere. Library and CLI
+  callers are unchanged.
+
+### Changed
+- NOTICE now lists the third-party RTL and firmware vendored into example designs
+  (PicoRV32, SERV, FreeRTOS Kernel) and their licences.
+- CI and `ops/nix-reinstall.sh` find the toolchain and the runner service from the
+  runner's own environment instead of a hard-coded home directory and hostname.
+
 ## [0.2.0] — 2026-06-21
 
 Post-roadmap work landed since **0.1.0**: a **peripheral / IP design library** that
