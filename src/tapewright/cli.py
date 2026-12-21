@@ -261,6 +261,34 @@ def cmd_iterate(args: argparse.Namespace) -> int:
     return 0 if result.converged else 1
 
 
+def cmd_diagnose(args: argparse.Namespace) -> int:
+    """Explain a (failed) LibreLane run from its run directory alone.
+
+    Exit status is the CI contract: 0 when the run is clean, 1 when it failed
+    and the failure was diagnosed, 2 when the path is not a run directory.
+    """
+    import os
+
+    from . import diagnose
+
+    run_dir = ingest.find_latest_run(args.run_dir) if args.latest else Path(args.run_dir)
+    d = diagnose.diagnose(run_dir)
+    md = diagnose.to_markdown(d)
+    if args.format == "markdown":
+        print(md, end="")
+    else:
+        _print(d.to_dict())
+    if args.github:
+        print(diagnose.github_annotation(d))
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as f:
+                f.write(md)
+    if d.state == "not_a_run":
+        return 2
+    return 1 if d.failed else 0
+
+
 def cmd_why(args: argparse.Namespace) -> int:
     """Print the loop's decision trail for a design (observability arc O-8).
 
@@ -396,6 +424,16 @@ def build_parser() -> argparse.ArgumentParser:
     hist = sub.add_parser("history", help="show a design's recorded run history")
     hist.add_argument("design", help="design dir (holds .tapewright/history.jsonl)")
     hist.set_defaults(func=cmd_history)
+
+    dg = sub.add_parser(
+        "diagnose",
+        help="explain why a LibreLane run failed, from its run dir (CI-friendly)")
+    _run_dir_args(dg)
+    dg.add_argument("--format", choices=("json", "markdown"), default="json")
+    dg.add_argument("--github", action="store_true",
+                    help="also print a ::error annotation and append the "
+                         "Markdown to $GITHUB_STEP_SUMMARY")
+    dg.set_defaults(func=cmd_diagnose)
 
     why = sub.add_parser(
         "why", help="print the loop's decision trail for a design (arc O-8)"

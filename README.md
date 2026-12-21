@@ -140,8 +140,22 @@ tapewright diff     <runA> <runB>              # typed metric delta between two 
 tapewright pdk                                  # known PDK profiles (sky130/gf180mcu/ihp-sg13g2)
 ```
 
-Full CLI surface: `version · metrics · classify · report · diff · history · verify · harden ·
-iterate · optimize · tt-submit · pdk`.
+Full CLI surface: `version · metrics · classify · report · diagnose · diff · history · verify ·
+harden · iterate · optimize · tt-submit · pdk`.
+
+**Diagnose a failed run in CI.** `tapewright diagnose` reads only the run directory a
+LibreLane job left behind, so it needs no LibreLane, PDK or re-run. It says which step stopped
+the flow (the one that started and never wrote `state_out.json`), which signoff checks failed
+(DRC, LVS, lint and the rest from `error.log`; setup/hold/slew/cap from `final/metrics.json`
+and the `*_VIOLATION_CORNERS` wildcards), the failing tool's last lines and log path, and the
+config change TapeWright's recipes would make. Exit status is 0 clean, 1 failed, 2 not a run.
+
+```yaml
+- name: Explain the LibreLane failure
+  if: failure()
+  run: tapewright diagnose "$RUN_DIR" --github --format markdown   # the runs/<tag> dir
+  # --github prints a ::error annotation and appends the Markdown to the job summary
+```
 
 Example, against the real `spm` run produced during M0:
 
