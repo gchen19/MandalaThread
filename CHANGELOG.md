@@ -7,18 +7,28 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## [Unreleased]
 
-### Security
-- `tapewright-mcp` confines every served path argument and `tapewright://` resource
-  path to a workspace root (`TAPEWRIGHT_ROOT`, default the server's starting
-  directory), and `tt_gate_trigger` dispatches only to repos listed in
-  `TAPEWRIGHT_GATE_REPOS`; with none listed it dispatches nowhere. Library and CLI
-  callers are unchanged.
+### Added
+- `tapewright diagnose <run_dir>`: explains a failed LibreLane run from the run directory
+  alone (stopped step, failed signoff checks with the config var that controls each, failing
+  tool tail and log path, recipe-proposed config change). `--format markdown` and `--github`
+  (annotation + `$GITHUB_STEP_SUMMARY`) for CI. Exit 0 clean / 1 failed / 2 not a run.
 
 ### Changed
 - NOTICE now lists the third-party RTL and firmware vendored into example designs
   (PicoRV32, SERV, FreeRTOS Kernel) and their licences.
 - CI and `ops/nix-reinstall.sh` find the toolchain and the runner service from the
   runner's own environment instead of a hard-coded home directory and hostname.
+
+### Fixed
+- Pin `mcp<2` in the `mcp` extra: mcp 2.0 removed `mcp.server.fastmcp`, so a fresh
+  `pip install -e ".[mcp]"` produced a `tapewright-mcp` that could not start.
+
+### Security
+- `tapewright-mcp` confines every served path argument and `tapewright://` resource
+  path to a workspace root (`TAPEWRIGHT_ROOT`, default the server's starting
+  directory), and `tt_gate_trigger` dispatches only to repos listed in
+  `TAPEWRIGHT_GATE_REPOS`; with none listed it dispatches nowhere. Library and CLI
+  callers are unchanged.
 
 ## [0.2.0] — 2026-06-21
 
