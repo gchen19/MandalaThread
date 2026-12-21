@@ -133,7 +133,7 @@
       "simulator": "ngspice",
       "corner": "worst-case",
       "analysis": "ac",
-      "netlist": "/home/user/TapeWright/spikes/analog-a1-ota/tmpnwcscixj.spice",
+      "netlist": "spikes/analog-a1-ota/tmpnwcscixj.spice",
       "config_snapshot": {
         "w_input": 5.0625,
         "w_input_scale": 1.5

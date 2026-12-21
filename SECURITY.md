@@ -7,7 +7,7 @@ untrusted report files, and what the MCP server is allowed to do on a host.
 
 ## Supported versions
 
-The project is pre-1.0 (current version `0.0.1`). Only the latest `main` and the
+The project is pre-1.0 (current version `0.2.0`). Only the latest `main` and the
 most recent tagged release receive security fixes. Pin the toolchain/PDK
 (nix-eda + ciel) as described in [`RELEASING.md`](RELEASING.md) for reproducible,
 auditable builds.
@@ -33,10 +33,22 @@ Security tab) instead of email.
 - **Untrusted inputs.** The harness ingests LibreLane `metrics.json` /
   `resolved.json` and cocotb JUnit `results.xml`. Treat reports from untrusted
   runs as untrusted input; parsing-related issues are in scope.
-- **MCP server.** `tapewright-mcp` can trigger flow runs (which execute the local
-  toolchain) and read run directories. Run it only in environments you trust, and
-  scope filesystem/tool permissions accordingly. Issues that let an MCP client
-  exceed its intended authority are in scope.
+- **MCP server.** `tapewright-mcp` speaks stdio only. It can run the local
+  toolchain on a config you name (`harden`, `iterate_flow`, `optimize_flow`),
+  run `verify_cmd` as a shell command, and read run directories. Treat it as
+  running code you chose. Two guard rails apply to a served call, aimed at a
+  confused or misdirected agent rather than an attacker:
+  - every path argument (`run_dir`, `config`, `out_dir`, `results_xml`, …) and
+    every `tapewright://` resource path must resolve inside the workspace root,
+    `TAPEWRIGHT_ROOT` (default: the directory the server started in;
+    `TAPEWRIGHT_ROOT=*` turns this off). Toolchain locations (`librelane_repo`,
+    `pdk_root`) are not checked;
+  - `tt_gate_trigger` dispatches only to repos listed in
+    `TAPEWRIGHT_GATE_REPOS` (comma-separated `owner/name`), so an agent cannot
+    start workflows on other repos your `gh` token reaches. With no list it
+    dispatches nowhere.
+  Neither is a sandbox. Issues that let an MCP client exceed its intended
+  authority are in scope.
 - **Out of scope.** Vulnerabilities in the underlying engines (Yosys, OpenROAD,
   Magic, KLayout, Netgen), in LibreLane itself, or in the PDKs should be reported
   upstream to those projects. We will help route a report if you're unsure.

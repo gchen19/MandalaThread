@@ -188,6 +188,11 @@ tapewright-mcp        # tools: version, pdk_profiles, get_metrics, get_violation
                       # prompt: explain_violation
 ```
 
+The served tools only touch paths inside `TAPEWRIGHT_ROOT` (default: the directory
+you start the server in), and `tt_gate_trigger` only dispatches to repos you list in
+`TAPEWRIGHT_GATE_REPOS`, for example `TAPEWRIGHT_GATE_REPOS=you/your-tt-tile`. See
+[SECURITY.md](SECURITY.md) for what these do and don't protect against.
+
 ## How it all works (RTL → green gate)
 
 TapeWright treats the flow as **data in, typed data out**, with a closed loop in

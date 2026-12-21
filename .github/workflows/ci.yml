@@ -5,7 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-# All CI/CD is directed to the self-hosted TapeWright runner (local-runner),
+# All CI/CD is directed to the self-hosted TapeWright runner (labels: self-hosted, tapewright),
 # which has the LibreLane 3.0.4 / OpenROAD toolchain and SKY130A PDK installed locally.
 # The runner reuses its workspace between jobs, so serialize per-ref.
 concurrency:
@@ -32,11 +32,12 @@ jobs:
   toolchain:
     name: librelane + pdk smoke
     runs-on: [self-hosted, tapewright]
-    env:
-      LIBRELANE_REPO: /home/user/librelane
-      PDK_ROOT: /home/user/.ciel
     steps:
       - uses: actions/checkout@v5
+      - name: Locate toolchain (runner home unless the runner sets these)
+        run: |
+          echo "LIBRELANE_REPO=${LIBRELANE_REPO:-$HOME/librelane}" >> "$GITHUB_ENV"
+          echo "PDK_ROOT=${PDK_ROOT:-$HOME/.ciel}" >> "$GITHUB_ENV"
       - name: LibreLane repo + SKY130A PDK present
         run: |
           # Hard assertions: the toolchain must be installed where the harden flow

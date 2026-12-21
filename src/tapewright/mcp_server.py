@@ -21,6 +21,7 @@ Tool surface (house style mirrors SilkRoute/DriftPin):
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any, Optional
@@ -40,7 +41,108 @@ def _resolve(run_dir: str, latest: bool) -> Path:
 # Resource URIs carry a run-dir path; slashes are percent-encoded so they fit a
 # single URI-template segment (``tapewright://report/designs%2Fd%2Fruns%2FRUN_x``).
 def _resource_path(encoded: str) -> Path:
-    return Path(unquote(encoded))
+    path = Path(unquote(encoded))
+    check_inside_workspace({"path": str(path)}, {"path"})
+    return path
+
+
+# --- workspace confinement and the gate allowlist (release-safety review) ----
+# The served tools take paths and repo names from whoever drives the server.
+# When the server runs (main()), every path argument must resolve inside one
+# workspace root, TAPEWRIGHT_ROOT or the directory the server started in
+# (TAPEWRIGHT_ROOT=* turns this off), and tt_gate_trigger only dispatches to
+# repos listed in TAPEWRIGHT_GATE_REPOS. These are guard rails against a
+# confused or steered agent, not a sandbox: harden and iterate_flow run the
+# toolchain on the config you name, and verify_cmd is a shell command.
+
+#: argument names that are paths into the user's work (toolchain locations
+#: such as librelane_repo and pdk_root are deliberately not checked)
+PATH_ARGS = frozenset({
+    "run_dir", "run_a", "run_b", "results_xml", "coverage_json", "coverage",
+    "vcd", "out_dir", "config", "verify_dir",
+})
+
+#: set by configure(); None means unconfined (library and test callers)
+WORKSPACE_ROOT: Optional[Path] = None
+#: set by configure(); repos tt_gate_trigger may dispatch to, lower-cased
+GATE_REPOS: Optional[frozenset[str]] = None
+
+
+class OutsideWorkspace(ValueError):
+    """A served call named a path outside the workspace root."""
+
+
+def configure(env: Optional[dict] = None) -> None:
+    """Set the confinement from the environment, as main() does."""
+    import os
+
+    global WORKSPACE_ROOT, GATE_REPOS
+    env = os.environ if env is None else env
+    root = env.get("TAPEWRIGHT_ROOT", "")
+    WORKSPACE_ROOT = (None if root == "*"
+                      else Path(root or os.getcwd()).expanduser().resolve())
+    GATE_REPOS = frozenset(
+        r.strip().lower() for r in env.get("TAPEWRIGHT_GATE_REPOS", "").split(",")
+        if r.strip())
+
+
+def check_inside_workspace(kwargs: dict, names=PATH_ARGS) -> None:
+    """Raise OutsideWorkspace if a confined call names a path outside the root."""
+    import os
+
+    root = WORKSPACE_ROOT
+    if root is None:
+        return
+    for name in sorted(set(names) & kwargs.keys()):
+        value = kwargs[name]
+        if not isinstance(value, str) or not value:
+            continue
+        p = Path(os.path.expanduser(value))
+        if not p.is_absolute():
+            p = Path.cwd() / p
+        try:
+            p.resolve().relative_to(root)
+        except ValueError:
+            raise OutsideWorkspace(
+                f"{name}={value!r} is outside the workspace {root}; use a path "
+                f"under it, or restart tapewright-mcp with TAPEWRIGHT_ROOT set "
+                f"to the directory to work in") from None
+
+
+_REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
+_REF = re.compile(r"^[A-Za-z0-9._/-]{1,200}$")
+
+
+def gate_trigger_refusal(repo: str, workflow: str, ref: str) -> Optional[dict[str, Any]]:
+    """Why tt_gate_trigger must not dispatch, or None when it may."""
+    if not _REPO.match(repo or ""):
+        return {"ok": False, "error": f"not an owner/name repo: {repo!r}"}
+    if not _REF.match(workflow or "") or workflow.startswith("-"):
+        return {"ok": False, "error": f"not a workflow file or name: {workflow!r}"}
+    if not _REF.match(ref or "") or ref.startswith("-"):
+        return {"ok": False, "error": f"not a branch or tag: {ref!r}"}
+    if GATE_REPOS is not None and repo.lower() not in GATE_REPOS:
+        allowed = ", ".join(sorted(GATE_REPOS)) or "none"
+        return {"ok": False, "error": (
+            f"tt_gate_trigger only dispatches to repos in TAPEWRIGHT_GATE_REPOS "
+            f"(allowed: {allowed}); {repo!r} is not one of them")}
+    return None
+
+
+def _confined(decorator):
+    """Wrap a FastMCP registration decorator so the registered function checks
+    its path arguments before it runs. The signature is kept for the schema."""
+    import functools
+
+    def register(fn):
+        @functools.wraps(fn)
+        def checked(*args, **kwargs):
+            check_inside_workspace(kwargs)
+            return fn(*args, **kwargs)
+
+        return decorator(checked)
+
+    return register
 
 
 def build_violation_explanation(
@@ -300,12 +402,12 @@ def build_server():
 
     server = FastMCP("tapewright")
 
-    @server.tool()
+    @_confined(server.tool())
     def version() -> str:
         """TapeWright version."""
         return __version__
 
-    @server.tool()
+    @_confined(server.tool())
     def pdk_profiles(pdk: Optional[str] = None) -> Any:
         """Known PDK profiles (multi-PDK support). With ``pdk`` set, detail one
         family/PDK value (e.g. ``gf180mcuD``); otherwise list all."""
@@ -320,13 +422,13 @@ def build_server():
             return asdict(profile)
         return [asdict(p) for p in pdk_mod.KNOWN_PDKS.values()]
 
-    @server.tool()
+    @_confined(server.tool())
     def get_metrics(run_dir: str, latest: bool = False, full: bool = False) -> dict:
         """Typed metrics for a run directory (or newest RUN_* with latest=True)."""
         rm = ingest.ingest_run(_resolve(run_dir, latest))
         return rm.to_dict() if full else _brief(rm)
 
-    @server.tool()
+    @_confined(server.tool())
     def get_violations(
         run_dir: str, kind: Optional[str] = None, latest: bool = False
     ) -> list[dict]:
@@ -334,7 +436,7 @@ def build_server():
         rm = ingest.ingest_run(_resolve(run_dir, latest))
         return [vars(v) for v in rm.signoff.violations if kind is None or v.kind == kind]
 
-    @server.tool()
+    @_confined(server.tool())
     def classify_run(run_dir: str, latest: bool = False) -> dict:
         """Classify a run and list matching fix-recipes with proposed config changes."""
         rm = ingest.ingest_run(_resolve(run_dir, latest))
@@ -349,29 +451,29 @@ def build_server():
             "pdk_warnings": pdk_recipe_warnings(rm),
         }
 
-    @server.tool()
+    @_confined(server.tool())
     def mutate_config(config: dict, changes: dict) -> dict:
         """Pure config mutation: return a new config with changes applied."""
         return _mutate_config(config, changes)
 
-    @server.tool()
+    @_confined(server.tool())
     def parse_verification(results_xml: str) -> dict:
         """Parse a cocotb JUnit results.xml into structured pass/fail."""
         return parse_junit(results_xml).to_dict()
 
-    @server.tool()
+    @_confined(server.tool())
     def parse_failures_tool(results_xml: str) -> list[dict]:
         """Localized functional failures (arc O-2): cycle/time + signal +
         expected/got recovered from a cocotb JUnit results.xml."""
         return [f.to_dict() for f in parse_failures(results_xml)]
 
-    @server.tool()
+    @_confined(server.tool())
     def parse_coverage_tool(coverage_json: str) -> dict:
         """Functional-coverage summary (arc O-2): points hit/total, by-bin, and
         the names of the unhit bins."""
         return parse_coverage(coverage_json).to_dict()
 
-    @server.tool()
+    @_confined(server.tool())
     def report(
         run_dir: str,
         out_dir: Optional[str] = None,
@@ -383,7 +485,7 @@ def build_server():
 
         return str(write_report(run_dir, out_dir=out_dir, latest=latest, title=title))
 
-    @server.tool()
+    @_confined(server.tool())
     def harden(
         config: str,
         librelane_repo: Optional[str] = None,
@@ -399,7 +501,7 @@ def build_server():
         )
         return runner.harden().summary()
 
-    @server.tool()
+    @_confined(server.tool())
     def iterate_flow(
         config: str,
         librelane_repo: Optional[str] = None,
@@ -446,7 +548,7 @@ def build_server():
         )
         return result.to_dict() | {"trajectory_card": str(card)}
 
-    @server.tool()
+    @_confined(server.tool())
     def propose_judgment(run_dir: str, latest: bool = False) -> dict:
         """Structured judgment context for a run — its metrics, the candidate
         non-auto recipes (with proposed config changes), and the config — for an
@@ -462,7 +564,7 @@ def build_server():
         )
         return ctx.to_dict()
 
-    @server.tool()
+    @_confined(server.tool())
     def optimize_flow(
         config: str,
         sweeps: dict,
@@ -523,7 +625,7 @@ def build_server():
     def gds_overlay_resource(path: str) -> str:
         return json.dumps(build_gds_overlay(str(_resource_path(path))), indent=2)
 
-    @server.tool()
+    @_confined(server.tool())
     def compare_runs(run_a: str, run_b: str) -> dict:
         """Typed metric delta between two run dirs (run_a → run_b): WNS, DRC,
         utilisation, area, power, … with a 'better' direction per metric."""
@@ -531,25 +633,29 @@ def build_server():
 
         return diff_runs(run_a, run_b)
 
-    @server.tool()
+    @_confined(server.tool())
     def tt_gate_status(repo: str, workflow: Optional[str] = None, limit: int = 5) -> dict:
         """Recent CI runs for a Tiny Tapeout gate repo (read-only, via ``gh``),
         e.g. repo='gchen19/my-tt-pwm'. Returns a structured error if gh is absent."""
         return _run_gh(gh_run_list_argv(repo, workflow, limit), parse_json=True)
 
-    @server.tool()
+    @_confined(server.tool())
     def tt_gate_trigger(repo: str, workflow: str = "gds.yaml", ref: str = "main") -> dict:
         """Trigger a workflow_dispatch run of the TT gate (via ``gh``). Outward-
-        facing: starts CI on ``repo``. Returns a structured error if gh is absent."""
+        facing: starts CI on ``repo``, which must be listed in the server's
+        TAPEWRIGHT_GATE_REPOS. Returns a structured error if gh is absent."""
+        refused = gate_trigger_refusal(repo, workflow, ref)
+        if refused is not None:
+            return refused
         return _run_gh(gh_dispatch_argv(repo, workflow, ref))
 
-    @server.prompt()
+    @_confined(server.prompt())
     def explain_violation(run_dir: str, latest: bool = False, kind: Optional[str] = None) -> str:
         """A structured brief asking the model to explain a run's signoff
         violation(s) and propose one bounded fix. ``kind`` filters drc/lvs/antenna."""
         return build_violation_explanation(run_dir, latest=latest, kind=kind)
 
-    @server.prompt()
+    @_confined(server.prompt())
     def explain_failure(
         results_xml: str,
         vcd: Optional[str] = None,
@@ -569,6 +675,7 @@ def build_server():
 
 
 def main() -> None:
+    configure()
     build_server().run()
 
 
