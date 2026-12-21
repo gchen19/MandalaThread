@@ -3,7 +3,7 @@
 Vendors the **SERV** bit-serial RV32I core (Olof Kindgren,
 [github.com/olofk/serv](https://github.com/olofk/serv), **ISC license**) and
 wraps it for a Tiny Tapeout tile with a small on-chip ROM and a GPIO. This is
-**integration of silicon-proven RTL**, not CPU design — TapeWright's RISC-V
+**integration of silicon-proven RTL**, not CPU design — MandalaThread's RISC-V
 on-ramp.
 
 ## What it does
@@ -45,8 +45,8 @@ are unmodified.
 `test/test_serv.py` is a cocotb suite (run in a verilator+cocotb env):
 
 ```bash
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/serv_riscv/test SIM=verilator'
-tapewright verify designs/serv_riscv/test/results.xml
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/serv_riscv/test SIM=verilator'
+mandalathread verify designs/serv_riscv/test/results.xml
 ```
 
 Cases: **counter firmware** (reset, run the core ~12k cycles, assert `uo_out`
@@ -65,11 +65,11 @@ No waivers are needed for `tt_um_serv.v` itself.
 ## Harden + tile measurement
 
 ```bash
-tapewright harden  designs/serv_riscv/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/serv_riscv --latest      # read die area -> tile count
+mandalathread harden  designs/serv_riscv/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/serv_riscv --latest      # read die area -> tile count
 ```
 
-SERV is the likely **first multi-tile** TapeWright design. The config starts at a
+SERV is the likely **first multi-tile** MandalaThread design. The config starts at a
 1×1 die (`160×100`); the **actual** tile count is measured on the runner and
 recorded back into `info.yaml` `tiles:` and the order header. If 1×1 overflows,
 re-harden at a 2-tile `DIE_AREA` (e.g. `320×100`).

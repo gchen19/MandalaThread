@@ -3,7 +3,7 @@
  * references (memset/memcpy/memmove). The firmware is built -nostdlib so no C
  * library is linked; these are tiny, auditable byte-wise implementations.
  *
- * Provenance: original to TapeWright.
+ * Provenance: original to MandalaThread.
  */
 #include <stddef.h>
 

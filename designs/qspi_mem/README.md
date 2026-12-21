@@ -63,12 +63,12 @@ compiles the matching `+define+` into the RTL **and** flips the test's expectati
 
 ```bash
 # CLEAN — round-trips pass
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus
 # MUTANT A — PSRAM/flash windows alias -> caught at the first aliased address
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTANT=A
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTANT=A
 # MUTANT B — wrong opcode / dropped dummy cycles -> garbage caught (mismatch/timeout)
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTANT=B
-tapewright verify designs/qspi_mem/test/results.xml
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_mem/test SIM=icarus MUTANT=B
+mandalathread verify designs/qspi_mem/test/results.xml
 ```
 
 - **Clean:** the PSRAM round-trip writes then reads back every word of a region;
@@ -82,9 +82,9 @@ tapewright verify designs/qspi_mem/test/results.xml
 ## Harden (signoff)
 
 ```bash
-tapewright harden  designs/qspi_mem/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/qspi_mem --latest
-tapewright classify designs/qspi_mem --latest
+mandalathread harden  designs/qspi_mem/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/qspi_mem --latest
+mandalathread classify designs/qspi_mem --latest
 ```
 
 Target: clean signoff (DRC 0, LVS pass, antenna 0) fitting a TT multi-tile (see
@@ -92,7 +92,7 @@ Target: clean signoff (DRC 0, LVS pass, antenna 0) fitting a TT multi-tile (see
 
 ## Provenance
 
-All RTL in `src/` is **original to TapeWright** (no vendored cores). The QSPI
+All RTL in `src/` is **original to MandalaThread** (no vendored cores). The QSPI
 command sets implemented are the public, vendor-neutral SPI-mode opcodes (`0x02`
 write / `0x03` read for PSRAM; `0x0B` FAST READ for NOR flash). The behavioral
 part models in `test/` are likewise original, written from the public command set

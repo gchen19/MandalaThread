@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from tapewright.analog.lvs import NetgenLvsRunner  # noqa: E402
+from mandalathread.analog.lvs import NetgenLvsRunner  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 LIBRELANE = Path(os.environ.get("LIBRELANE_REPO", str(Path.home() / "librelane")))

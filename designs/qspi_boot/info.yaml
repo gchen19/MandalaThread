@@ -3,7 +3,7 @@
 # A PicoRV32 core + boot ROM (bootloader) + the S-1 QSPI flash/PSRAM controllers
 # + GPIO + UART-TX. No on-chip SRAM macro (D-014): the app's RAM is external QSPI.
 project:
-  title: "TapeWright QSPI Boot SoC"
+  title: "MandalaThread QSPI Boot SoC"
   author: "George C"
   discord: ""
   description: "PicoRV32 SoC that boots from QSPI flash into QSPI PSRAM via an on-chip boot ROM, then prints a UART banner (SoC Arc S-3)"

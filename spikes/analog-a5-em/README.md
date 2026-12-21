@@ -8,12 +8,12 @@ RF figures of merit signed off through the **same** `AnalogSpec` oracle as the a
 loop.
 
 **Boundary (D-011): research-only, sandboxed, best-effort.** This is an opt-in RF *assist* —
-TapeWright never auto-synthesises or auto-closes RF. The EM number is believed only via the
+MandalaThread never auto-synthesises or auto-closes RF. The EM number is believed only via the
 typed spec signoff, never auto-trusted; one geometry passing is not a general guarantee.
 
 ## What it shows
 
-`tapewright.analog.rf` reuses the harness's raw-text→typed-model discipline for an **EM**
+`mandalathread.analog.rf` reuses the harness's raw-text→typed-model discipline for an **EM**
 signoff:
 
 - `EmRunner` runs one openEMS FDTD solve headlessly (openEMS + Octave pulled ad-hoc from
@@ -57,5 +57,5 @@ The parser, FoM derivations, and the `RFResult` oracle are CI-locked **scikit-rf
 openEMS-free** in `tests/test_analog_rf.py` (captured `.s1p`/`.s2p` fixtures generated from
 known analytic networks); this demo is the live EM proof.
 
-See `src/tapewright/analog/rf.py` and `docs/decisions.md` D-011 (and the A4/A5 scope in
+See `src/mandalathread/analog/rf.py` and `docs/decisions.md` D-011 (and the A4/A5 scope in
 `docs/arc4-a4-a5-research-scope.md`).

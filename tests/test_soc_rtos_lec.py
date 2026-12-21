@@ -14,7 +14,7 @@ LEC oracle for the RTOS SoC's interconnect:
 Like tests/test_lec.py, this parses yosys miter+SAT output captured offline and
 committed under designs/soc_rtos/test/lec/*.yosys.log, so the always-run pytest
 gate never needs yosys/SBY on PATH (CI parity). The live end-to-end run is
-``tapewright lec`` under nix (see docs/work/14-system-verification.md). No new
+``mandalathread lec`` under nix (see docs/work/14-system-verification.md). No new
 Python deps — lec.py parsing is pure-Python.
 """
 
@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tapewright.lec import parse_lec_log
+from mandalathread.lec import parse_lec_log
 
 FIX = Path(__file__).parent.parent / "designs" / "soc_rtos" / "test" / "lec"
 TOP = "soc_rtos_bus"

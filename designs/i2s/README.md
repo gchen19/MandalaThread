@@ -32,8 +32,8 @@ See `info.yaml` for the full pinout.
 `test/test_i2s.py` is a cocotb suite (run in a verilator+cocotb env):
 
 ```bash
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/i2s/test SIM=verilator'
-tapewright verify designs/i2s/test/results.xml
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/i2s/test SIM=verilator'
+mandalathread verify designs/i2s/test/results.xml
 ```
 
 Cases: **clock-gen ratios** (BCLK/LRCLK periods + 50% WS duty), **TX bitstream
@@ -44,9 +44,9 @@ recovery** from an independent phase-locked behavioral I²S source.
 ## Harden (signoff)
 
 ```bash
-tapewright harden  designs/i2s/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/i2s --latest
-tapewright classify designs/i2s --latest
+mandalathread harden  designs/i2s/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/i2s --latest
+mandalathread classify designs/i2s --latest
 ```
 
 Target: clean signoff (DRC 0, LVS pass, antenna 0) fitting a single TT 1×1 tile.

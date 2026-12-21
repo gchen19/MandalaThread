@@ -1,4 +1,4 @@
-"""`tapewright diagnose`: explain a failed LibreLane run from its run directory.
+"""`mandalathread diagnose`: explain a failed LibreLane run from its run directory.
 
 The run directories are built per test by tests/librelane_runs.py; see its
 docstring for which parts follow LibreLane 3.0.4's source and which are
@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from tapewright import diagnose as dg
-from tapewright.cli import main
+from mandalathread import diagnose as dg
+from mandalathread.cli import main
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import librelane_runs  # noqa: E402
@@ -186,7 +186,7 @@ class TestCli:
 # --------------------------------------------- the table vs LibreLane's source
 
 def _librelane_checker_py() -> Path | None:
-    env = (os.environ.get("TAPEWRIGHT_LIBRELANE_SRC")
+    env = (os.environ.get("MANDALATHREAD_LIBRELANE_SRC")
            or os.environ.get("LIBRELANE_REPO"))
     if env:
         p = Path(env) / "librelane" / "steps" / "checker.py"
@@ -199,7 +199,7 @@ def _librelane_checker_py() -> Path | None:
 
 
 @pytest.mark.skipif(_librelane_checker_py() is None,
-                    reason="no LibreLane source (set TAPEWRIGHT_LIBRELANE_SRC or "
+                    reason="no LibreLane source (set MANDALATHREAD_LIBRELANE_SRC or "
                     "LIBRELANE_REPO to a checkout)")
 def test_checker_table_matches_librelane_source():
     tree = ast.parse(_librelane_checker_py().read_text())

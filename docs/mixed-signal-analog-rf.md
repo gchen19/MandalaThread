@@ -1,9 +1,9 @@
-# Mixed-Signal / Analog / RF — can TapeWright do it, and what would it take?
+# Mixed-Signal / Analog / RF — can MandalaThread do it, and what would it take?
 
-> **Scope of this document.** A grounded assessment of whether TapeWright's harness can
+> **Scope of this document.** A grounded assessment of whether MandalaThread's harness can
 > extend from the **digital** RTL→GDSII flow to **mixed-signal**, **analog**, and **RF**
 > design, what each of those actually requires, where the open-tool ecosystem stands, and a
-> phased path that respects TapeWright's existing thesis. This is an analysis + proposal, not a
+> phased path that respects MandalaThread's existing thesis. This is an analysis + proposal, not a
 > commitment. It does **not** overturn spec §7 (analog/RF is a non-goal) — it scopes what an
 > *opt-in extension* would look like and recommends a first ADR.
 
@@ -11,23 +11,23 @@
 
 ## TL;DR
 
-**Can it today? No — and that is by design.** TapeWright is a judgment/interpretation layer
+**Can it today? No — and that is by design.** MandalaThread is a judgment/interpretation layer
 over the **open digital** flow (LibreLane / OpenROAD). Spec §7 is explicit: *no analog/RF
-auto-place-and-route* — because **no open tool does this turnkey**. TapeWright "may *assist*
+auto-place-and-route* — because **no open tool does this turnkey**. MandalaThread "may *assist*
 analog/RF later (sim sweeps, DRC, layout checks) but never claims to automate it."
 
-**Can it be extended to *assist*? Yes, and the fit is better than it first looks.** TapeWright's
+**Can it be extended to *assist*? Yes, and the fit is better than it first looks.** MandalaThread's
 core thesis — *structured data in, typed data out, a closed iterate loop, escalate taste to a
 judgment layer* — maps almost perfectly onto the part of analog design that **is** automatable:
 **simulation-driven sizing and verification sweeps** (DC/AC/transient/noise across corners and
-Monte Carlo), and **signoff gating** (DRC/LVS/antenna), which TapeWright already ingests for
+Monte Carlo), and **signoff gating** (DRC/LVS/antenna), which MandalaThread already ingests for
 digital. The part that is **not** open-automatable — **analog placement & routing** — stays a
-human/assisted activity, exactly as the digital flow keeps Yosys/OpenROAD as engines TapeWright
+human/assisted activity, exactly as the digital flow keeps Yosys/OpenROAD as engines MandalaThread
 never re-implements.
 
 So the honest framing is a **spectrum of effort**:
 
-| Track | What it means | TapeWright fit | Effort | Blocking open-tool gap |
+| Track | What it means | MandalaThread fit | Effort | Blocking open-tool gap |
 |---|---|---|---|---|
 | **Mixed-signal (digital-on-top)** | Digital core + hardened analog macros, integrated & LVS'd as one chip | **High** | **Low–Med** | None blocking — it's mostly the digital flow + macro/abstract handling + full-chip LVS |
 | **Analog (sim-driven)** | Size/verify an analog block against a spec via simulation loops | **High** | **Medium** | Robust SPICE-output ingest + spec model; layout stays assisted |
@@ -37,14 +37,14 @@ So the honest framing is a **spectrum of effort**:
 **Recommendation:** if this arc is pursued, start with **mixed-signal integration** and the
 **analog sim-driven sizing loop** on a process built for analog — **IHP SG13G2** (open SiGe
 BiCMOS, the natural RF/analog target) or **GF180MCU** (5 V analog-friendly), both already
-present as `tapewright.pdk` profiles. Treat analog *layout* automation and *RF* as research
+present as `mandalathread.pdk` profiles. Treat analog *layout* automation and *RF* as research
 spikes behind a sandboxed-plugin boundary, mirroring the D-003 stance on cell-library
 generation. See [Proposed phasing](#proposed-phasing-aanalog-arf) and
 [Recommended decision](#recommended-decision).
 
 ---
 
-## 1. What TapeWright supports today (baseline)
+## 1. What MandalaThread supports today (baseline)
 
 Purely **digital** RTL→GDSII, end to end, with a closed loop on top:
 
@@ -89,14 +89,14 @@ has none of those clean handles:
   and harmonic balance — well outside a digital STA worldview.
 
 This is why the spec keeps it out of scope. The opportunity is not to *automate* analog — it's
-to bring TapeWright's **structured-data + closed-loop + judgment** discipline to the parts of
+to bring MandalaThread's **structured-data + closed-loop + judgment** discipline to the parts of
 analog that are *already tool-driven but un-orchestrated*: simulation sweeps and signoff.
 
 ---
 
 ## 3. The open-tool landscape (what we'd orchestrate, not re-implement)
 
-TapeWright's rule is "don't reinvent the engines." Here are the engines an analog/MS/RF
+MandalaThread's rule is "don't reinvent the engines." Here are the engines an analog/MS/RF
 extension would orchestrate, with maturity called out honestly:
 
 **Simulation (mature):**
@@ -112,7 +112,7 @@ extension would orchestrate, with maturity called out honestly:
   has an Xschem PDK).
 - **ngspice/Xyce netlists** themselves are a perfectly good structured input.
 
-**Layout & physical verification (mature, already in TapeWright's stack):**
+**Layout & physical verification (mature, already in MandalaThread's stack):**
 - **Magic** — layout, **DRC**, parasitic **extraction** (RC), device recognition.
 - **KLayout** — layout, DRC, scripting (Python/Ruby), GDS handling.
 - **Netgen** — **LVS** (schematic-vs-layout) — the gate for mixed-signal full-chip integration.
@@ -135,21 +135,21 @@ extension would orchestrate, with maturity called out honestly:
   MS and baseline analog; modest RF.
 - **GF180MCU** — 5 V analog-friendly; good for power/analog blocks.
 - **IHP SG13G2** — open **SiGe BiCMOS**; HBTs with high fT — *the* open process for analog/**RF**.
-  (D-009 already noted IHP's strength is "BiCMOS/analog/RF" and flagged "revisit if TapeWright
+  (D-009 already noted IHP's strength is "BiCMOS/analog/RF" and flagged "revisit if MandalaThread
   extends to analog" — this document is that revisit.)
 
 **Takeaway:** simulation and physical verification are *mature and structured* — exactly
-TapeWright's wheelhouse. Analog **layout** and **RF EM/passives** are the genuine gaps, and they
+MandalaThread's wheelhouse. Analog **layout** and **RF EM/passives** are the genuine gaps, and they
 stay assistive/research, not automated.
 
 ---
 
-## 4. How TapeWright's architecture maps onto each track
+## 4. How MandalaThread's architecture maps onto each track
 
-TapeWright already has the right shape. The three-layer thesis (deterministic / pattern /
+MandalaThread already has the right shape. The three-layer thesis (deterministic / pattern /
 judgment) and the data discipline transfer cleanly to the *automatable* parts of analog:
 
-| TapeWright primitive | Digital meaning | Analog/MS/RF analogue |
+| MandalaThread primitive | Digital meaning | Analog/MS/RF analogue |
 |---|---|---|
 | `models.RunMetrics` | timing/area/signoff typed | **analog spec metrics**: gain, BW, PM, noise, offset, power, S-params; per-corner / per-MC-sample |
 | `ingest` | parse `metrics.json` | parse **ngspice/Xyce raw output**, `.measure` results, touchstone (S-param) files → typed |
@@ -191,9 +191,9 @@ What it takes:
 
 **Effort: Low–Medium.** No blocking open-tool gap. This is the recommended entry point.
 
-### 5b. Analog (simulation-driven sizing & verification) — *high TapeWright fit*
+### 5b. Analog (simulation-driven sizing & verification) — *high MandalaThread fit*
 
-Make TapeWright orchestrate the **sim → measure → classify → resize → re-sim** loop against an
+Make MandalaThread orchestrate the **sim → measure → classify → resize → re-sim** loop against an
 analog spec, with layout kept assisted/manual.
 
 What it takes:
@@ -261,7 +261,7 @@ What it takes:
 **Effort: High.** Real open-tool gaps (passives synthesis, EM-in-the-loop). Furthest out;
 pursue only after 5a/5b prove the pattern, and on **IHP SG13G2**.
 
-> **Update (2026-06-21) — the EM ingest half is proven.** `tapewright.analog.rf` drives one
+> **Update (2026-06-21) — the EM ingest half is proven.** `mandalathread.analog.rf` drives one
 > **openEMS** FDTD solve → Touchstone → typed `RFResult`, with RF FoMs (insertion/return loss,
 > L/Q/SRF) signed off through the same `AnalogSpec` oracle as the sizing loop. Live proof:
 > `spikes/analog-a5-em/` (a SiO₂ microstrip, S11 −33.9 dB / S21 −0.024 dB @ 10 GHz → clean).
@@ -298,7 +298,7 @@ strictly optional.
 
 - **Mixed-signal & baseline analog:** **sky130** (mixed-signal PDK, mature Xschem/Magic analog
   flow, already validated digitally) or **GF180MCU** (5 V analog-friendly). Both are existing
-  `tapewright.pdk` profiles.
+  `mandalathread.pdk` profiles.
 - **RF & high-performance analog:** **IHP SG13G2** — open SiGe BiCMOS, the only open process
   with the devices (HBTs) for serious RF. Already a profile (best-effort). Note the IHP shuttle
   cadence/cost caveats in **D-009** (no cheap turnkey TT-IHP window at time of writing) — so RF
@@ -308,7 +308,7 @@ strictly optional.
 
 ## 8. Risks & what stays out of scope
 
-- **Don't over-promise automation.** Keep the spec §7 spirit: TapeWright **assists** analog/MS/RF
+- **Don't over-promise automation.** Keep the spec §7 spirit: MandalaThread **assists** analog/MS/RF
   (sim, sweeps, signoff, sizing recipes, judgment) and **never claims to auto-lay-out analog**.
   Layout automation is a gated, best-effort research plugin or stays human.
 - **Maturity risk** concentrates in A4 (ALIGN/MAGICAL) and A5 (EM/passives). Sandbox them; always
@@ -326,7 +326,7 @@ strictly optional.
 
 Pursue, if at all, as an **opt-in extension** with a new ADR (proposed **D-011**):
 
-> *TapeWright extends from digital-only to **assisting** mixed-signal/analog/RF — orchestrating
+> *MandalaThread extends from digital-only to **assisting** mixed-signal/analog/RF — orchestrating
 > open simulation (ngspice/Xyce), physical verification (Magic/Netgen/KLayout), and (for RF)
 > EM (openEMS/scikit-rf), with the same structured-data + closed-loop + judgment discipline —
 > while explicitly **not** automating analog place-and-route (no turnkey open tool exists; any
@@ -340,6 +340,6 @@ spike proves the data discipline transfers and de-risks the whole arc before any
 
 ---
 
-*See also: [`tapewright-spec.md`](../tapewright-spec.md) §7 (non-goals), [`docs/roadmap.md`](roadmap.md)
+*See also: [`mandalathread-spec.md`](../mandalathread-spec.md) §7 (non-goals), [`docs/roadmap.md`](roadmap.md)
 (digital phases P1–P4), [`docs/decisions.md`](decisions.md) D-003 (sandboxed-plugin posture),
 D-009 (IHP analog/RF note), D-010 (PDK-as-data / validation-caveat pattern).*

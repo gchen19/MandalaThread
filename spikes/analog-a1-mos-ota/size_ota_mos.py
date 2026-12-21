@@ -22,10 +22,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from tapewright.analog.corners import make_corner_run_fn  # noqa: E402
-from tapewright.analog.flow import SpiceRunner  # noqa: E402
-from tapewright.analog.loop import size_analog  # noqa: E402
-from tapewright.analog.models import AnalogSpec, Direction, MetricSpec  # noqa: E402
+from mandalathread.analog.corners import make_corner_run_fn  # noqa: E402
+from mandalathread.analog.flow import SpiceRunner  # noqa: E402
+from mandalathread.analog.loop import size_analog  # noqa: E402
+from mandalathread.analog.models import AnalogSpec, Direction, MetricSpec  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = (HERE / "ota_5t.spice.tmpl").read_text()

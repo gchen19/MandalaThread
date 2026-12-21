@@ -1,6 +1,6 @@
-# TapeWright Roadmap — Phased Plan
+# MandalaThread Roadmap — Phased Plan
 
-> **Where we are.** M0–M5 are done (`tapewright-spec.md` §8, `NEXT.md`): the harness
+> **Where we are.** M0–M5 are done (`mandalathread-spec.md` §8, `NEXT.md`): the harness
 > drives LibreLane, the iterate loop closes signoff, and the `tt-gds-action` gate runs
 > **green** for `tt_um_tapewright_pwm` on a local self-hosted runner.
 >
@@ -35,8 +35,8 @@
 trust optimization (P3) or LLM proposals (P2) without it.
 
 ### 1a. Run + trajectory report cards — ◑ *implemented on `feat/report-card`*
-`tapewright.report` renders a `RunMetrics` into a glanceable Markdown card (verdict banner,
-signoff scorecard, layout PNG, metrics table, "TapeWright's read", provenance) and an
+`mandalathread.report` renders a `RunMetrics` into a glanceable Markdown card (verdict banner,
+signoff scorecard, layout PNG, metrics table, "MandalaThread's read", provenance) and an
 `IterateResult` into a trajectory/convergence card. Wired into the CLI (`report`), the MCP
 server (`report` tool), and auto-emitted per run (`flow.auto_report`, best-effort); per-run
 cards are linked from the trajectory. Deterministic output (no wall-clock) snapshots cleanly.
@@ -60,9 +60,9 @@ metric**, and `IterateResult` history is in-memory only.
 - **Regression guard:** reject/revert a mutation that worsens a guarded metric (configurable:
   WNS, DRC, area); record the reversal + reason in the trajectory.
 - **Run history store:** persist each run (config-hash → typed metrics + config diff + report
-  path) to a small store (SQLite or JSONL under the design dir). Enables `tapewright diff
+  path) to a small store (SQLite or JSONL under the design dir). Enables `mandalathread diff
   <runA> <runB>` and a cross-run trend line in the trajectory card.
-- **Acceptance:** a recipe that regresses WNS is reverted with a recorded reason; `tapewright
+- **Acceptance:** a recipe that regresses WNS is reverted with a recorded reason; `mandalathread
   diff` prints a typed metric delta; history survives across invocations.
 
 ---
@@ -71,7 +71,7 @@ metric**, and `IterateResult` history is in-memory only.
 
 **Goal:** `NEEDS_JUDGMENT` stops being a dead end. The LLM proposes **bounded** config changes
 for the taste-laden cases the pattern table deliberately won't auto-apply (clock target,
-floorplan aspect ratio, utilisation tradeoffs) — the reason TapeWright exists rather than a
+floorplan aspect ratio, utilisation tradeoffs) — the reason MandalaThread exists rather than a
 shell script (spec §1, "Judgment" layer).
 
 - **Judgment node:** on escalation, assemble a structured **context pack** — typed metrics,
@@ -117,7 +117,7 @@ disconnected (the M0.5 "verification-first" intent, D-005, is only half-realized
 **Goal:** make the proven path repeatable and widen reach.
 
 ### 4a. Productize the TT gate + self-hosted runner
-A `tapewright tt-submit` that scaffolds a Tiny Tapeout submission repo from a design (the
+A `mandalathread tt-submit` that scaffolds a Tiny Tapeout submission repo from a design (the
 staging done by hand for `gchen19/my-tt-pwm`), plus a documented/automated runner setup
 (Docker for LibreLane, writable `/home/runner/pdk`, precheck-on-GitHub-hosted split). Captures
 the hard-won setup in memory (`tt-gate-local-runner`) as a feature.
@@ -125,7 +125,7 @@ the hard-won setup in memory (`tt-gate-local-runner`) as a feature.
 ### 4b. Multi-PDK — ✅ done (`feat/multi-pdk`)
 Generalize recipes and config beyond sky130 to **IHP SG13G2** and **GF180MCU** (D-009 keeps
 GF180 as the fallback PDK). Done via **PDK-as-data**, no per-PDK code forks (D-010):
-- `tapewright.pdk` — a `PdkProfile` registry (sky130 / gf180mcu / ihp-sg13g2): which
+- `mandalathread.pdk` — a `PdkProfile` registry (sky130 / gf180mcu / ihp-sg13g2): which
   LibreLane `PDK` values map to a family, the std-cell library, the gate-level cell models,
   and a `validated` flag (**all three — sky130 + GF180MCU + IHP SG13G2 — now proven live**).
   `resolve_family` / `profile_for`.
@@ -134,7 +134,7 @@ GF180 as the fallback PDK). Done via **PDK-as-data**, no per-PDK code forks (D-0
   flow-level but their numeric *tuning* is sky130-validated. `iterate` records the caveat in
   the trajectory; `classify` (CLI) and `classify_run` (MCP) expose `pdk_warnings`.
 - `tt-submit --pdk` emits the right gate-level cell models per PDK (was hardcoded sky130),
-  warning when they're best-effort; new `tapewright pdk` verb + `pdk_profiles` MCP tool.
+  warning when they're best-effort; new `mandalathread pdk` verb + `pdk_profiles` MCP tool.
 - `designs/gf180_demo/` + `tests/test_iterate.py::test_second_pdk_converges_through_same_loop`
   show a GF180 design closing through the same loop (deterministic). **Live closes landed
   2026-06-20** (Arc 2): `gf180_demo` on GF180MCU (ciel PDK `54435919abff…`, 177 inst) and
@@ -147,8 +147,8 @@ GF180 as the fallback PDK). Done via **PDK-as-data**, no per-PDK code forks (D-0
 ### 4c. Richer MCP surface — ✅ done (`feat/mcp-resources`)
 Expose run artifacts as MCP **resources** and broaden the agent-facing surface (`mcp_server.py`):
 - **Resources** (templates; the run-dir path is percent-encoded into one URI segment):
-  `tapewright://report/{path}` returns a run's Markdown report card (new
-  `report.report_card_markdown`, in-memory — no file write), `tapewright://gds-preview/{path}`
+  `mandalathread://report/{path}` returns a run's Markdown report card (new
+  `report.report_card_markdown`, in-memory — no file write), `mandalathread://gds-preview/{path}`
   returns the layout PNG (`image/png`).
 - **`compare_runs`** tool — typed metric delta between two run dirs (wraps `history.diff_runs`).
 - **`explain_violation`** MCP **prompt** — a structured brief (outcome, offending
@@ -175,7 +175,7 @@ Expose run artifacts as MCP **resources** and broaden the agent-facing surface (
 
 Record any architectural choices made along the way as ADRs in
 [`docs/decisions.md`](decisions.md), and bump the milestone status in
-[`tapewright-spec.md`](../tapewright-spec.md) §8 as phases complete.
+[`mandalathread-spec.md`](../mandalathread-spec.md) §8 as phases complete.
 
 ## After the roadmap
 

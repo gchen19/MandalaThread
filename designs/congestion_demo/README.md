@@ -10,7 +10,7 @@ design fits — rather than giving up.
 ## Run it
 
 ```bash
-.venv/bin/tapewright iterate designs/congestion_demo/config.yaml \
+.venv/bin/mandalathread iterate designs/congestion_demo/config.yaml \
   --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5
 ```
 
@@ -37,12 +37,12 @@ recipe and retries.
 
 ## How the pieces fit
 
-- `tapewright.models.FlowError` / `FlowErrorKind` — the abort taxonomy.
-- `tapewright.flow.classify_flow_error` — parses `error.log` (+ stderr tail) → `FlowError`.
-- `tapewright.patterns.FLOW_ERROR_RECIPES` / `match_flow_error_recipe` — maps recoverable
+- `mandalathread.models.FlowError` / `FlowErrorKind` — the abort taxonomy.
+- `mandalathread.flow.classify_flow_error` — parses `error.log` (+ stderr tail) → `FlowError`.
+- `mandalathread.patterns.FLOW_ERROR_RECIPES` / `match_flow_error_recipe` — maps recoverable
   kinds to a config fix (`placement_overflow` / `route_congestion` → lower `FP_CORE_UTIL`;
   `oom` / `tool_crash` / `unknown` → no recipe, escalate).
-- `tapewright.iterate` — applies the recipe to the live config and retries on a recoverable
+- `mandalathread.iterate` — applies the recipe to the live config and retries on a recoverable
   abort; escalates otherwise.
 
 The recovery + escalation behaviour is locked in deterministically by unit tests

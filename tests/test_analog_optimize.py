@@ -1,6 +1,6 @@
 """Tests for the analog Pareto optimizer (A-track A1) — deterministic, no ngspice."""
 
-from tapewright.analog.models import (
+from mandalathread.analog.models import (
     AnalogMeasurement,
     AnalogProvenance,
     AnalogResult,
@@ -8,7 +8,7 @@ from tapewright.analog.models import (
     Direction,
     MetricSpec,
 )
-from tapewright.analog.optimize import (
+from mandalathread.analog.optimize import (
     AnalogPoint,
     dominates,
     optimize_analog,

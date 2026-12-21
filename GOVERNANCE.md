@@ -1,12 +1,12 @@
-# TapeWright Governance
+# MandalaThread Governance
 
-This document describes how the TapeWright project is governed: who decides what,
+This document describes how the MandalaThread project is governed: who decides what,
 how decisions are made and recorded, and how roles change over time. It is
 intentionally lightweight for an early-stage project and will be revised (via the
 process below) as the community grows.
 
-TapeWright is part of the **Hephaestus** ecosystem (SilkRoute, DriftPin,
-TapeWright) and shares its conventions.
+MandalaThread is part of the **Hephaestus** ecosystem (SilkRoute, DriftPin,
+MandalaThread) and shares its conventions.
 
 ## Roles
 
@@ -44,7 +44,7 @@ maintainership.
 ## Scope guardrails (the project's "constitution")
 
 These are the load-bearing principles a governance change should not casually
-overturn — they define what TapeWright *is*:
+overturn — they define what MandalaThread *is*:
 
 - **Do not reinvent the engines.** Orchestrate, gate, and interpret the open
   flow; never re-implement Yosys/OpenROAD/Magic/KLayout/Netgen. (spec §1)

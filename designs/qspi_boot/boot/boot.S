@@ -23,7 +23,7 @@
  * AND a wrong source offset) so the wrong region is copied -> the banner is
  * garbled / the application faults; the boot test fails at the first wrong byte.
  *
- * Provenance: original to TapeWright.
+ * Provenance: original to MandalaThread.
  */
 
     .equ FLASH_BASE,  0x02000000

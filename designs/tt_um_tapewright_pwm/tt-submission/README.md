@@ -2,7 +2,7 @@
 
 This wires the **real Tiny Tapeout acceptance gate** for `tt_um_tapewright_pwm`.
 A Tiny Tapeout project is its own repo created from the official template, so this
-folder holds the pieces to drop in — TapeWright's monorepo root can't itself be a
+folder holds the pieces to drop in — MandalaThread's monorepo root can't itself be a
 TT project (its `.github/workflows/ci.yml` runs the *harness* test suite instead).
 
 ## What the gate does (`gds.yaml`)
@@ -57,7 +57,7 @@ staged in [`test/`](test/):
 - **`test/Makefile`** — Icarus-based, with the RTL and `GATES=yes` paths.
 
 The repo's local `../test/{test_pwm.py,Makefile}` stays as the Verilator-based
-harness for the TapeWright dev loop; only this `test/` folder goes to the TT repo.
+harness for the MandalaThread dev loop; only this `test/` folder goes to the TT repo.
 
 ## Remaining at submission time
 

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from tapewright import ingest
-from tapewright.patterns import classify
-from tapewright.models import OutcomeClass
+from mandalathread import ingest
+from mandalathread.patterns import classify
+from mandalathread.models import OutcomeClass
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

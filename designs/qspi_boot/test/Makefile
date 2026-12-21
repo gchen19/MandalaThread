@@ -4,7 +4,7 @@
 # (boot.hex, $readmemh'd in), which copies the application from the QSPI FLASH
 # model into the QSPI PSRAM model and jumps to it; the app prints a UART banner.
 # Run with Icarus in the sandbox (no nix needed at test time):
-#   PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus
+#   PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus
 #
 # MUTANT selects the single-fault variant:
 #   (clean)            : boot.hex bootloader + correct flash dummy cycles

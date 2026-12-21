@@ -1,6 +1,6 @@
 # RV32 core + privileged infrastructure — scoped work order (SoC Arc S-2 + S-6)
 
-**Status:** LOCAL DOD COMPLETE (iverilog lint clean; cocotb clean + all mutants pass via SIM=icarus; `tapewright verify` + `pytest -q` green — 268 passed, 5 skipped) · Signoff: **DRC 0 / antenna 0 / route-DRC 0 / XOR 0 / setup-WNS 0 ns** (LibreLane Classic, sky130A, 2026-06-20; 58354 inst, 28.9% util, DIE 1700×1700 ≈ **181 tiles** — flop RAM dominates, see Harden) · **Design dir:** designs/rv32_core/ · **Depends on:** S-1 (designs/qspi_mem fabric/memory-map precedent) · **Core:** PicoRV32 RV32IM (vendored, ISC; ADR D-015) · **Loop:** ralph
+**Status:** LOCAL DOD COMPLETE (iverilog lint clean; cocotb clean + all mutants pass via SIM=icarus; `mandalathread verify` + `pytest -q` green — 268 passed, 5 skipped) · Signoff: **DRC 0 / antenna 0 / route-DRC 0 / XOR 0 / setup-WNS 0 ns** (LibreLane Classic, sky130A, 2026-06-20; 58354 inst, 28.9% util, DIE 1700×1700 ≈ **181 tiles** — flop RAM dominates, see Harden) · **Design dir:** designs/rv32_core/ · **Depends on:** S-1 (designs/qspi_mem fabric/memory-map precedent) · **Core:** PicoRV32 RV32IM (vendored, ISC; ADR D-015) · **Loop:** ralph
 
 This is **SoC Arc S-2** (`docs/soc-roadmap.md`) — the RTOS enabler — with **Arc
 S-6** (low-power: clock gating + WFI) folded in, per the roadmap's suggested
@@ -70,13 +70,13 @@ nix-shell -p pkgsCross.riscv32-embedded.buildPackages.gcc \
 - [x] `src/*.v` implement the spec; lint clean (`iverilog -Wall -g2012`; one scoped
       `verilator lint_off LATCH` on the intentional ICG latch in `clkgate.v`).
 - [x] `test/test_rv32_core.py` covers the listed cases; **clean + all mutants pass**
-      (SIM=icarus); `tapewright verify` → pass.
+      (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top matches).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (268 passed, 5 skipped — no harness regression).
 
 *Signoff DoD (hardened in-session):*
-- [x] `tapewright harden` → clean signoff: **DRC 0** (magic + klayout), **route-DRC 0**,
+- [x] `mandalathread harden` → clean signoff: **DRC 0** (magic + klayout), **route-DRC 0**,
       **antenna 0** (nets/pins), **XOR 0**, **setup-WNS 0 ns** (positive slack all corners),
       **LVS clean** (netgen: 0 errors, 0 device/net/pin differences).
       *(Confirmed 2026-06-20 on the complete run `RUN_10-49-12` — the earlier foreground-timeout
@@ -130,7 +130,7 @@ Run with `FW={isa_test,timer_isr,uart_irq,two_irq,wfi_sleep}` and
 `SIM_BUILD`.
 
 ```bash
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/rv32_core/test SIM=icarus FW=isa_test
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/rv32_core/test SIM=icarus FW=isa_test
 make -C designs/rv32_core/test SIM=icarus FW=timer_isr
 make -C designs/rv32_core/test SIM=icarus FW=timer_isr MUTANT=MTVEC
 make -C designs/rv32_core/test SIM=icarus FW=uart_irq
@@ -172,17 +172,17 @@ make -C designs/rv32_core/test SIM=icarus FW=wfi_sleep MUTANT=GATE_INVERT
 - [x] `fw/` test programs + `start.S` trap stub + `link.ld` + `bin2hex.py`; build
       via nix riscv toolchain → commit `test/fw_hex/*.hex`.
 - [x] `test/test_rv32_core.py` + `test/Makefile` (FW/MUTANT flow).
-- [x] iverilog lint clean; cocotb clean + 4 mutants pass; `tapewright verify` pass.
-- [x] `tapewright harden` → clean signoff (DRC 0 / antenna 0 / route-DRC 0 / XOR 0 / WNS 0); tile-fit
+- [x] iverilog lint clean; cocotb clean + 4 mutants pass; `mandalathread verify` pass.
+- [x] `mandalathread harden` → clean signoff (DRC 0 / antenna 0 / route-DRC 0 / XOR 0 / WNS 0); tile-fit
       measured (~181 tiles). — _see Harden section_
 
 ## Harden (signoff)
 
 ```bash
 source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
-tapewright harden  designs/rv32_core/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/rv32_core --latest
-tapewright classify designs/rv32_core --latest
+mandalathread harden  designs/rv32_core/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/rv32_core --latest
+mandalathread classify designs/rv32_core --latest
 ```
 
 <!-- HARDEN_RESULTS -->

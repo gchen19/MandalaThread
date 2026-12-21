@@ -13,7 +13,7 @@
  * passed by the test/harden config; if empty the ROM resets to 0 (the core then
  * traps immediately — a deliberate, observable state).
  *
- * Provenance: original to TapeWright; mirrors the dp_ram pattern from
+ * Provenance: original to MandalaThread; mirrors the dp_ram pattern from
  * designs/rv32_core/src/dp_ram.v made read-only.
  */
 `default_nettype none

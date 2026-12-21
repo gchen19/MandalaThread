@@ -23,13 +23,13 @@ asserted in slave mode.
 
 *Local DoD (no hardware needed):*
 - [x] `src/tt_um_spi.v` implements the spec; lint clean (`iverilog -Wall -g2012`; `verilator --lint-only` DEFERRED: runner).
-- [x] `test/test_spi.py` covers the listed cases; all 4 pass (SIM=icarus); `tapewright verify` → pass.
+- [x] `test/test_spi.py` covers the listed cases; all 4 pass (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
 *Signoff DoD (hardened in-session, O-0 2026-06-20):*
-- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/spi/`
+- [x] `mandalathread harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/spi/`
 - [x] tile-fit: `fits_tt_tile` true at **1×1** (die 16000 µm² = 1 tile; 2601 inst, 33.4% util).
 
 *Component specifics:*
@@ -94,9 +94,9 @@ mode it reads `SCLK`/`MOSI`/`CS` and drives `MISO`, releasing it to high-Z the m
 - [x] `test/test_spi.py` + `test/Makefile` (copy PWM's Makefile, swap `TOPLEVEL`/`MODULE`/sources).
 - [x] Lint clean — `iverilog -Wall -g2012` (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
 - [x] cocotb: run the suite → `results.xml`; all 4 cases pass (SIM=icarus).
-- [x] `tapewright verify designs/spi/test/results.xml` → pass.
-- [x] `tapewright harden designs/spi/config.yaml` → clean signoff (O-0, 2026-06-20).
-- [x] tile-fit: `fits_tt_tile` true at 1×1 via `tapewright metrics`/`classify` (`clean`; DRC 0 / LVS pass / antenna 0).
+- [x] `mandalathread verify designs/spi/test/results.xml` → pass.
+- [x] `mandalathread harden designs/spi/config.yaml` → clean signoff (O-0, 2026-06-20).
+- [x] tile-fit: `fits_tt_tile` true at 1×1 via `mandalathread metrics`/`classify` (`clean`; DRC 0 / LVS pass / antenna 0).
 - [x] `README.md` + `docs/info.md` (TT-style how-it-works / how-to-test).
 
 ## Test plan

@@ -1,6 +1,6 @@
-from tapewright.flow import RunResult
-from tapewright.models import Area, Power, RunMetrics, Signoff, Timing
-from tapewright.optimize import (
+from mandalathread.flow import RunResult
+from mandalathread.models import Area, Power, RunMetrics, Signoff, Timing
+from mandalathread.optimize import (
     PPAPoint, dominates, optimize, pareto_front, sweep_configs,
 )
 

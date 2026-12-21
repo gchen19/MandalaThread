@@ -1,4 +1,4 @@
-# TapeWright — Roadmap Status Snapshot (2026-06-20)
+# MandalaThread — Roadmap Status Snapshot (2026-06-20)
 
 > Point-in-time status after the observability + SoC build-out. `main` @ clean,
 > `pytest` **278 passed / 5 skipped**, no open PRs, one (main) worktree.
@@ -24,7 +24,7 @@
 | O-5 | Congestion hotspots + DRC clustering (real GRT format validated) |
 | O-6 | CDC / reset-domain / X-prop lint |
 | O-7 | RTL↔netlist LEC with distinguishing counterexample |
-| O-8 | Loop self-observability: decision log + per-step runtime; `tapewright why` |
+| O-8 | Loop self-observability: decision log + per-step runtime; `mandalathread why` |
 
 ## SoC arcs (S-1 … S-6) — all ✅
 

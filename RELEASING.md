@@ -1,12 +1,12 @@
-# Releasing TapeWright
+# Releasing MandalaThread
 
-This document defines how TapeWright is versioned and released so that any tagged
+This document defines how MandalaThread is versioned and released so that any tagged
 release can be rebuilt and audited exactly. Releases are a maintainer
 responsibility (see [`GOVERNANCE.md`](GOVERNANCE.md)).
 
 ## Versioning
 
-- TapeWright follows [Semantic Versioning](https://semver.org/). It is currently
+- MandalaThread follows [Semantic Versioning](https://semver.org/). It is currently
   **pre-1.0** (`0.0.x`); while pre-1.0, minor/patch boundaries are best-effort and
   the public API may change.
 - The single source of truth for the version is `version` in
@@ -14,7 +14,7 @@ responsibility (see [`GOVERNANCE.md`](GOVERNANCE.md)).
 
 ## Reproducibility: what gets pinned
 
-TapeWright is a thin Python harness, but a *result* depends on the whole flow.
+MandalaThread is a thin Python harness, but a *result* depends on the whole flow.
 A reproducible release pins three layers:
 
 1. **The harness** — pure-Python, pinned by the git tag + `pyproject.toml`
@@ -44,8 +44,8 @@ reproduced. The harness already captures these in each run's typed provenance
 8. (Optional, once published to PyPI) build and upload:
    `python -m build && twine upload dist/*`.
 
-## What is *not* part of a TapeWright release
+## What is *not* part of a MandalaThread release
 
 The underlying engines, LibreLane, Tiny Tapeout tooling, and the PDKs are not
-redistributed by TapeWright (see `NOTICE`); they are pinned dependencies installed
+redistributed by MandalaThread (see `NOTICE`); they are pinned dependencies installed
 separately. Their versions are referenced, not bundled.

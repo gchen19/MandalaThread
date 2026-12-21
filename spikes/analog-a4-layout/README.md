@@ -1,6 +1,6 @@
 # Arc 4 / A4 — analog auto-layout: readiness finding (NO-GO, 2026-06-21)
 
-**Status: ⛔ open tools not ready for TapeWright's PDKs — documented finding (the
+**Status: ⛔ open tools not ready for MandalaThread's PDKs — documented finding (the
 #73-sanctioned alternative acceptance for A4).** A4 asked for *either* one auto-laid analog
 block passing DRC/LVS + post-layout re-sim, *or* "a written finding that the open tools aren't
 ready" (D-011, research-only / sandboxed). This is that finding. No code ships — the trusted
@@ -23,7 +23,7 @@ shipped PDKs, and example circuits. (Both repos are reachable and cloneable.)
 
 ## The decisive blocker (architectural, not a build flake)
 
-**Neither tool can target any TapeWright-validated open PDK.** Both ship only **mock** PDKs
+**Neither tool can target any MandalaThread-validated open PDK.** Both ship only **mock** PDKs
 ("based on published data in the literature", per ALIGN's `pdks/README.md`) — abstract
 45 nm/65 nm/FinFET grids, not silicon-real processes. There is **no upstream sky130, GF180, or
 IHP SG13G2 abstraction.**
@@ -45,7 +45,7 @@ be trusted.
 
 ## Decision
 
-**A4 closes NO-GO on a readiness finding** (ADR **D-019**). TapeWright keeps **human/assisted
+**A4 closes NO-GO on a readiness finding** (ADR **D-019**). MandalaThread keeps **human/assisted
 analog layout** as the trusted default; the A1 sim-driven sizing loop + A3 mixed-signal LVS
 (both live) remain the assist surface. The A1 re-sim loop and the `analog/lvs.py` Netgen oracle
 are already the gate A4 *would* reuse — so the day an open analog-APR tool gains a real

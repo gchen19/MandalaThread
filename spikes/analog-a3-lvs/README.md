@@ -7,7 +7,7 @@ that mixes digital standard cells and an analog macro, and ingest its report int
 
 ## What it shows
 
-`tapewright.analog.lvs` reuses the harness's raw-text→typed-model discipline for a *non-sim*
+`mandalathread.analog.lvs` reuses the harness's raw-text→typed-model discipline for a *non-sim*
 signoff: `NetgenLvsRunner` runs `netgen -batch lvs` (wrapped in `nix-shell`, since Netgen
 ships in the LibreLane env) and `parse_netgen` ingests the report. The demo block
 (`mixed_signal.spice`, top `msblock`) is a two-inverter digital buffer **plus a 5T OTA
@@ -38,4 +38,4 @@ reports + a stubbed runner); this demo is the live proof.
 - `run_lvs.py` — runs Netgen LVS clean (vs a copy) + bugged, prints typed `LvsResult`s.
 - `result.json` — captured typed results (evidence).
 
-See `src/tapewright/analog/lvs.py` and `docs/decisions.md` D-011.
+See `src/mandalathread/analog/lvs.py` and `docs/decisions.md` D-011.

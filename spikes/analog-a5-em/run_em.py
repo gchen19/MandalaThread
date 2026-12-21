@@ -2,7 +2,7 @@
 """A5 / RF-EM spike (D-011) — drive one openEMS solve and ingest it as a typed RFResult.
 
 Runs the openEMS FDTD microstrip solve (``msl_ihp.m`` via Octave, the interface the nixpkgs
-``openems`` package ships) through :class:`tapewright.analog.rf.EmRunner`, then signs the
+``openems`` package ships) through :class:`mandalathread.analog.rf.EmRunner`, then signs the
 result off against a written RF spec — the EM analogue of how ``spikes/analog-a3-lvs`` drives
 Netgen through ``NetgenLvsRunner``. Sandboxed / best-effort per D-011: the EM number is
 believed only via the typed spec signoff, never auto-trusted.
@@ -15,8 +15,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tapewright.analog.models import AnalogSpec, Direction, MetricSpec
-from tapewright.analog.rf import EmRunner, ingest_touchstone
+from mandalathread.analog.models import AnalogSpec, Direction, MetricSpec
+from mandalathread.analog.rf import EmRunner, ingest_touchstone
 
 HERE = Path(__file__).resolve().parent
 

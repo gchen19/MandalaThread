@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_spi (yaml_version 6, flat pinout map).
 project:
-  title: "TapeWright SPI"
+  title: "MandalaThread SPI"
   author: "George C"
   discord: ""
   description: "Runtime-configurable 8-bit SPI, master + slave, all 4 CPOL/CPHA modes"

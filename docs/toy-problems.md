@@ -1,7 +1,7 @@
 # Toy Problems, Peripherals, RISC-V, and ADC — capability backlog
 
 **Status:** review draft (2026-06-15). A menu of candidate next designs, ranked by what
-each one *teaches the harness*, not by how hard the RTL is. TapeWright already drives the
+each one *teaches the harness*, not by how hard the RTL is. MandalaThread already drives the
 digital flow to clean signoff; the value of a new design is the **flow capability it
 forces** (tristate/bidir, multi-clock, macros, multi-tile, real firmware in sim).
 
@@ -19,7 +19,7 @@ SRAM **macro** integration, **multi-tile** floorplans, and **real firmware** run
 
 ## Peripherals catalogue
 
-All of these are pure standard-cell digital — TapeWright can harden them **today**, no new
+All of these are pure standard-cell digital — MandalaThread can harden them **today**, no new
 flow features required except where noted. They're ranked roughly by harness value.
 
 | Peripheral | Fits | New thing it exercises | Notes |
@@ -51,16 +51,16 @@ known-good core, not designing a CPU.
 **The real difficulty is memory + I/O, not logic.** A CPU needs instruction/data memory, and
 SKY130 **SRAM macros are the single biggest untested gap** (everything so far is
 standard-cell-only). SERV is the gentle on-ramp precisely because it avoids on-chip SRAM.
-The jump to Ibex is where TapeWright earns a new capability (macro integration), so treat
+The jump to Ibex is where MandalaThread earns a new capability (macro integration), so treat
 that as its own arc.
 
-**Recommendation:** SERV as the flagship "TapeWright drives a RISC-V CPU to GDS" headline;
+**Recommendation:** SERV as the flagship "MandalaThread drives a RISC-V CPU to GDS" headline;
 it gives the RISC-V story without forcing the macro problem. Tackle SRAM macros as a
 deliberate, separate step when committing to a serious core.
 
 ## ADC — yes, with a precise boundary
 
-The honest answer has two halves, because TapeWright wraps the **digital** flow
+The honest answer has two halves, because MandalaThread wraps the **digital** flow
 (LibreLane/OpenROAD), and an ADC is fundamentally analog.
 
 ### ✅ What *is* doable in the pure digital flow today
@@ -79,17 +79,17 @@ and the only analog is a few **off-chip passives**:
   decimator from the peripherals table — the work composes.
 
 This is a well-known Tiny-Tapeout-friendly trick. Resolution/bandwidth are modest (≈8–10
-bits, low-kHz), but it is a **real ADC** and TapeWright can harden it **right now** — to the
+bits, low-kHz), but it is a **real ADC** and MandalaThread can harden it **right now** — to the
 flow it's just logic. It also produces a great demo: a CPU (SERV) reading a sensor through
 an ADC the harness built, all in the digital flow.
 
-### ❌ What is *out of scope* for TapeWright's current flow
+### ❌ What is *out of scope* for MandalaThread's current flow
 
 A **true on-chip analog ADC** — SAR, pipelined, or a delta-sigma with an *on-chip*
 comparator/integrator — needs transistor-level analog design (xschem/magic, analog
 extraction/LVS). Tiny Tapeout *does* offer a separate **analog flow** (analog tiles with a
 handful of routed analog pins) for this, but that is a **different toolchain**, not
-LibreLane/OpenROAD, so it sits outside what TapeWright drives today. Supporting it would be a
+LibreLane/OpenROAD, so it sits outside what MandalaThread drives today. Supporting it would be a
 distinct "analog/mixed-signal" capability arc, not an extension of the digital loop.
 
 **Bottom line on ADC:** "Can we do an ADC?" → **Yes — a delta-sigma ADC with external RC,

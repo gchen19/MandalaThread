@@ -7,6 +7,6 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # -b: batch; the .control block drives the analysis + meas; stdout is piped to the
-# typed-ingest parser, exactly mirroring how `tapewright.flow` captures LibreLane.
+# typed-ingest parser, exactly mirroring how `mandalathread.flow` captures LibreLane.
 nix shell nixpkgs#ngspice --command ngspice -b "$here/rc_lowpass.spice" \
   | python3 "$here/parse_measure.py"

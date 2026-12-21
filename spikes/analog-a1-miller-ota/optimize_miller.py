@@ -20,9 +20,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from tapewright.analog.flow import SpiceRunner  # noqa: E402
-from tapewright.analog.models import AnalogSpec, Direction, MetricSpec  # noqa: E402
-from tapewright.analog.optimize import optimize_analog  # noqa: E402
+from mandalathread.analog.flow import SpiceRunner  # noqa: E402
+from mandalathread.analog.models import AnalogSpec, Direction, MetricSpec  # noqa: E402
+from mandalathread.analog.optimize import optimize_analog  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = (HERE / "miller_ota.spice.tmpl").read_text()

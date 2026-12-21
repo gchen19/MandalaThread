@@ -1,21 +1,21 @@
-# Contributing to TapeWright
+# Contributing to MandalaThread
 
-Thanks for your interest in TapeWright — an agent/MCP harness over the open
+Thanks for your interest in MandalaThread — an agent/MCP harness over the open
 digital ASIC flow (LibreLane / OpenROAD). This guide covers how to set up, the
 contribution workflow, and the legal sign-off we require.
 
-TapeWright is part of the **Hephaestus** ecosystem (alongside SilkRoute and
+MandalaThread is part of the **Hephaestus** ecosystem (alongside SilkRoute and
 DriftPin) and follows the same lightweight, ADR-driven process.
 
 ## Ground rules
 
-- **Do not reinvent the engines.** TapeWright's value is *judgment and
+- **Do not reinvent the engines.** MandalaThread's value is *judgment and
   interpretation* on top of the flow, not re-implementing Yosys/OpenROAD/Magic.
   If a change starts shelling out to a tool and regex-parsing stdout, stop —
   there is almost certainly a structured surface (LibreLane metrics JSON,
-  OpenROAD METRICS 2.1, cocotb JUnit) to use instead. See `tapewright-spec.md` §1.
+  OpenROAD METRICS 2.1, cocotb JUnit) to use instead. See `mandalathread-spec.md` §1.
 - **Recipes stay conservative and auditable.** New entries in the
-  `tapewright.patterns` fix-recipe table must pair a typed detector with a
+  `mandalathread.patterns` fix-recipe table must pair a typed detector with a
   config-mutation proposer, cite the real LibreLane variables they touch, and
   default to `auto=False` (escalate to judgment) when the fix is a PPA tradeoff.
 - **Decisions are recorded.** Anything architectural or version/date-sensitive
@@ -37,8 +37,8 @@ To exercise the live flow / iterate loop you also need the LibreLane toolchain
 (LibreLane 3.0.4 via nix-eda + SKY130A via ciel) — see `docs/m0-setup.md`. Then:
 
 ```bash
-.venv/bin/tapewright harden  <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-.venv/bin/tapewright iterate <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+.venv/bin/mandalathread harden  <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+.venv/bin/mandalathread iterate <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
 ```
 
 ## Contribution workflow
@@ -73,7 +73,7 @@ Signed-off-by: Your Name <your.email@example.com>
 
 ## Contributor License Agreement (CLA) — required before merge
 
-In addition to the per-commit DCO, TapeWright requires a one-time **Contributor
+In addition to the per-commit DCO, MandalaThread requires a one-time **Contributor
 License Agreement** before your first contribution is merged, so the project can
 relicense/defend the aggregate work if needed. See [`CLA.md`](CLA.md) for the
 agreement text and how to sign. For most individual contributors this is a quick,

@@ -3,13 +3,13 @@
 **Status: ✅ A0 pipeline proven (2026-06-20).** This is the *throwaway spike* that opens
 backlog **Arc 4** (analog / IHP SG13G2 BiCMOS) and is the concrete first step D-011 calls
 for: *"wrap one headless ngspice run … ingest its output into a typed result"* before any
-larger analog build. It is **not** a TapeWright design and nothing here ships in the
+larger analog build. It is **not** a MandalaThread design and nothing here ships in the
 package — when D-011 is ratified, the A1 build re-implements the parser as real
-`src/tapewright/analog/` modules.
+`src/mandalathread/analog/` modules.
 
 ## What it shows
 
-TapeWright's core discipline is **raw tool text → typed model → JSON** (`tapewright.ingest`
+MandalaThread's core discipline is **raw tool text → typed model → JSON** (`mandalathread.ingest`
 for LibreLane). A0 proves that same discipline transfers to the analog SPICE flow:
 
 ```

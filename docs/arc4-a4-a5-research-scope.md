@@ -1,12 +1,12 @@
 # Arc 4 A4 / A5 — analog auto-layout + RF/EM (research-only) — scoping
 
-**Status:** COMPLETE (2026-06-21) · **A5 DONE** (`src/tapewright/analog/rf.py` +
+**Status:** COMPLETE (2026-06-21) · **A5 DONE** (`src/mandalathread/analog/rf.py` +
 `spikes/analog-a5-em/`, live openEMS run); **A4 closed NO-GO** on a readiness finding (ADR D-019,
 `spikes/analog-a4-layout/`) — both A-track research items resolved, **#73 closeable** · governed by
 **D-011**
 (assist-only, sandboxed, re-sim/LVS-gated; A4/A5 are explicitly *best-effort research, never
 trusted defaults*). Prerequisite strong-fit tracks **A1** (sizing/corners/optimize) and **A3**
-(mixed-signal LVS) are **done** and live in `src/tapewright/analog/`.
+(mixed-signal LVS) are **done** and live in `src/mandalathread/analog/`.
 
 This document reviews what #73 scopes, fixes the next concrete steps, names the expected
 outputs, and defines a toy problem per track that confirms the tools work for their intended
@@ -33,7 +33,7 @@ existing A1 re-sim loop and A3 LVS oracle confirm it.
 ### Why these are spikes, not features
 Both are speculative scope-expansion. The committed analog value (sim-driven sizing + signoff +
 mixed-signal LVS) already shipped. A4/A5 answer a *strategic* question — "is there a credible open
-path to analog layout / RF on TapeWright's terms?" — not a product requirement. Scope each as a
+path to analog layout / RF on MandalaThread's terms?" — not a product requirement. Scope each as a
 **time-boxed evaluation** whose first-class deliverable is a decision, with working code as the
 evidence.
 
@@ -88,7 +88,7 @@ ngspice `flow`→`ingest`→`models` path, for the frequency domain.
    matching-network synthesis). Record as an ADR amendment to D-011 or a new ADR (e.g. **D-016**).
 
 ### 3.3 Expected outputs
-- **Code:** `src/tapewright/analog/rf.py` — `RFResult`/`NetworkMetrics`, `parse_touchstone`,
+- **Code:** `src/mandalathread/analog/rf.py` — `RFResult`/`NetworkMetrics`, `parse_touchstone`,
   `EmRunner`; exported from `analog/__init__.py`. RF specs reuse the existing `AnalogSpec` oracle.
 - **Tests:** `tests/test_analog_rf.py` — touchstone parse + FoM derivation, **scikit-rf-free and
   openEMS-free** (captured `.s2p` fixtures; stubbed runner), matching the existing CI discipline.
@@ -139,7 +139,7 @@ human/assisted layout.
    (→ documented negative finding). Either is an acceptable close.
 
 ### 4.3 Expected outputs
-- **Either** `src/tapewright/analog/layout.py` — a sandboxed `LayoutPlugin` wrapping ALIGN/MAGICAL
+- **Either** `src/mandalathread/analog/layout.py` — a sandboxed `LayoutPlugin` wrapping ALIGN/MAGICAL
   whose output is *only* returned alongside the DRC/LVS/re-sim verdict (never a trusted default),
   plus `spikes/analog-a4-layout/` with one auto-laid cell that clears the gate;
 - **or** a written **readiness finding** in `docs/mixed-signal-analog-rf.md` / `docs/decisions.md`
@@ -164,7 +164,7 @@ cleared a genuine analog-matching cell. If it can't even be stood up, that's the
 - **Opt-in & sandboxed.** A4/A5 live behind explicit entry points; they never run in, or alter, the
   digital or A1/A3 default paths.
 - **Always re-sim / LVS gated.** No EM or layout output is believed until the existing A1 re-sim
-  loop and/or A3 LVS oracle confirm it. TapeWright never *claims* to auto-lay-out or auto-close
+  loop and/or A3 LVS oracle confirm it. MandalaThread never *claims* to auto-lay-out or auto-close
   analog/RF.
 - **PDK honesty (D-010).** Any IHP-specific result carries the `validated_pdks` caveat; an EM/layout
   pass on one geometry is not a general guarantee.
@@ -210,5 +210,5 @@ cleared a genuine analog-matching cell. If it can't even be stood up, that's the
   `analog/lvs.py`. OpenVAF compiled `.osdi` at `~/.local/bin` for IHP PSP-103 MOS re-sim.
 - **ALIGN / MAGICAL:** not installed; the first A4 step is the readiness probe (§4.2.1).
 
-See `src/tapewright/analog/`, `docs/mixed-signal-analog-rf.md` (§5c/§5d, §6 phasing), and
+See `src/mandalathread/analog/`, `docs/mixed-signal-analog-rf.md` (§5c/§5d, §6 phasing), and
 `docs/decisions.md` **D-011** for the governing posture.

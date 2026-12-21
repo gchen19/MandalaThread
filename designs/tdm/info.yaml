@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_tdm (yaml_version 6, flat pinout).
 project:
-  title: "TapeWright TDM framer"
+  title: "MandalaThread TDM framer"
   author: "George C"
   discord: ""
   description: "Parameterized N-slot TDM serial framer/deframer; BCLK/FSYNC divided from clk"

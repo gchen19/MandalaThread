@@ -19,13 +19,13 @@ import json
 import math
 from pathlib import Path
 
-from tapewright.models import RunMetrics, Timing, TimingPath
-from tapewright.patterns import (
+from mandalathread.models import RunMetrics, Timing, TimingPath
+from mandalathread.patterns import (
     _path_aware_setup_fix,
     fix_targets_worst_path,
     match_recipes,
 )
-from tapewright.timing_paths import (
+from mandalathread.timing_paths import (
     parse_failing_paths,
     parse_failing_paths_file,
     parse_paths,
@@ -84,7 +84,7 @@ def test_duplicate_path_prints_deduped() -> None:
 # --- ingestion plumbs failing paths onto the model -------------------------
 def test_ingest_run_populates_failing_paths(tmp_path: Path) -> None:
     """ingest_run finds report_checks under a run dir and fills failing_paths."""
-    from tapewright import ingest
+    from mandalathread import ingest
 
     run = tmp_path / "RUN_x"
     (run / "final").mkdir(parents=True)
@@ -103,7 +103,7 @@ def test_ingest_run_populates_failing_paths(tmp_path: Path) -> None:
 
 
 def test_ingest_clean_run_has_no_failing_paths(tmp_path: Path) -> None:
-    from tapewright import ingest
+    from mandalathread import ingest
 
     run = tmp_path / "RUN_clean"
     (run / "final").mkdir(parents=True)
@@ -159,7 +159,7 @@ def test_path_aware_recipe_silent_without_path_detail() -> None:
 
 def test_report_card_renders_failing_paths() -> None:
     """The report card surfaces the failing-paths section for the mutant."""
-    from tapewright.report import _timing_section
+    from mandalathread.report import _timing_section
 
     rm = _mutant_metrics()
     section = _timing_section(rm)

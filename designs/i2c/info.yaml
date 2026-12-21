@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_i2c (yaml_version 6, flat pinout map).
 project:
-  title: "TapeWright I2C"
+  title: "MandalaThread I2C"
   author: "George C"
   discord: ""
   description: "7-bit I2C, master + slave, true open-drain SDA/SCL on uio pins"

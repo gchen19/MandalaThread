@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from tapewright.models import Violation
-from tapewright.spatial import (
+from mandalathread.models import Violation
+from mandalathread.spatial import (
     cluster_violations,
     congestion_total_overflow,
     parse_congestion_report,
@@ -180,8 +180,8 @@ def test_drc_cluster_non_coordinate_location_uses_raw_token():
 # Integration: report card + explain prompt surface the localization
 # --------------------------------------------------------------------------
 def test_report_section_renders_clusters_and_is_silent_when_clean():
-    from tapewright.models import RunMetrics, Signoff
-    from tapewright.report import _congestion_section
+    from mandalathread.models import RunMetrics, Signoff
+    from mandalathread.report import _congestion_section
 
     clean = RunMetrics()
     assert _congestion_section(clean) == ""  # no noise on a clean run
@@ -195,8 +195,8 @@ def test_report_section_renders_clusters_and_is_silent_when_clean():
 
 
 def test_report_section_renders_congestion_hotspots():
-    from tapewright.models import Routing, RunMetrics
-    from tapewright.report import _congestion_section
+    from mandalathread.models import Routing, RunMetrics
+    from mandalathread.report import _congestion_section
 
     hotspots = parse_congestion_report(CONG / "congestion_demo_congested.rpt")
     rm = RunMetrics(routing=Routing(hotspots=hotspots))
@@ -207,9 +207,9 @@ def test_report_section_renders_congestion_hotspots():
 
 def test_explain_prompt_includes_clusters(tmp_path):
     """build_violation_explanation surfaces DRC clusters + congestion hotspots."""
-    pytest.importorskip("tapewright.mcp_server")
-    from tapewright import mcp_server
-    from tapewright.models import (
+    pytest.importorskip("mandalathread.mcp_server")
+    from mandalathread import mcp_server
+    from mandalathread.models import (
         Routing,
         RunMetrics,
         Signoff,
@@ -223,7 +223,7 @@ def test_explain_prompt_includes_clusters(tmp_path):
         routing=Routing(hotspots=hotspots),
     )
     # Drive the pure builder by monkeypatching ingest to return our rm.
-    import tapewright.mcp_server as m
+    import mandalathread.mcp_server as m
 
     orig = m.ingest.ingest_run
     m.ingest.ingest_run = lambda *a, **k: rm
@@ -243,8 +243,8 @@ def test_explain_prompt_includes_clusters(tmp_path):
 # Recipe sub-gate: the hotspot-aware recipe fires on real overflow only
 # --------------------------------------------------------------------------
 def test_hotspot_recipe_fires_on_overflow_not_on_clean():
-    from tapewright.models import Provenance, Routing, RunMetrics
-    from tapewright.patterns import RECIPES
+    from mandalathread.models import Provenance, Routing, RunMetrics
+    from mandalathread.patterns import RECIPES
 
     by_name = {r.name: r for r in RECIPES}
     recipe = by_name["congestion_hotspot_relief"]

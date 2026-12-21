@@ -1,12 +1,12 @@
 """Tests for analog corner / Monte-Carlo fan-out (A-track A1) — deterministic, no ngspice."""
 
-from tapewright.analog.corners import (
+from mandalathread.analog.corners import (
     make_corner_run_fn,
     run_corners,
     worst_case_result,
 )
-from tapewright.analog.loop import size_analog
-from tapewright.analog.models import (
+from mandalathread.analog.loop import size_analog
+from mandalathread.analog.models import (
     AnalogMeasurement,
     AnalogProvenance,
     AnalogResult,
@@ -14,7 +14,7 @@ from tapewright.analog.models import (
     Direction,
     MetricSpec,
 )
-from tapewright.analog.models import worst_case as worst_case_checks
+from mandalathread.analog.models import worst_case as worst_case_checks
 
 SPEC = AnalogSpec(
     name="ota",

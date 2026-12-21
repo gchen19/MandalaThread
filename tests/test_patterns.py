@@ -1,5 +1,5 @@
-from tapewright.models import Area, FlowErrorKind, Provenance, RunMetrics, Signoff, Timing
-from tapewright.patterns import (
+from mandalathread.models import Area, FlowErrorKind, Provenance, RunMetrics, Signoff, Timing
+from mandalathread.patterns import (
     OutcomeClass,
     classify,
     match_flow_error_recipe,
@@ -93,7 +93,7 @@ def test_unrecoverable_flow_errors_have_no_recipe():
 import json as _json
 from pathlib import Path as _Path
 
-from tapewright import ingest as _ingest
+from mandalathread import ingest as _ingest
 
 _FIX = _Path(__file__).parent / "fixtures"
 

@@ -1,5 +1,5 @@
-from tapewright.judgment import Candidate, JudgmentContext, build_context, heuristic_judge
-from tapewright.models import Area, RunMetrics, Signoff, Timing
+from mandalathread.judgment import Candidate, JudgmentContext, build_context, heuristic_judge
+from mandalathread.models import Area, RunMetrics, Signoff, Timing
 
 
 def _large_setup() -> RunMetrics:

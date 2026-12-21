@@ -1,5 +1,5 @@
 % A5 / RF-EM spike (D-011) — one openEMS FDTD solve of a microstrip line ->
-% S-parameters -> Touchstone, so TapeWright's analog.rf ingest has a *real* EM
+% S-parameters -> Touchstone, so MandalaThread's analog.rf ingest has a *real* EM
 % result to type. Headless Octave; uses the openEMS interface shipped in the
 % nixpkgs `openems` package (no Python bindings there).
 %

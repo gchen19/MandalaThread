@@ -22,9 +22,9 @@ the bootloader (`boot/boot.S`) and the application (`fw/hello.c`) are new.
 **Run (sim, no nix needed):**
 
 ```bash
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus               # clean boot
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTANT=BOOT_COPY
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTANT=QSPI_TIMING
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus               # clean boot
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTANT=BOOT_COPY
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/qspi_boot/test SIM=icarus MUTANT=QSPI_TIMING
 ```
 
 **Rebuild the boot artifacts** (only when the bootloader/app sources change; needs

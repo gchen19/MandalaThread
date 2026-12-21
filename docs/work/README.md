@@ -83,12 +83,12 @@ slave, QSPI) drive `uio_oe` dynamically** — that is the capability being exerc
 # lint (fast, local, no nix):
 nix-shell ~/librelane -p verilator --run 'verilator --lint-only -Wall designs/<slug>/src/<top>.v'
 # cocotb (local, needs nix's verilator+cocotb):
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/<slug>/test SIM=verilator'
-.venv/bin/tapewright verify designs/<slug>/test/results.xml          # JUnit -> typed pass/fail
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/<slug>/test SIM=verilator'
+.venv/bin/mandalathread verify designs/<slug>/test/results.xml          # JUnit -> typed pass/fail
 # harden + introspect (the slow ~3 min signoff step; runner-friendly):
-.venv/bin/tapewright harden  designs/<slug>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-.venv/bin/tapewright metrics  designs/<slug> --latest
-.venv/bin/tapewright classify designs/<slug> --latest
+.venv/bin/mandalathread harden  designs/<slug>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+.venv/bin/mandalathread metrics  designs/<slug> --latest
+.venv/bin/mandalathread classify designs/<slug> --latest
 # harness regression (always must stay green):
 .venv/bin/pytest -q
 ```
@@ -97,22 +97,22 @@ cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/<slug>/test SIM=
 
 *Local DoD — a session can finish these without dedicated hardware:*
 - [ ] `src/<top>.v` implements the spec; `verilator --lint-only -Wall` clean.
-- [ ] `test/test_<slug>.py` covers the listed cases; all pass; `tapewright verify` → pass.
+- [ ] `test/test_<slug>.py` covers the listed cases; all pass; `mandalathread verify` → pass.
 - [ ] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
 - [ ] `README.md` + `docs/info.md` written.
 - [ ] `.venv/bin/pytest -q` still green (no harness regression).
 
 *Signoff DoD — may defer to the self-hosted runner:*
-- [ ] `tapewright harden` → clean signoff: DRC 0, LVS pass, antenna 0.
-- [ ] tile-fit: `tapewright`'s `fits_tt_tile` true at the declared tile count.
+- [ ] `mandalathread harden` → clean signoff: DRC 0, LVS pass, antenna 0.
+- [ ] tile-fit: `mandalathread`'s `fits_tt_tile` true at the declared tile count.
 
 *Multi-clock / async-reset DoD — additional, for any design with a second clock
 domain or an open-drain/async-reset path (`i2c`, `i2s`, `tdm`; observability arc O-6):*
-- [ ] `tapewright cdc --netlist <captured.json>` is **silent** (zero findings) — every
+- [ ] `mandalathread cdc --netlist <captured.json>` is **silent** (zero findings) — every
       clock-domain crossing goes through a 2-FF synchronizer and every state register
       has a reset path. The check is structural over a captured yosys netlist (the
       generic-FF `write_json`), so it runs on CI where yosys is not on PATH; regenerate
-      the netlist in-session via `tapewright.cdc.netlist_from_verilog` when yosys is
+      the netlist in-session via `mandalathread.cdc.netlist_from_verilog` when yosys is
       available. Any `CdcFinding` is a silent metastability / reset-init bug — fix the
       RTL (add the synchronizer / the reset branch), don't suppress the finding.
 
@@ -132,12 +132,12 @@ co-simulation** gate on top of the cocotb suite:
   model with **no** divergence; one single-fault mutant per numeric failure class
   (wrong decimation factor, 1-LSB rounding, missing saturation) is caught **and
   localized** to its first-divergence sample + error magnitude via
-  `tapewright.verify.diff_streams` → typed `CosimResult`. Localization (the exact
+  `mandalathread.verify.diff_streams` → typed `CosimResult`. Localization (the exact
   sample) is part of the gate — "it diverged" is too weak.
 
 `pdm_cic` and `ds_adc` are the reference implementations of this pattern
 (`tests/test_cosim.py`).
 
 **Non-negotiables for every order:** permissive licenses only (note provenance for any
-vendored RTL); no changes to `src/tapewright/` unless the order explicitly calls for harness
+vendored RTL); no changes to `src/mandalathread/` unless the order explicitly calls for harness
 work; keep `tt_um_*` naming and `yaml_version: 6`; convert any relative dates to absolute.

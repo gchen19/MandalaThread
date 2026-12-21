@@ -1,9 +1,9 @@
-TapeWright
-Copyright 2026 The TapeWright Authors
+MandalaThread
+Copyright 2026 The MandalaThread Authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-TapeWright is an agent/MCP harness that *orchestrates* the open-source digital
+MandalaThread is an agent/MCP harness that *orchestrates* the open-source digital
 ASIC flow. It does not bundle, redistribute, or modify the underlying engines —
 Yosys, OpenROAD, Magic, KLayout, Netgen, OpenSTA — nor the LibreLane flow,
 Tiny Tapeout tooling, or the open PDKs (SKY130, IHP SG13G2, GF180MCU). Those are

@@ -1,5 +1,5 @@
-from tapewright.analog import ingest
-from tapewright.analog.models import AnalogSpec, Direction, MetricSpec
+from mandalathread.analog import ingest
+from mandalathread.analog.models import AnalogSpec, Direction, MetricSpec
 
 # Real-shape ngspice -b output: meas echoes a value, print echoes it again; a `when`
 # target that isn't found prints "= failed".

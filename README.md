@@ -1,8 +1,8 @@
-# TapeWright
+# MandalaThread
 
 **An agent/MCP harness over the open digital ASIC flow (LibreLane / OpenROAD).**
 
-TapeWright is a thin *judgment and interpretation* layer on top of the open-source
+MandalaThread is a thin *judgment and interpretation* layer on top of the open-source
 RTL-to-GDSII flow. It does **not** re-implement the engines (Yosys, OpenROAD,
 Magic, KLayout, Netgen). It adds the two things the raw flow lacks for an AI agent:
 
@@ -10,7 +10,7 @@ Magic, KLayout, Netgen). It adds the two things the raw flow lacks for an AI age
 2. a closed **iterate loop** — read a violation/metric, mutate config, re-run.
 
 Third project in the Hephaestus ecosystem, alongside **SilkRoute** (KiCad MCP) and
-**DriftPin** (FreeCAD MCP). See [`tapewright-spec.md`](tapewright-spec.md) for the
+**DriftPin** (FreeCAD MCP). See [`mandalathread-spec.md`](mandalathread-spec.md) for the
 full brief and [`docs/`](docs/) for the ecosystem assessment, decisions, and setup.
 
 ## Status (2026-06-21)
@@ -47,14 +47,14 @@ real firmware in sim, and macro placement.
   per trajectory (`report.py`); typed **flow-error recovery** (a placement-overflow abort now
   relaxes `FP_CORE_UTIL` and retries instead of dying); a **regression guard** that reverts any
   fix that worsens a guarded metric (`guard.py`); and **persistent run history** (`history.py`)
-  backing `tapewright diff <runA> <runB>`.
+  backing `mandalathread diff <runA> <runB>`.
 - ✅ **P2 — the judgment layer.** `NEEDS_JUDGMENT` is no longer a dead end: on escalation the
   loop assembles a structured context pack and asks an LLM (via MCP `propose_judgment`) — or a
   headless heuristic fallback — for **one bounded, guard-checked config change** (`judgment.py`).
 - ✅ **P3 — optimize, not just close.** Past first-clean, an **optimize mode** sweeps clean
   configs and tracks a **Pareto frontier** across PPA axes (`optimize.py`); the **verification
   gate** (cocotb) is wired into `iterate` so a failing testbench is caught before harden.
-- ✅ **P4 — breadth & productization.** `tapewright tt-submit` **scaffolds a Tiny Tapeout
+- ✅ **P4 — breadth & productization.** `mandalathread tt-submit` **scaffolds a Tiny Tapeout
   submission repo** (`ttsubmit.py`); **multi-PDK as data** (`pdk.py`) adds GF180MCU and IHP
   SG13G2 profiles with per-PDK recipe-validation caveats (D-010); and a **richer MCP surface**
   exposes run artifacts as resources plus `compare_runs` and an `explain_violation` prompt.
@@ -74,7 +74,7 @@ real firmware in sim, and macro placement.
   physical shuttle remains (issue #59).
 - ✅ **Arc 4 — analog / mixed-signal assist track.** **ADR D-011 ratified** (opt-in *assist*,
   never auto-layout). The strong-fit tracks shipped, **live on real IHP models**: a sim-driven
-  **sizing flow** (`src/tapewright/analog/` — the analog mirror of the digital quartet:
+  **sizing flow** (`src/mandalathread/analog/` — the analog mirror of the digital quartet:
   models/ingest/flow/sizing/loop/corners/optimize) proven on a real SiGe **HBT** (VBIC), a
   PSP-103 **5T OTA** (OpenVAF→OSDI), and a two-stage **Miller OTA** (phase-margin compensation +
   a UGBW-vs-PM Pareto frontier); plus **mixed-signal Netgen LVS** (`analog/lvs.py`). Research-only
@@ -95,24 +95,24 @@ simulator-free). Designs: the first-silicon target
 
 | Module | Responsibility |
 |---|---|
-| `tapewright.models` | Typed metrics/signoff/provenance dataclasses (spec §4) |
-| `tapewright.ingest` | Parse LibreLane `metrics.json` / `resolved.json` → typed model |
-| `tapewright.config` | Config-as-data: load / **pure** mutate / diff / write |
-| `tapewright.patterns` | Violation-class → conservative fix-recipe table; outcome classifier |
-| `tapewright.iterate` | The closed loop: run → classify → fix → re-run → stop |
-| `tapewright.flow` | LibreLane flow wrapper → structured `RunResult` (nix-shell or in-env) |
-| `tapewright.verify` | cocotb JUnit `results.xml` → typed pass/fail (M0.5 on-ramp) |
-| `tapewright.tiles` | Tiny Tapeout tile-fit checks (spec §6 DoD #5) |
-| `tapewright.steps` | Custom LibreLane Steps (the §3.2 plugin proof) |
-| `tapewright.report` | Render `RunMetrics`/`IterateResult` → glanceable Markdown report cards (P1a) |
-| `tapewright.guard` | Regression guard — revert a fix that worsens a guarded metric (P1c) |
-| `tapewright.history` | Persistent per-run store + typed run-to-run diff (P1c) |
-| `tapewright.judgment` | Judgment layer — LLM/heuristic proposes one bounded config change (P2) |
-| `tapewright.optimize` | PPA optimize mode — sweep clean configs, track a Pareto frontier (P3a) |
-| `tapewright.ttsubmit` | Scaffold a Tiny Tapeout submission repo from a design (P4a) |
-| `tapewright.pdk` | PDK-as-data profiles (sky130 / gf180mcu / ihp-sg13g2) + recipe validation (P4b) |
-| `tapewright.mcp_server` | MCP tool surface (introspection + orchestration + resources/prompts) |
-| `tapewright.cli` | `tapewright` command-line entrypoint |
+| `mandalathread.models` | Typed metrics/signoff/provenance dataclasses (spec §4) |
+| `mandalathread.ingest` | Parse LibreLane `metrics.json` / `resolved.json` → typed model |
+| `mandalathread.config` | Config-as-data: load / **pure** mutate / diff / write |
+| `mandalathread.patterns` | Violation-class → conservative fix-recipe table; outcome classifier |
+| `mandalathread.iterate` | The closed loop: run → classify → fix → re-run → stop |
+| `mandalathread.flow` | LibreLane flow wrapper → structured `RunResult` (nix-shell or in-env) |
+| `mandalathread.verify` | cocotb JUnit `results.xml` → typed pass/fail (M0.5 on-ramp) |
+| `mandalathread.tiles` | Tiny Tapeout tile-fit checks (spec §6 DoD #5) |
+| `mandalathread.steps` | Custom LibreLane Steps (the §3.2 plugin proof) |
+| `mandalathread.report` | Render `RunMetrics`/`IterateResult` → glanceable Markdown report cards (P1a) |
+| `mandalathread.guard` | Regression guard — revert a fix that worsens a guarded metric (P1c) |
+| `mandalathread.history` | Persistent per-run store + typed run-to-run diff (P1c) |
+| `mandalathread.judgment` | Judgment layer — LLM/heuristic proposes one bounded config change (P2) |
+| `mandalathread.optimize` | PPA optimize mode — sweep clean configs, track a Pareto frontier (P3a) |
+| `mandalathread.ttsubmit` | Scaffold a Tiny Tapeout submission repo from a design (P4a) |
+| `mandalathread.pdk` | PDK-as-data profiles (sky130 / gf180mcu / ihp-sg13g2) + recipe validation (P4b) |
+| `mandalathread.mcp_server` | MCP tool surface (introspection + orchestration + resources/prompts) |
+| `mandalathread.cli` | `mandalathread` command-line entrypoint |
 
 ## Quickstart
 
@@ -120,7 +120,7 @@ simulator-free). Designs: the first-silicon target
 [`docs/m0-setup.md`](docs/m0-setup.md). On this machine it's already done:
 `librelane --smoke-test` passes and `spm` runs.
 
-**2. Install TapeWright** (its own venv; pure-Python, no EDA deps):
+**2. Install MandalaThread** (its own venv; pure-Python, no EDA deps):
 
 ```bash
 python3 -m venv .venv
@@ -131,29 +131,29 @@ python3 -m venv .venv
 **3. Introspect a run** (works on any LibreLane run directory):
 
 ```bash
-tapewright metrics  /path/to/design --latest   # typed metrics summary
-tapewright classify /path/to/design --latest   # outcome + fix-recipes (+ off-PDK caveats)
-tapewright report   /path/to/design --latest   # glanceable Markdown report card
-tapewright verify   results.xml                # cocotb JUnit pass/fail
-tapewright history  /path/to/design            # persisted runs for this design
-tapewright diff     <runA> <runB>              # typed metric delta between two runs
-tapewright pdk                                  # known PDK profiles (sky130/gf180mcu/ihp-sg13g2)
+mandalathread metrics  /path/to/design --latest   # typed metrics summary
+mandalathread classify /path/to/design --latest   # outcome + fix-recipes (+ off-PDK caveats)
+mandalathread report   /path/to/design --latest   # glanceable Markdown report card
+mandalathread verify   results.xml                # cocotb JUnit pass/fail
+mandalathread history  /path/to/design            # persisted runs for this design
+mandalathread diff     <runA> <runB>              # typed metric delta between two runs
+mandalathread pdk                                  # known PDK profiles (sky130/gf180mcu/ihp-sg13g2)
 ```
 
 Full CLI surface: `version · metrics · classify · report · diagnose · diff · history · verify ·
 harden · iterate · optimize · tt-submit · pdk`.
 
-**Diagnose a failed run in CI.** `tapewright diagnose` reads only the run directory a
+**Diagnose a failed run in CI.** `mandalathread diagnose` reads only the run directory a
 LibreLane job left behind, so it needs no LibreLane, PDK or re-run. It says which step stopped
 the flow (the one that started and never wrote `state_out.json`), which signoff checks failed
 (DRC, LVS, lint and the rest from `error.log`; setup/hold/slew/cap from `final/metrics.json`
 and the `*_VIOLATION_CORNERS` wildcards), the failing tool's last lines and log path, and the
-config change TapeWright's recipes would make. Exit status is 0 clean, 1 failed, 2 not a run.
+config change MandalaThread's recipes would make. Exit status is 0 clean, 1 failed, 2 not a run.
 
 ```yaml
 - name: Explain the LibreLane failure
   if: failure()
-  run: tapewright diagnose "$RUN_DIR" --github --format markdown   # the runs/<tag> dir
+  run: mandalathread diagnose "$RUN_DIR" --github --format markdown   # the runs/<tag> dir
   # --github prints a ::error annotation and appends the Markdown to the job summary
 ```
 
@@ -168,9 +168,9 @@ Example, against the real `spm` run produced during M0:
 **4. Run the flow / iterate loop** (shells out to LibreLane via nix-shell):
 
 ```bash
-tapewright harden   <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright iterate  <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5
-tapewright optimize <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel --sweep FP_CORE_UTIL
+mandalathread harden   <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread iterate  <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 5
+mandalathread optimize <design>/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel --sweep FP_CORE_UTIL
 ```
 
 `iterate` also accepts `--judge heuristic` (P2 judgment fallback) and `--verify-cmd …` (P3b
@@ -180,67 +180,67 @@ verification gate). `optimize` reports a Pareto set across PPA axes once a confi
 
 ```bash
 pip install -e ".[mcp]"
-tapewright-mcp        # tools: version, pdk_profiles, get_metrics, get_violations,
+mandalathread-mcp        # tools: version, pdk_profiles, get_metrics, get_violations,
                       # classify_run, mutate_config, parse_verification, report, harden,
                       # iterate_flow, optimize_flow, propose_judgment, compare_runs,
                       # tt_gate_status, tt_gate_trigger
-                      # resources: tapewright://report/{path}, tapewright://gds-preview/{path}
+                      # resources: mandalathread://report/{path}, mandalathread://gds-preview/{path}
                       # prompt: explain_violation
 ```
 
-The served tools only touch paths inside `TAPEWRIGHT_ROOT` (default: the directory
+The served tools only touch paths inside `MANDALATHREAD_ROOT` (default: the directory
 you start the server in), and `tt_gate_trigger` only dispatches to repos you list in
-`TAPEWRIGHT_GATE_REPOS`, for example `TAPEWRIGHT_GATE_REPOS=you/your-tt-tile`. See
+`MANDALATHREAD_GATE_REPOS`, for example `MANDALATHREAD_GATE_REPOS=you/your-tt-tile`. See
 [SECURITY.md](SECURITY.md) for what these do and don't protect against.
 
 ## How it all works (RTL → green gate)
 
-TapeWright treats the flow as **data in, typed data out**, with a closed loop in
+MandalaThread treats the flow as **data in, typed data out**, with a closed loop in
 between. It never re-implements an engine and never regex-parses stdout — it drives
 LibreLane and reads its structured surfaces.
 
 ```
 RTL + config (YAML)
-  → drive LibreLane via nix-shell ──────────────► tapewright.flow  → RunResult
-  → ingest metrics.json / resolved.json ────────► tapewright.ingest → typed RunMetrics
-  → classify: clean / pattern-known / judgment / flow-error ─► tapewright.patterns
-       ├─ clean         → accept (then optionally optimize PPA — tapewright.optimize)
+  → drive LibreLane via nix-shell ──────────────► mandalathread.flow  → RunResult
+  → ingest metrics.json / resolved.json ────────► mandalathread.ingest → typed RunMetrics
+  → classify: clean / pattern-known / judgment / flow-error ─► mandalathread.patterns
+       ├─ clean         → accept (then optionally optimize PPA — mandalathread.optimize)
        ├─ pattern-known → apply a conservative fix recipe (mutate config), re-run
-       │                    guarded by tapewright.guard (revert if it regresses)
+       │                    guarded by mandalathread.guard (revert if it regresses)
        ├─ flow-error    → recover if recoverable (e.g. placement-overflow → lower util)
-       └─ judgment      → ask the LLM for one bounded change (tapewright.judgment), else stop
+       └─ judgment      → ask the LLM for one bounded change (mandalathread.judgment), else stop
   → stop on clean signoff, judgment, unrecoverable flow error, or budget
-  → record every decision + config diff to persistent history (tapewright.history)
-  → tile-fit check (Tiny Tapeout 1×1) ──────────► tapewright.tiles
+  → record every decision + config diff to persistent history (mandalathread.history)
+  → tile-fit check (Tiny Tapeout 1×1) ──────────► mandalathread.tiles
 ```
 
 1. **Design as data.** A design is RTL plus a LibreLane config (`designs/<d>/config.yaml`).
    Config is loaded, **purely** mutated, and diffed as plain dicts — never string-patched
-   (`tapewright.config`).
-2. **Drive the flow.** `tapewright.flow.LibreLaneRunner` runs LibreLane (via `nix-shell`)
+   (`mandalathread.config`).
+2. **Drive the flow.** `mandalathread.flow.LibreLaneRunner` runs LibreLane (via `nix-shell`)
    and returns a structured `RunResult`.
-3. **Read the result.** `tapewright.ingest` parses the aggregated `metrics.json` (OpenROAD
+3. **Read the result.** `mandalathread.ingest` parses the aggregated `metrics.json` (OpenROAD
    METRICS 2.1) into typed `RunMetrics` (timing / area / routing / signoff / power /
    provenance), normalising sentinels and signoff counts.
-4. **Classify + fix.** `tapewright.patterns.classify` routes a completed run; the
-   `tapewright.iterate` loop applies the first matching **conservative, auditable** recipe
+4. **Classify + fix.** `mandalathread.patterns.classify` routes a completed run; the
+   `mandalathread.iterate` loop applies the first matching **conservative, auditable** recipe
    and re-runs. Seeded recipes: antenna → diode insertion; small setup slack → post-GRT
-   resizer; congestion → lower `FP_CORE_UTIL`. A `tapewright.guard` check **reverts** any fix
+   resizer; congestion → lower `FP_CORE_UTIL`. A `mandalathread.guard` check **reverts** any fix
    that worsens a guarded metric, and a recoverable **flow error** (e.g. a placement-overflow
    abort) is recovered rather than aborting the loop. PPA tradeoffs (large setup slack,
-   near-zero cells) **escalate** to the `tapewright.judgment` layer — an LLM (or headless
+   near-zero cells) **escalate** to the `mandalathread.judgment` layer — an LLM (or headless
    heuristic) proposes one **bounded, guard-checked** config change rather than auto-applying.
-   Every decision and config diff is recorded in `tapewright.history`.
-5. **Optimize past closure.** Once clean, `tapewright.optimize` can sweep parameters and track
+   Every decision and config diff is recorded in `mandalathread.history`.
+5. **Optimize past closure.** Once clean, `mandalathread.optimize` can sweep parameters and track
    a **Pareto frontier** across PPA axes, beating the first-clean run on at least one axis.
-6. **Check the tile.** `tapewright.tiles` verifies the result fits a Tiny Tapeout 1×1 tile.
+6. **Check the tile.** `mandalathread.tiles` verifies the result fits a Tiny Tapeout 1×1 tile.
 7. **The acceptance oracle.** The signoff truth is a green **`tt-gds-action`** run — harden →
    DRC → LVS → gate-level cocotb → viewer, the same suite a real shuttle runs (D-004). It is
    proven for the first target `tt_um_tapewright_pwm`, whose gate runs **green** at
    [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm).
 
-Everything above is exposed two ways: the `tapewright` **CLI** and an **MCP server**
-(`tapewright-mcp`) for agents.
+Everything above is exposed two ways: the `mandalathread` **CLI** and an **MCP server**
+(`mandalathread-mcp`) for agents.
 
 ### Running the gate (GitHub-hosted or self-hosted)
 
@@ -255,7 +255,7 @@ and its git history.
 
 ## Scope & roadmap
 
-TapeWright is **digital RTL→GDSII** by design. The post-M5 phased plan (P1–P4, **complete**)
+MandalaThread is **digital RTL→GDSII** by design. The post-M5 phased plan (P1–P4, **complete**)
 is in [`docs/roadmap.md`](docs/roadmap.md); the post-roadmap arcs (first silicon, live multi-PDK,
 analog, release) are in [`docs/backlog.md`](docs/backlog.md); architecture decisions are logged as
 ADRs in [`docs/decisions.md`](docs/decisions.md).
@@ -279,5 +279,5 @@ gaps, phased path, and PDK choice (IHP SG13G2 for RF) are in
 - **Conduct:** [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) (Contributor Covenant 2.1).
 - **Security:** [`SECURITY.md`](SECURITY.md) — report privately, not via issues.
 - **Trademarks:** [`TRADEMARKS.md`](TRADEMARKS.md) — the code is Apache-2.0; the
-  "TapeWright" name has a usage policy.
+  "MandalaThread" name has a usage policy.
 - **Releases:** [`RELEASING.md`](RELEASING.md) + [`CHANGELOG.md`](CHANGELOG.md).

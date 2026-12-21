@@ -13,7 +13,7 @@
  * starts a frame: start bit (0), 8 data bits LSB-first, stop bit (1). tx idles
  * high.
  *
- * Provenance: original to TapeWright; the 8N1 framing mirrors the receiver in
+ * Provenance: original to MandalaThread; the 8N1 framing mirrors the receiver in
  * designs/rv32_core/src/uart_rx.v.
  */
 `default_nettype none

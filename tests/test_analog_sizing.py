@@ -1,5 +1,5 @@
-from tapewright.analog import sizing
-from tapewright.analog.models import (
+from mandalathread.analog import sizing
+from mandalathread.analog.models import (
     AnalogMeasurement,
     AnalogProvenance,
     AnalogResult,

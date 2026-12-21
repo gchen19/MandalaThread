@@ -1,6 +1,6 @@
-# TapeWright — Ecosystem Assessment & First Problems
+# MandalaThread — Ecosystem Assessment & First Problems
 
-> Companion to `tapewright-spec.md`. Captures a 2026-06-12 research pass on the
+> Companion to `mandalathread-spec.md`. Captures a 2026-06-12 research pass on the
 > ecosystem the spec depends on: what repositories to build on, what to skip, and a
 > concrete first set of problems. All claims are sourced; uncertainty is flagged.
 > Re-verify version numbers and shuttle dates at build time — this field moves fast.
@@ -22,7 +22,7 @@
   plugin; nothing more.
 - **The big shortcut:** Tiny Tapeout's `tt-gds-action` already runs the *entire* §6
   definition-of-done (LibreLane harden + DRC + LVS + gate-level cocotb + logic-equivalence)
-  in CI, **for free, without submitting to a shuttle.** TapeWright's end-to-end milestone can
+  in CI, **for free, without submitting to a shuttle.** MandalaThread's end-to-end milestone can
   be reached and iterated entirely in CI/sim. Physical fabrication becomes an optional,
   scheduled capstone, not a prerequisite.
 - **Add a verification on-ramp the spec under-weights:** start with cocotb+Verilator
@@ -93,7 +93,7 @@ The spec names most of these. The ones in **bold** are not in the spec and shoul
 ### Prior art to study (don't duplicate; borrow)
 - **MCP4EDA** (`github.com/NellyW8/MCP4EDA`, arXiv:2507.19570) — the closest existing thing:
   an MCP server wrapping Yosys/Icarus/GTKWave/KLayout/**OpenLane** for Claude Desktop/Cursor.
-  **Research-grade, OpenLane-based (not LibreLane).** TapeWright differentiates by being
+  **Research-grade, OpenLane-based (not LibreLane).** MandalaThread differentiates by being
   LibreLane-3.x-native, ingesting `State`/METRICS-2.1 JSON, and closing the iterate loop.
 - **ORFS-agent** (arXiv:2506.08332, UCSD) — LLM agent for **parameter tuning** of the flow
   (~2.7% wirelength/clock gain, 40% fewer iterations). Directly relevant to the §4 iterate
@@ -106,7 +106,7 @@ The spec names most of these. The ones in **bold** are not in the spec and shoul
 
 **What it is:** primarily an effort to create an open-source semiconductor *manufacturing
 process* (their own 1µm node, LS1U) plus an associated open PDK — **a different layer than
-TapeWright's** (TapeWright sits on the digital tool-flow over *existing* commercial open PDKs).
+MandalaThread's** (MandalaThread sits on the digital tool-flow over *existing* commercial open PDKs).
 "LSA" = **Libre Silicon Alliance**, the name of the GitHub org itself, not a cell-library acronym.
 
 **Status:** The flagship org (`github.com/libresilicon`) is largely **dormant** (most repos
@@ -124,7 +124,7 @@ unproven in a real fab. They are **absent from mainstream FOSSi coverage**.
 3. **Sustainability risk** — two-dev effort, dormant flagship repos.
 
 **Where it could matter later (low priority):** its StdCellLib *generator* is the one live,
-on-topic asset and notably targets IHP SG13G2. If TapeWright ever wants to *generate/augment*
+on-topic asset and notably targets IHP SG13G2. If MandalaThread ever wants to *generate/augment*
 cell libraries (custom drive strengths, or a PDK lacking a good open library), evaluate it as
 a sandboxed, optional plugin — with the foundry library always the trusted default. Track
 `thesourcerer8/StdCellLib`; integrate nothing now.
@@ -145,7 +145,7 @@ iterate loop, DRC+LVS+antenna clean, fits a TT tile, reproducible in CI) is **fu
 achievable through `tt-gds-action` with zero fabrication.** A green `tt-gds-action` run *is*
 "taped out in simulation" against the exact checks a real shuttle uses. So:
 
-- **M4 milestone = green `tt-gds-action` on an TapeWright-driven design**, with one closed
+- **M4 milestone = green `tt-gds-action` on an MandalaThread-driven design**, with one closed
   iterate loop recorded. Free, fast, repeatable.
 - **Physical tapeout = optional capstone.** If desired, the lowest-risk route is **Tiny
   Tapeout SKY130 TTSKY26c, submission deadline ~2026-09-07** (≈3 months runway). The GF180
@@ -179,7 +179,7 @@ Drive via Edalize (Verilator/Icarus backend) so the same payload later reaches t
 
 **P2 — Plugin layer (M1, §3).**
 Flow wrapper returning a **structured run handle** (run dir, final `State`, metrics path) —
-not a string. One trivial TapeWright-authored custom `Step` (metric-annotation/no-op) proving
+not a string. One trivial MandalaThread-authored custom `Step` (metric-annotation/no-op) proving
 injection. Config authored/mutated as structured objects (no hand-edited files in the loop).
 
 **P3 — Report surface + iterate loop (M2, §4).**

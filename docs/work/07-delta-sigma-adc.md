@@ -56,13 +56,13 @@ summing resistors and the RC integrator. The comparator and DAC are *pins*, not 
 
 *Local DoD — a session can finish these without dedicated hardware:*
 - [x] `src/tt_um_ds_adc.v` implements the spec; lint clean (`iverilog -Wall -g2012`; `verilator --lint-only` DEFERRED: runner).
-- [x] `test/test_ds_adc.py` covers the listed cases; all 3 pass (SIM=icarus); `tapewright verify` → pass.
+- [x] `test/test_ds_adc.py` covers the listed cases; all 3 pass (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
 *Signoff DoD (hardened in-session, O-0 2026-06-20):*
-- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/ds_adc/`
+- [x] `mandalathread harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/ds_adc/`
 - [x] tile-fit: `fits_tt_tile` true at **2×1** (die 32000 µm² = 2 tiles; 3372 inst, 85.0% util). **Does NOT fit 1×1.**
 
 > **O-0 measured outcome (2026-06-20).** Two real findings: (1) inherits the
@@ -71,7 +71,7 @@ summing resistors and the RC integrator. The comparator and DAC are *pins*, not 
 > (one per OSR preset, up to 15-bit accumulators) overflow a 1×1 tile — global placement
 > aborts at **167% utilization** (`[GPL-0301]`). Lowering `FP_CORE_UTIL` cannot help an
 > `FP_SIZING: absolute` die, so `DIE_AREA` was grown to **2×1 (320×100)**; closes clean at
-> 85% util. `tapewright iterate`'s placement_overflow recipe (lower util) was tried first and
+> 85% util. `mandalathread iterate`'s placement_overflow recipe (lower util) was tried first and
 > correctly judged insufficient for an absolute-sized die.
 
 *Component-specific:*
@@ -133,9 +133,9 @@ RC + summing resistors** (the only analog-facing nets in the whole design).
 - [x] Write `test/test_ds_adc.py` + `test/Makefile` (compiles both sources).
 - [x] Lint clean — `iverilog -Wall -g2012` (no analog/macro deps; `verilator --lint-only` DEFERRED: runner).
 - [x] Run cocotb: `make SIM=icarus`: 3/3 PASS.
-- [x] Verify: `.venv/bin/tapewright verify designs/ds_adc/test/results.xml` → pass.
-- [x] Harden: `.venv/bin/tapewright harden designs/ds_adc/config.yaml ...` → clean at 2×1 (O-0, 2026-06-20).
-- [x] Introspect: `tapewright metrics`/`classify designs/ds_adc --latest` → `clean`, no macros; 2×1.
+- [x] Verify: `.venv/bin/mandalathread verify designs/ds_adc/test/results.xml` → pass.
+- [x] Harden: `.venv/bin/mandalathread harden designs/ds_adc/config.yaml ...` → clean at 2×1 (O-0, 2026-06-20).
+- [x] Introspect: `mandalathread metrics`/`classify designs/ds_adc --latest` → `clean`, no macros; 2×1.
 - [x] Write `README.md` + `docs/info.md` (external RC values, digital/analog boundary, bench-wiring note).
 - [x] Confirm `.venv/bin/pytest -q` is still green.
 
@@ -163,7 +163,7 @@ comparator as a **sign/threshold** on its state; close the loop with the DUT's `
   input pin (slicer) and an external RC by construction.
 - A **true on-chip analog ADC** (SAR, pipelined, or Δ-Σ with on-chip analog blocks). That
   needs transistor-level analog design (**xschem/magic**, analog extraction/LVS) and the
-  separate **Tiny Tapeout analog flow** — a **different toolchain that TapeWright does NOT
+  separate **Tiny Tapeout analog flow** — a **different toolchain that MandalaThread does NOT
   drive**. See the *"ADC — yes, with a precise boundary"* section of
   [`../toy-problems.md`](../toy-problems.md) for the rationale.
 - Higher-order modulators, on-chip self-calibration, and dynamic-element-matching are noted

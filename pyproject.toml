@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tapewright"
+name = "mandalathread"
 version = "0.2.0"
 description = "Agent/MCP harness for the open digital ASIC flow (LibreLane/OpenROAD)"
 readme = "README.md"
@@ -25,22 +25,22 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/gchen19/TapeWright"
-Repository = "https://github.com/gchen19/TapeWright"
-Changelog = "https://github.com/gchen19/TapeWright/blob/main/CHANGELOG.md"
-Issues = "https://github.com/gchen19/TapeWright/issues"
+Homepage = "https://github.com/gchen19/MandalaThread"
+Repository = "https://github.com/gchen19/MandalaThread"
+Changelog = "https://github.com/gchen19/MandalaThread/blob/main/CHANGELOG.md"
+Issues = "https://github.com/gchen19/MandalaThread/issues"
 
 [project.optional-dependencies]
-# The MCP server surface (only needed to run `tapewright-mcp`).
+# The MCP server surface (only needed to run `mandalathread-mcp`).
 mcp = ["mcp>=1.0,<2"]  # mcp 2.0 removed mcp.server.fastmcp, which mcp_server.py imports
 # Developer tooling. numpy backs the DSP golden-model co-sim gate (Arc O-3:
 # tests/test_cosim.py + designs/*/model.py); it is a test/design dependency, not
-# a runtime dependency of the tapewright core.
+# a runtime dependency of the mandalathread core.
 dev = ["pytest>=8", "numpy>=1.24"]
 
 [project.scripts]
-tapewright = "tapewright.cli:main"
-tapewright-mcp = "tapewright.mcp_server:main"
+mandalathread = "mandalathread.cli:main"
+mandalathread-mcp = "mandalathread.mcp_server:main"
 
 [tool.setuptools]
 license-files = ["LICENSE", "NOTICE"]

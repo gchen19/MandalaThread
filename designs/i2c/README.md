@@ -39,8 +39,8 @@ the open-drain contract applies only to the bus lines `uio[1:0]`. See `info.yaml
 and slave counterparts:
 
 ```bash
-cd ~/librelane && nix-shell --run 'make -C ~/TapeWright/designs/i2c/test SIM=verilator'
-tapewright verify designs/i2c/test/results.xml
+cd ~/librelane && nix-shell --run 'make -C ~/MandalaThread/designs/i2c/test SIM=verilator'
+mandalathread verify designs/i2c/test/results.xml
 ```
 
 Cases: bus-resolution sanity; master write/read/round-trip; address NACK (both
@@ -51,9 +51,9 @@ running throughout every test.
 ## Harden (signoff)
 
 ```bash
-tapewright harden  designs/i2c/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/i2c --latest
-tapewright classify designs/i2c --latest
+mandalathread harden  designs/i2c/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/i2c --latest
+mandalathread classify designs/i2c --latest
 ```
 
 Target: clean signoff (DRC 0, LVS pass, antenna 0) fitting a single TT 1×1 tile.

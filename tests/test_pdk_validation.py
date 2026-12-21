@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from tapewright import ingest, pdk
+from mandalathread import ingest, pdk
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

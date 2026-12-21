@@ -43,8 +43,8 @@ wire LEDs). `uio` is reserved for a future QSPI program loader.
 
 ## Tile count (measured on the runner)
 
-SERV is the likely first multi-tile TapeWright design. `tiles:` in `info.yaml` is
+SERV is the likely first multi-tile MandalaThread design. `tiles:` in `info.yaml` is
 a **placeholder (1×1)**; the actual die area / tile count is measured with
-`tapewright metrics designs/serv_riscv --latest` on the self-hosted runner and
+`mandalathread metrics designs/serv_riscv --latest` on the self-hosted runner and
 recorded there and in the order header. If the 1×1 die overflows, the design is
 re-hardened at a 2-tile `DIE_AREA` (e.g. `320×100`).

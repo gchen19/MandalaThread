@@ -23,13 +23,13 @@ density), and hardened to a clean LibreLane signoff on a single 1×1 tile.
 
 *Local DoD — a session can finish these without dedicated hardware:*
 - [x] `src/tt_um_pdm_cic.v` (+ `src/cic_decimator.v`) implements the spec; lint clean (`iverilog -Wall -g2012`; `verilator --lint-only` DEFERRED: runner).
-- [x] `test/test_pdm_cic.py` covers the listed cases; all 5 pass (SIM=icarus); `tapewright verify` → pass.
+- [x] `test/test_pdm_cic.py` covers the listed cases; all 5 pass (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
 *Signoff DoD (hardened in-session, O-0 2026-06-20):*
-- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/pdm_cic/`
+- [x] `mandalathread harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/pdm_cic/`
 - [x] tile-fit: `fits_tt_tile` true at **1×1** (die 16000 µm² = 1 tile; 2241 inst, 52.6% util).
 
 > **O-0 synth-check fix (2026-06-20).** First harden aborted at yosys `YosysSynthChecks`
@@ -107,9 +107,9 @@ testbench can also poll by watching the readback change. Tie off every truly unu
 - [x] Write `test/test_pdm_cic.py` + `test/Makefile` (compiles **both** source files).
 - [x] Lint clean — `iverilog -Wall -g2012` on both files (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
 - [x] Run cocotb: `make SIM=icarus`: 5/5 PASS.
-- [x] Verify: `.venv/bin/tapewright verify designs/pdm_cic/test/results.xml` → pass.
-- [x] Harden: `.venv/bin/tapewright harden designs/pdm_cic/config.yaml ...` → clean (O-0, 2026-06-20).
-- [x] Introspect: `tapewright metrics`/`classify designs/pdm_cic --latest` → `clean`; 1×1.
+- [x] Verify: `.venv/bin/mandalathread verify designs/pdm_cic/test/results.xml` → pass.
+- [x] Harden: `.venv/bin/mandalathread harden designs/pdm_cic/config.yaml ...` → clean (O-0, 2026-06-20).
+- [x] Introspect: `mandalathread metrics`/`classify designs/pdm_cic --latest` → `clean`; 1×1.
 - [x] Write `README.md` and `docs/info.md` (PDM clocking, CIC structure, bit growth, two-byte readout).
 - [x] Confirm `.venv/bin/pytest -q` is still green.
 

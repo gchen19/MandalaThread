@@ -1,9 +1,9 @@
-from tapewright.flow import RunResult
-from tapewright.iterate import iterate
-from tapewright.judgment import heuristic_judge
-from tapewright.models import Area, RunMetrics, Signoff, Timing
-from tapewright.models import FlowError, FlowErrorKind, OutcomeClass
-from tapewright.verify import TestCase as Case, TestResults as Results  # aliased: avoid pytest Test* collection
+from mandalathread.flow import RunResult
+from mandalathread.iterate import iterate
+from mandalathread.judgment import heuristic_judge
+from mandalathread.models import Area, RunMetrics, Signoff, Timing
+from mandalathread.models import FlowError, FlowErrorKind, OutcomeClass
+from mandalathread.verify import TestCase as Case, TestResults as Results  # aliased: avoid pytest Test* collection
 
 
 def _clean() -> RunMetrics:
@@ -297,7 +297,7 @@ def test_clean_first_run_accepts_immediately():
 
 
 # --- O-7: optional, off-by-default LEC (equivalence) gate. -------------------
-from tapewright.lec import LecResult  # noqa: E402
+from mandalathread.lec import LecResult  # noqa: E402
 
 
 def test_lec_gate_off_by_default_does_not_run():

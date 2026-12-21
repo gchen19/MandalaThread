@@ -3,7 +3,7 @@
 # Runs real RV32IM firmware (committed under fw_hex/, built by the riscv32
 # toolchain) on the core and checks the (clean, mutant) oracle. Run with Icarus
 # in the sandbox (no nix needed at test time):
-#   PATH=~/TapeWright/.venv/bin:$PATH make -C designs/rv32_core/test SIM=icarus FW=isa_test
+#   PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/rv32_core/test SIM=icarus FW=isa_test
 #
 # FW selects the firmware image; MUTANT selects the single-fault variant:
 #   FW={isa_test,timer_isr,uart_irq,two_irq,wfi_sleep}

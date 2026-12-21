@@ -4,7 +4,7 @@
 # instead of the RTL, proving the QSPI-flash image boots on the gate-level
 # (synthesized + placed + routed) implementation — the S-5 GL-sim acceptance.
 #
-# The netlist is produced by `tapewright harden designs/qspi_boot/config.yaml`
+# The netlist is produced by `mandalathread harden designs/qspi_boot/config.yaml`
 # under runs/<RUN>/final/nl/tt_um_qspi_boot.nl.v. Point NETLIST at it (or let the
 # default pick the latest run). The sky130 standard-cell + primitive Verilog
 # models come from the ciel PDK root. Run inside the nix shell (the GL models +

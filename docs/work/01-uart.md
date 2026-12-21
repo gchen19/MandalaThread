@@ -15,13 +15,13 @@ hardened to a clean LibreLane signoff on a single 1×1 tile.
 
 *Local DoD — a session can finish these without dedicated hardware:*
 - [x] `src/tt_um_uart.v` implements the spec; lint clean (`iverilog -Wall -g2012` clean; `verilator --lint-only` DEFERRED: runner — no nix in sandbox).
-- [x] `test/test_uart.py` covers the listed cases; all 4 pass (SIM=icarus); `tapewright verify` → pass.
+- [x] `test/test_uart.py` covers the listed cases; all 4 pass (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
 *Signoff DoD (hardened in-session, O-0 2026-06-20):*
-- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/uart/`
+- [x] `mandalathread harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/uart/`
 - [x] tile-fit: `fits_tt_tile` true at **1×1** (die 16000 µm² = 1 tile; 2600 inst, 34.4% util).
 
 *Component-specific:*
@@ -78,10 +78,10 @@ unused bit with a `wire _unused = &{...}` line.
 - [x] Write `test/test_uart.py` + `test/Makefile` (`TOPLEVEL = tt_um_uart`, `MODULE = test_uart`).
 - [x] Lint clean — `iverilog -Wall -g2012` clean (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
 - [x] Run cocotb — `make SIM=icarus` (verilator unavailable in sandbox): 4/4 PASS.
-- [x] Verify: `.venv/bin/tapewright verify designs/uart/test/results.xml` → pass.
-- [x] Harden: `.venv/bin/tapewright harden designs/uart/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel` → clean (O-0, 2026-06-20).
-- [x] Introspect: `.venv/bin/tapewright metrics designs/uart --latest` and
-      `.venv/bin/tapewright classify designs/uart --latest` → `clean`; DRC 0 / LVS pass / antenna 0; 1×1 tile.
+- [x] Verify: `.venv/bin/mandalathread verify designs/uart/test/results.xml` → pass.
+- [x] Harden: `.venv/bin/mandalathread harden designs/uart/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel` → clean (O-0, 2026-06-20).
+- [x] Introspect: `.venv/bin/mandalathread metrics designs/uart --latest` and
+      `.venv/bin/mandalathread classify designs/uart --latest` → `clean`; DRC 0 / LVS pass / antenna 0; 1×1 tile.
 - [x] Write `README.md` (one-paragraph what/how) and `docs/info.md` (TT how-it-works / how-to-test).
 - [x] Confirm `.venv/bin/pytest -q` is still green.
 

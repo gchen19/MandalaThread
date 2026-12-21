@@ -10,7 +10,7 @@ complementary sim/LEC oracles (FPGA is an optional follow-on per D-012):
   notification).
 - **(b) Spike instruction-lockstep** — a standard-RV32IM program run on the core
   and on Spike, compared retire-by-retire, reporting the first divergence.
-- **(O-7) LEC** — `tapewright lec` proves the SoC interconnect RTL == its
+- **(O-7) LEC** — `mandalathread lec` proves the SoC interconnect RTL == its
   synthesized netlist (committed yosys fixtures + a pure-Python pytest gate).
 
 The RTOS runs on a **custom PicoRV32-IRQ-ABI port** (ADR D-018) because the stock
@@ -22,12 +22,12 @@ FreeRTOS RISC-V port assumes standard trap CSRs PicoRV32 lacks (D-015). See
 
 ```bash
 # (a) full-chip RTOS boot + scheduling
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus                 # CLEAN
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus MUTANT=SCHED    # Mutant A
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus                 # CLEAN
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test SIM=icarus MUTANT=SCHED    # Mutant A
 
 # (b) Spike instruction-lockstep
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test -f Makefile.lockstep SIM=icarus            # CLEAN
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/soc_rtos/test -f Makefile.lockstep SIM=icarus MUTANT=ISA # ISA sub-gate
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test -f Makefile.lockstep SIM=icarus            # CLEAN
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/soc_rtos/test -f Makefile.lockstep SIM=icarus MUTANT=ISA # ISA sub-gate
 
 # (O-7) LEC — always-run pytest gate (no yosys needed)
 .venv/bin/pytest tests/test_soc_rtos_lec.py -q

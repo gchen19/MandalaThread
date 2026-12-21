@@ -1,6 +1,6 @@
-# TapeWright Contributor License Agreement (CLA)
+# MandalaThread Contributor License Agreement (CLA)
 
-TapeWright requires a one-time Contributor License Agreement in addition to the
+MandalaThread requires a one-time Contributor License Agreement in addition to the
 per-commit DCO sign-off described in [`CONTRIBUTING.md`](CONTRIBUTING.md). The CLA
 lets the project accept your contribution, keep the codebase licensable under a
 single consistent license ([Apache-2.0](LICENSE)), and defend the work if needed.
@@ -16,7 +16,7 @@ employer owns the IP in your contributions.
 Until an automated CLA bot is configured, sign by stating your agreement in your
 first pull request with the following statement (filling in your details):
 
-> I have read the TapeWright CLA (CLA.md) and I agree to it. I am signing on
+> I have read the MandalaThread CLA (CLA.md) and I agree to it. I am signing on
 > behalf of: [myself / <Company name>]. Name: <full legal name>. Email: <email>.
 > GitHub: @<handle>. Date: <YYYY-MM-DD>.
 
@@ -28,7 +28,7 @@ A maintainer will record the signature. Corporate signatories should also email
 ## Part A — Individual Contributor License Agreement ("Agreement")
 
 You accept and agree to the following terms and conditions for Your present and
-future Contributions submitted to TapeWright (the "Project"). Except for the
+future Contributions submitted to MandalaThread (the "Project"). Except for the
 license granted herein to the Project maintainers and recipients of software
 distributed by the Project, You reserve all right, title, and interest in and to
 Your Contributions.

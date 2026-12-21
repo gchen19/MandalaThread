@@ -25,14 +25,14 @@ The **FreeRTOS-Kernel** core scheduler, vendored under
 
 The vendored core C files are **unmodified** from upstream.
 
-## What is ORIGINAL to TapeWright (the port)
+## What is ORIGINAL to MandalaThread (the port)
 
 The stock FreeRTOS GCC/RISC-V port
 (`upstream portable/GCC/RISC-V`) is **incompatible with PicoRV32**: it uses the
 standard RISC-V trap CSRs (`mstatus`/`mtvec`/`mepc`/`mcause`), `ecall`, and `mret`,
 none of which PicoRV32 implements (PicoRV32 uses its own IRQ ABI — ADR D-015).
 
-So the **port layer is original to TapeWright**, written against the PicoRV32 IRQ
+So the **port layer is original to MandalaThread**, written against the PicoRV32 IRQ
 ABI (`maskirq`/`setq`/`getq`/`retirq` custom opcodes + the CLINT):
 
 | Path | Role |
@@ -42,7 +42,7 @@ ABI (`maskirq`/`setq`/`getq`/`retirq` custom opcodes + the CLINT):
 | `port/portasm.S` | the PROGADDR_IRQ context-save/dispatch/restore trampoline + first-task launch, using the PicoRV32 q-register IRQ ABI |
 
 The application + glue (`../fw/main.c`, `start.S`, `app.ld`, `FreeRTOSConfig.h`,
-`socrtos.h`, `libc_min.c`) are likewise original to TapeWright.
+`socrtos.h`, `libc_min.c`) are likewise original to MandalaThread.
 
 ## Why FreeRTOS (ADR D-018)
 

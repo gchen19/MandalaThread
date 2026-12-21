@@ -9,7 +9,7 @@
 # subsystem (Arc S-5). This info.yaml is TT-shaped for completeness/consistency;
 # tile count is the S-3/S-5 measurement plus a CLINT (a small addition).
 project:
-  title: "TapeWright RTOS SoC (S-4 verification)"
+  title: "MandalaThread RTOS SoC (S-4 verification)"
   author: "George C"
   discord: ""
   description: "PicoRV32 SoC that boots FreeRTOS from QSPI flash into QSPI PSRAM and schedules >=2 tasks off an on-chip CLINT tick (SoC Arc S-4 system verification)"

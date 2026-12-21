@@ -82,7 +82,7 @@ tick ISR), `uart_irq` (UART-RX IRQ), `two_irq` (PLIC priority), `wfi_sleep` (S-6
 `MUTANT` the single-fault variant:
 
 ```bash
-PATH=~/TapeWright/.venv/bin:$PATH make -C designs/rv32_core/test SIM=icarus FW=isa_test
+PATH=~/MandalaThread/.venv/bin:$PATH make -C designs/rv32_core/test SIM=icarus FW=isa_test
 make -C designs/rv32_core/test SIM=icarus FW=timer_isr
 make -C designs/rv32_core/test SIM=icarus FW=timer_isr MUTANT=MTVEC      # wrong vector
 make -C designs/rv32_core/test SIM=icarus FW=uart_irq
@@ -91,7 +91,7 @@ make -C designs/rv32_core/test SIM=icarus FW=two_irq   MUTANT=PLIC       # prior
 make -C designs/rv32_core/test SIM=icarus FW=wfi_sleep
 make -C designs/rv32_core/test SIM=icarus FW=wfi_sleep MUTANT=WAKE_GATED  # sleep forever
 make -C designs/rv32_core/test SIM=icarus FW=wfi_sleep MUTANT=GATE_INVERT # gate inverted
-tapewright verify designs/rv32_core/test/results.xml
+mandalathread verify designs/rv32_core/test/results.xml
 ```
 
 - **Clean:** isa_test passes the RV32IM subset; the timer ISR counts 5 ticks; a
@@ -107,9 +107,9 @@ tapewright verify designs/rv32_core/test/results.xml
 ## Harden (signoff)
 
 ```bash
-tapewright harden  designs/rv32_core/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
-tapewright metrics designs/rv32_core --latest
-tapewright classify designs/rv32_core --latest
+mandalathread harden  designs/rv32_core/config.yaml --librelane-repo ~/librelane --pdk-root ~/.ciel
+mandalathread metrics designs/rv32_core --latest
+mandalathread classify designs/rv32_core --latest
 ```
 
 See `docs/work/11-rv32-core.md` for the measured tile count and signoff results.

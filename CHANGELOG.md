@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to TapeWright are documented here. The format is based on
+All notable changes to MandalaThread are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project aims to
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches
 `1.0.0` (pre-1.0, minor/patch semantics are best-effort).
@@ -8,12 +8,23 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 ## [Unreleased]
 
 ### Added
-- `tapewright diagnose <run_dir>`: explains a failed LibreLane run from the run directory
+- `mandalathread diagnose <run_dir>`: explains a failed LibreLane run from the run directory
   alone (stopped step, failed signoff checks with the config var that controls each, failing
   tool tail and log path, recipe-proposed config change). `--format markdown` and `--github`
   (annotation + `$GITHUB_STEP_SUMMARY`) for CI. Exit 0 clean / 1 failed / 2 not a run.
 
 ### Changed
+- **Renamed the project from TapeWright to MandalaThread.** The repository is now
+  `gchen19/MandalaThread` (the old URL redirects). The Python package is `mandalathread`
+  (`src/mandalathread/`, `import mandalathread`), the console scripts are `mandalathread` and
+  `mandalathread-mcp`, the MCP server id and `mandalathread://` resource scheme follow, and the
+  environment variables are `MANDALATHREAD_ROOT`, `MANDALATHREAD_GATE_REPOS` and
+  `MANDALATHREAD_LIBRELANE_SRC`. Per-design state moves from `.tapewright/` to
+  `.mandalathread/`, generated configs are `config.mandalathread.*.json`, LibreLane step ids are
+  `MandalaThread.*`, and custom metrics use the `mandalathread__` prefix; existing local
+  `.tapewright/` history and older runs' `tapewright__*` metrics are not read under the new
+  names. The spec is now `mandalathread-spec.md`. Entries for 0.2.0 and earlier keep the old
+  name as history.
 - NOTICE now lists the third-party RTL and firmware vendored into example designs
   (PicoRV32, SERV, FreeRTOS Kernel) and their licences.
 - CI and `ops/nix-reinstall.sh` find the toolchain and the runner service from the
@@ -21,13 +32,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ### Fixed
 - Pin `mcp<2` in the `mcp` extra: mcp 2.0 removed `mcp.server.fastmcp`, so a fresh
-  `pip install -e ".[mcp]"` produced a `tapewright-mcp` that could not start.
+  `pip install -e ".[mcp]"` produced a `mandalathread-mcp` that could not start.
 
 ### Security
-- `tapewright-mcp` confines every served path argument and `tapewright://` resource
-  path to a workspace root (`TAPEWRIGHT_ROOT`, default the server's starting
+- `mandalathread-mcp` confines every served path argument and `mandalathread://` resource
+  path to a workspace root (`MANDALATHREAD_ROOT`, default the server's starting
   directory), and `tt_gate_trigger` dispatches only to repos listed in
-  `TAPEWRIGHT_GATE_REPOS`; with none listed it dispatches nowhere. Library and CLI
+  `MANDALATHREAD_GATE_REPOS`; with none listed it dispatches nowhere. Library and CLI
   callers are unchanged.
 
 ## [0.2.0] — 2026-06-21
@@ -199,7 +210,7 @@ signoff.
   `designs/tt_um_tapewright_pwm/tt-submission/`.
 - Harness CI (`.github/workflows/ci.yml`) running the pytest suite.
 
-[Unreleased]: https://github.com/gchen19/TapeWright/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/gchen19/TapeWright/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/gchen19/TapeWright/compare/v0.0.1...v0.1.0
-[0.0.1]: https://github.com/gchen19/TapeWright/releases/tag/v0.0.1
+[Unreleased]: https://github.com/gchen19/MandalaThread/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/gchen19/MandalaThread/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/gchen19/MandalaThread/compare/v0.0.1...v0.1.0
+[0.0.1]: https://github.com/gchen19/MandalaThread/releases/tag/v0.0.1

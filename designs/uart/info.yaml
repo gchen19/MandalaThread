@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_uart (yaml_version 6, flat pinout map).
 project:
-  title: "TapeWright UART"
+  title: "MandalaThread UART"
   author: "George C"
   discord: ""
   description: "Configurable-baud 8N1 UART (independent TX + RX) on a Tiny Tapeout tile"

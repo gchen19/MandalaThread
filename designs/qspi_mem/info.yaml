@@ -2,7 +2,7 @@
 # SoC Arc S-1: external QSPI memory subsystem (PSRAM + flash controllers, a
 # Wishbone fabric, on-chip boot ROM + scratch RF). No on-chip SRAM macro (D-014).
 project:
-  title: "TapeWright QSPI Memory Subsystem"
+  title: "MandalaThread QSPI Memory Subsystem"
   author: "George C"
   discord: ""
   description: "QSPI PSRAM + flash controllers behind a Wishbone fabric with boot ROM + scratch (SoC Arc S-1)"

@@ -14,7 +14,7 @@
  *     doorbell; the IRQ entry then performs the context switch.
  *   - the timer tick (CLINT mti) drives preemption via xTaskIncrementTick.
  *
- * Provenance: original to TapeWright (the port layer); the FreeRTOS-Kernel core
+ * Provenance: original to MandalaThread (the port layer); the FreeRTOS-Kernel core
  * (tasks.c/list.c/queue.c/heap_4.c/include) is vendored upstream, MIT — see
  * rtos/FreeRTOS-Kernel/LICENSE.md and rtos/PROVENANCE.md.
  */

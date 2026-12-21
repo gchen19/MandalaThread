@@ -1,7 +1,7 @@
-# TapeWright — Post-Roadmap Backlog (Future Arcs)
+# MandalaThread — Post-Roadmap Backlog (Future Arcs)
 
 > **Context.** The phased roadmap [`roadmap.md`](roadmap.md) **P1–P4 is complete and
-> merged** (`tapewright-spec.md` §8, decisions through D-010). Nothing below is required
+> merged** (`mandalathread-spec.md` §8, decisions through D-010). Nothing below is required
 > for any milestone — these are the *optional* directions and capability arcs from
 > `NEXT.md`, written up so a future session (or a Ralph loop) can pick one up, scope it,
 > and execute without re-deriving the plan.
@@ -59,7 +59,7 @@ depends on it and it costs money + a human in the loop. **Deadline 2026-09-07** 
 ~2 weeks out on the live TT calculator, per D-009).
 
 **Scope (checklist).**
-- [ ] `tapewright tt-submit designs/tt_um_tapewright_pwm --out build/tt-submission` and
+- [ ] `mandalathread tt-submit designs/tt_um_tapewright_pwm --out build/tt-submission` and
       review the warnings (sky130 is validated → expect none).
 - [ ] Create a repo **from** `TinyTapeout/ttsky-verilog-template`; copy the bundle over it.
 - [ ] Get the `gds` / `precheck` / `gl_test` / `viewer` jobs green **on GitHub-hosted**
@@ -93,7 +93,7 @@ flow and were promoted `validated=True`, each locked by a golden regression
 - **IHP SG13G2** (#58) — `designs/ihp_demo` clean first-pass: DRC/LVS/antenna 0, 194 inst,
   71% util; ciel PDK `c4b8b4e5e7a05f375cca3815d51b3a37721fbf5c`.
 
-Harness fix shipped en route: `tapewright harden` now passes LibreLane's `--pdk` flag (in
+Harness fix shipped en route: `mandalathread harden` now passes LibreLane's `--pdk` flag (in
 ciel mode the PDK *family* is resolved from `--pdk`, default `sky130A`, so a non-sky130
 config alone failed "The PDK <x> was not found"). Honesty held: recipe `validated_pdks`
 stays `("sky130",)` — both demos closed first-pass, so no *recovery* recipe was exercised;
@@ -113,7 +113,7 @@ prints on non-sky130 runs. Valuable for credibility; not required for any milest
 
 **Scope (checklist).**
 - [ ] Install GF180MCU (and/or IHP SG13G2) via `ciel` under `--pdk-root`.
-- [ ] Run `tapewright iterate designs/gf180_demo/config.yaml --librelane-repo … --pdk-root …`
+- [ ] Run `mandalathread iterate designs/gf180_demo/config.yaml --librelane-repo … --pdk-root …`
       live; capture the run + report card.
 - [ ] Confirm the recipe mechanics behave on GF180 (the congestion util-step, the resizer
       passes, the clock-relax escalation) — these are flow-level vars, so they *should*
@@ -146,16 +146,16 @@ the live result and flips the flags.
 
 ## Arc 3 — In-process LibreLane Step path — ✅ DONE (2026-06-21)
 
-**Outcome.** `tapewright.inprocess.InProcessRunner` drives the LibreLane Classic flow
-**in-process** via `Flow.factory.get("Classic")`, appending two TapeWright Steps to the
+**Outcome.** `mandalathread.inprocess.InProcessRunner` drives the LibreLane Classic flow
+**in-process** via `Flow.factory.get("Classic")`, appending two MandalaThread Steps to the
 82-step pipeline: the metric-annotation Step (`steps/annotate.py`) and a new **tile-fit
 gate** (`steps/tilegate.py`, `make_tile_fit_gate_step`) that reads `design__die__area`,
-annotates `tapewright__tile_{fits,utilisation,needed}`, and (opt-in `enforce=True`) raises
+annotates `mandalathread__tile_{fits,utilisation,needed}`, and (opt-in `enforce=True`) raises
 `librelane.steps.StepError` on a tile overrun. The runner returns the same typed
 `RunResult` the subprocess path does, so report/history/iterate stay path-agnostic; the
 subprocess `LibreLaneRunner` remains the default. **Live-verified (#72):**
-`tt_um_tapewright_pwm` hardened clean in-process (DRC 0), with `tapewright__annotation=1`
-(prior-metric-count 307, proving State access) and `tapewright__tile_fits=1` landing in
+`tt_um_tapewright_pwm` hardened clean in-process (DRC 0), with `mandalathread__annotation=1`
+(prior-metric-count 307, proving State access) and `mandalathread__tile_fits=1` landing in
 `final/metrics.json` → `RunMetrics.raw`. Stubbed `tests/test_inprocess.py` covers the Step
 logic + builder wiring + runner plumbing without `librelane`. The in-process Flow API is
 recorded in `docs/librelane-api-notes.md` §5 (incl. the in-process-vs-CLI `pdk_root`
@@ -164,7 +164,7 @@ gotcha). All scope checklist items below are complete.
 <details><summary>Original plan (for reference)</summary>
 
 **Goal.** Run the flow **in-process** via `librelane.flows.Flow` (instead of the
-`nix-shell librelane …` subprocess in `flow.py`), so TapeWright's own Steps — the
+`nix-shell librelane …` subprocess in `flow.py`), so MandalaThread's own Steps — the
 metric-annotation Step in `steps/annotate.py` and a tile-fit gate built on `tiles.py` — run
 *inside* the flow and write into the typed `State`/metrics.
 
@@ -175,8 +175,8 @@ architectural depth; nothing depends on it.
 
 **Scope (checklist).**
 - [x] Add an in-process runner alongside `LibreLaneRunner` (e.g. a `Flow.factory`-built
-      Classic flow + registered TapeWright Steps), used when running inside the env.
-- [x] Wire `make_metric_annotation_step()` into that flow; confirm `tapewright__annotation`
+      Classic flow + registered MandalaThread Steps), used when running inside the env.
+- [x] Wire `make_metric_annotation_step()` into that flow; confirm `mandalathread__annotation`
       appears in the run's `metrics.json` → ingested model.
 - [x] Promote `tiles.fits_tt_tile` into a real gate Step (fail/annotate when the die
       overruns the tile budget), not just a post-hoc check.
@@ -185,7 +185,7 @@ architectural depth; nothing depends on it.
       (mirror the lazy-import discipline in `steps/annotate.py`).
 - [x] Record the API specifics in `docs/librelane-api-notes.md`.
 
-**Acceptance.** A design hardens via the in-process path with a TapeWright Step in the
+**Acceptance.** A design hardens via the in-process path with a MandalaThread Step in the
 pipeline whose output shows up in the typed metrics; a stubbed unit test covers the wiring.
 
 **Dependencies & blockers.** Must run **inside the LibreLane Nix env** for the live half;
@@ -194,7 +194,7 @@ the wiring + stubbed tests are loopable anywhere. API is documented
 
 **Ralph-loop framing.** Loop the runner + Step-wiring + stubbed tests; defer the live
 in-env smoke to a Docker/runner pass.
-`--completion-promise "in-process flow runs a TapeWright Step into typed metrics; stubbed test green"`.
+`--completion-promise "in-process flow runs a MandalaThread Step into typed metrics; stubbed test green"`.
 
 **Effort.** Medium.
 
@@ -207,7 +207,7 @@ in-env smoke to a Docker/runner pass.
 **Outcome.** What began as a scoping spike became the analog assist track. D-011 was ratified
 (Provisional → Accepted) on the A0 ngspice spike, and the two strong-fit tracks shipped, all
 live on real IHP models:
-- **A1 — sim-driven sizing** (`src/tapewright/analog/`: `models`/`ingest`/`flow`/`sizing`/
+- **A1 — sim-driven sizing** (`src/mandalathread/analog/`: `models`/`ingest`/`flow`/`sizing`/
   `loop`/`corners`/`optimize`, the analog mirror of the digital flow). Proven live on a real
   SiGe **HBT** (VBIC), a PSP-103 **5T OTA** (OpenVAF→OSDI), and a two-stage **Miller OTA**
   (phase-margin compensation + a UGBW-vs-PM Pareto frontier). PRs #62–#69.
@@ -234,7 +234,7 @@ Finding in `spikes/analog-a4-layout/`. **With A4 closed, the analog A-track is f
 
 <details><summary>Original plan (for reference)</summary>
 
-**Goal.** Explore extending TapeWright beyond pure-digital to IHP SG13G2's analog/BiCMOS
+**Goal.** Explore extending MandalaThread beyond pure-digital to IHP SG13G2's analog/BiCMOS
 strength — at minimum a scoping spike that decides *whether and how* (mixed-signal flow,
 analog-aware metrics, a different signoff oracle).
 
@@ -250,7 +250,7 @@ starts as research and a decision, not code.
       **HBT**; MOS = PSP-103/OSDI → A1). CI-locked by `tests/test_analog_a0_spike.py`.
 - [x] **D-011 ratified** Provisional → Accepted (2026-06-21) + spec §7 amended — analog
       assist is now accepted scope (A0–A5 phasing in `docs/mixed-signal-analog-rf.md`).
-- [x] **A1 scaffolded:** `src/tapewright/analog/` — typed `models` (`AnalogSpec`/`AnalogResult`
+- [x] **A1 scaffolded:** `src/mandalathread/analog/` — typed `models` (`AnalogSpec`/`AnalogResult`
       + `worst_case`), `ingest` (ngspice→typed, promotes the A0 parser), `flow.SpiceRunner`,
       and `sizing.SizingRecipe` (+ per-PDK caveat hook). CI-locked by
       `tests/test_analog_{models,ingest,flow,sizing}.py`.
@@ -278,7 +278,7 @@ starts as research and a decision, not code.
       testbench. Added `compensate_phase_margin` recipe + a non-gain (stability) spec; the recipe
       detector is now metric-generic.
 - [x] **A1 Pareto optimize** (`analog/optimize.py`): sweep device params, keep spec-clean
-      points, report the non-dominated frontier + best-per-objective (mirrors `tapewright.optimize`).
+      points, report the non-dominated frontier + best-per-objective (mirrors `mandalathread.optimize`).
       Proven live (`optimize_miller.py`: the UGBW-vs-PM trade curve, Cc 2→16 pF → 19.4→2.7 MHz
       vs 47→68°). **A1 is complete** — the analog module set now mirrors the digital flow
       (`models`/`ingest`/`flow`/`sizing`/`loop`/`corners`/`optimize`).

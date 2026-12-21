@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from tapewright.config import diff_config, load_config, mutate_config, write_config
+from mandalathread.config import diff_config, load_config, mutate_config, write_config
 
 
 def test_mutate_is_pure_and_returns_new():

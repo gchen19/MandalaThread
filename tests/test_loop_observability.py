@@ -6,7 +6,7 @@ gate is a *pair*:
 
 * **Happy path** — an iterate run produces one ``Decision`` per iteration (recipe,
   rationale, guard_result), per-step runtime is ingested with the slowest step
-  identified, and ``tapewright why`` reproduces the trail.
+  identified, and ``mandalathread why`` reproduces the trail.
 * **Falsifiability twin** — a run where the regression guard *reverts* a fix: the
   decision log must record the revert **and NAME the regressed metric**. A trail
   that omits the revert (or names no metric) fails this half.
@@ -23,10 +23,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tapewright import history
-from tapewright.flow import RunResult
-from tapewright.iterate import iterate
-from tapewright.models import (
+from mandalathread import history
+from mandalathread.flow import RunResult
+from mandalathread.iterate import iterate
+from mandalathread.models import (
     Area,
     OutcomeClass,
     Provenance,
@@ -35,7 +35,7 @@ from tapewright.models import (
     Signoff,
     Timing,
 )
-from tapewright import report, steptiming
+from mandalathread import report, steptiming
 
 FIX = Path(__file__).parent / "fixtures" / "steptiming" / "run_clean"
 
@@ -131,7 +131,7 @@ def test_clean_trail_records_no_revert() -> None:
     assert not any(d.recipe == "revert" for d in trail)
 
 
-# --- tapewright why reproduces the trail -----------------------------------
+# --- mandalathread why reproduces the trail -----------------------------------
 def test_why_reproduces_persisted_trail(tmp_path: Path) -> None:
     result = iterate(_revert_run_fn(), {"DESIGN_NAME": "x"}, budget=5)
     path = history.append_decisions(tmp_path, result, run_id="RUN_test")
@@ -148,7 +148,7 @@ def test_why_reproduces_persisted_trail(tmp_path: Path) -> None:
 
 
 def test_why_cli_prints_latest(tmp_path: Path, capsys) -> None:
-    from tapewright.cli import main
+    from mandalathread.cli import main
 
     result = iterate(_converge_run_fn(), {"DESIGN_NAME": "x"}, budget=5)
     history.append_decisions(tmp_path, result, run_id="RUN_a")
@@ -161,7 +161,7 @@ def test_why_cli_prints_latest(tmp_path: Path, capsys) -> None:
 
 
 def test_why_cli_missing_log_errors(tmp_path: Path) -> None:
-    from tapewright.cli import main
+    from mandalathread.cli import main
 
     assert main(["why", str(tmp_path)]) == 1  # no decisions.jsonl yet
 
@@ -205,7 +205,7 @@ def test_provenance_surfaces_slowest_step() -> None:
 
 def test_ingest_populates_per_step_timing() -> None:
     """ingest_run wires per-step timing onto Provenance from a real run dir."""
-    from tapewright import ingest
+    from mandalathread import ingest
 
     rm = ingest.ingest_run(FIX)
     assert rm.provenance.slowest_step == ("35-openroad-cts", 6.441)

@@ -13,7 +13,7 @@ marks the start of the frame (slot 0). `NUM_SLOTS` is a **compile-time `localpar
 drives both the frame length and the slot muxing — changing it is a one-line edit that
 re-shapes the whole peripheral.
 
-This order is the designated **`tapewright optimize --sweep` candidate**: it generalizes the
+This order is the designated **`mandalathread optimize --sweep` candidate**: it generalizes the
 I²S frame to N slots so the harness can sweep `NUM_SLOTS` and capture **area vs slot count
 (throughput)** as a small Pareto. Emphasis is therefore on **clean parameterization** plus a
 **reproducible area/throughput sweep**, not on protocol exotica.
@@ -31,13 +31,13 @@ first cut (it drives BCLK and FSYNC out).
 
 *Local DoD — a session can finish these without dedicated hardware:*
 - [x] `src/tt_um_tdm.v` implements the spec; lint clean (`iverilog -Wall -g2012`; `verilator --lint-only` DEFERRED: runner).
-- [x] `test/test_tdm.py` covers the listed cases; all 3 pass at NUM_SLOTS=4 and 2 (SIM=icarus); `tapewright verify` → pass.
+- [x] `test/test_tdm.py` covers the listed cases; all 3 pass at NUM_SLOTS=4 and 2 (SIM=icarus); `mandalathread verify` → pass.
 - [x] `config.yaml` + `info.yaml` present and TT-shaped (yaml_version 6, top module matches).
 - [x] `README.md` + `docs/info.md` written.
 - [x] `.venv/bin/pytest -q` still green (no harness regression).
 
 *Signoff DoD (hardened in-session, O-0 2026-06-20):*
-- [x] `tapewright harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/tdm/`
+- [x] `mandalathread harden` → clean signoff: **DRC 0, LVS pass, antenna 0, WNS 0 ns**. — fixture `tests/fixtures/signoff/tdm/`
 - [x] tile-fit: `fits_tt_tile` true at **1×1** (die 16000 µm² = 1 tile; 2290 inst, 49.9% util).
 
 *Component-specific:*
@@ -106,10 +106,10 @@ widen `slot_idx` to the required bits (document the chosen width in `info.yaml`)
 - [x] Write `test/test_tdm.py` + `test/Makefile` (with a `NUM_SLOTS` compile override).
 - [x] Lint clean — `iverilog -Wall -g2012` (verilator unavailable in sandbox; `verilator --lint-only` DEFERRED: runner).
 - [x] Run cocotb: `make SIM=icarus` (and `NUM_SLOTS=2`): 3/3 PASS each.
-- [x] Verify: `.venv/bin/tapewright verify designs/tdm/test/results.xml` → pass.
-- [x] Harden at default `NUM_SLOTS`: `tapewright harden designs/tdm/config.yaml ...` → clean (O-0, 2026-06-20).
-- [x] Introspect: `tapewright metrics`/`classify designs/tdm --latest` → `clean`; 1×1.
-- [ ] **Slot-count sweep** (`tapewright optimize --sweep` over NUM_SLOTS, area vs slots table in
+- [x] Verify: `.venv/bin/mandalathread verify designs/tdm/test/results.xml` → pass.
+- [x] Harden at default `NUM_SLOTS`: `mandalathread harden designs/tdm/config.yaml ...` → clean (O-0, 2026-06-20).
+- [x] Introspect: `mandalathread metrics`/`classify designs/tdm --latest` → `clean`; 1×1.
+- [ ] **Slot-count sweep** (`mandalathread optimize --sweep` over NUM_SLOTS, area vs slots table in
       `docs/info.md`). — still open (functional parameterization proven locally at 4 and 2; default NUM_SLOTS hardened clean).
 - [x] Tile-fit at default `NUM_SLOTS` → 1×1.
 - [x] Write `README.md` and `docs/info.md` (single-clock design, `NUM_SLOTS` parameterization,
@@ -149,6 +149,6 @@ List the above as future work.
 - Pattern / template: `designs/tt_um_tapewright_pwm/` (config.yaml, info.yaml, src, test).
 - **Clock generation reused from `docs/work/04-i2s.md`** — FSYNC is LRCLK generalized to an
   N-slot frame sync; same single-clock / BCLK-as-enable rationale.
-- Sweep capability: `tapewright optimize --sweep` over `NUM_SLOTS` (area vs slots) — see
+- Sweep capability: `mandalathread optimize --sweep` over `NUM_SLOTS` (area vs slots) — see
   `docs/roadmap.md` / `docs/toy-problems.md` (this is the flagged `--sweep` candidate).
 - Runbook + shared DoD / commands: `docs/work/README.md`.

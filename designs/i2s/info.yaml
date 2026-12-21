@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_i2s (yaml_version 6, flat pinout map).
 project:
-  title: "TapeWright I2S"
+  title: "MandalaThread I2S"
   author: "George C"
   discord: ""
   description: "Philips I2S TX/RX clock-master; BCLK/LRCLK divided from clk (single-clock domain)"

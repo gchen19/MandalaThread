@@ -1,6 +1,6 @@
 # Tiny Tapeout project metadata for tt_um_pdm_cic (yaml_version 6, flat pinout).
 project:
-  title: "TapeWright PDM mic + CIC"
+  title: "MandalaThread PDM mic + CIC"
   author: "George C"
   discord: ""
   description: "PDM microphone front-end: divided PDM clock + CIC decimator to PCM"

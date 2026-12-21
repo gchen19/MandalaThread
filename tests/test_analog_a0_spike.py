@@ -1,11 +1,11 @@
 """Arc 4 / A0 spike — lock in the ngspice -> typed-result ingest (CI-safe, no ngspice).
 
-The A0 spike (`spikes/analog-a0/`) proves TapeWright's structured-data discipline carries
+The A0 spike (`spikes/analog-a0/`) proves MandalaThread's structured-data discipline carries
 to the analog SPICE flow. CI has no ngspice, so this test feeds *captured* ngspice `meas`
 output to the spike's parser and asserts it yields a typed `AnalogResult` — the same
-"raw tool text -> typed model" contract `tapewright.ingest` enforces for LibreLane.
+"raw tool text -> typed model" contract `mandalathread.ingest` enforces for LibreLane.
 
-When D-011 is ratified, the A1 build promotes this parser into `src/tapewright/analog/`
+When D-011 is ratified, the A1 build promotes this parser into `src/mandalathread/analog/`
 with the real typed models; this test moves with it.
 """
 

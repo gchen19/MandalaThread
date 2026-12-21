@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from tapewright import history
-from tapewright.models import Area, RunMetrics, Signoff, Timing
+from mandalathread import history
+from mandalathread.models import Area, RunMetrics, Signoff, Timing
 
 FIXTURES = Path(__file__).parent / "fixtures" / "report"
 
