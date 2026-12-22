@@ -29,7 +29,7 @@ from urllib.parse import unquote
 
 from . import __version__, ingest
 from .config import mutate_config as _mutate_config
-from .patterns import classify, match_recipes, pdk_recipe_warnings
+from .patterns import classify, match_recipes, pdk_recipe_warnings, summarize
 from .verify import parse_coverage, parse_failures, parse_junit
 
 
@@ -372,25 +372,6 @@ def _run_gh(argv: list[str], parse_json: bool = False) -> dict[str, Any]:
     return out
 
 
-def _brief(rm) -> dict[str, Any]:
-    return {
-        "pdk": rm.provenance.pdk,
-        "librelane_version": rm.provenance.librelane_version,
-        "run_dir": rm.provenance.run_dir,
-        "wns_ns": rm.timing.wns_ns,
-        "setup_violations": rm.timing.setup_violations,
-        "instances": rm.area.instance_count,
-        "die_area_um2": rm.area.die_area_um2,
-        "utilization_pct": rm.area.utilization_pct,
-        "wirelength_um": rm.routing.wirelength_um,
-        "drc": rm.signoff.drc_violation_count,
-        "lvs_pass": rm.signoff.lvs_pass,
-        "antenna": rm.routing.antenna_violations,
-        "signoff_clean": rm.signoff.clean,
-        "power_w": rm.power.total_w,
-    }
-
-
 def build_server():
     """Construct the FastMCP server with all tools registered."""
     try:
@@ -426,7 +407,7 @@ def build_server():
     def get_metrics(run_dir: str, latest: bool = False, full: bool = False) -> dict:
         """Typed metrics for a run directory (or newest RUN_* with latest=True)."""
         rm = ingest.ingest_run(_resolve(run_dir, latest))
-        return rm.to_dict() if full else _brief(rm)
+        return rm.to_dict() if full else summarize(rm)
 
     @_confined(server.tool())
     def get_violations(
@@ -442,9 +423,9 @@ def build_server():
         rm = ingest.ingest_run(_resolve(run_dir, latest))
         return {
             "outcome": classify(rm).value,
-            "summary": _brief(rm),
+            "summary": summarize(rm),
             "recipes": [
-                {"name": r.name, "auto": r.auto, "proposes": r.propose(rm),
+                {"name": r.name, "auto": r.auto, "proposes": r.config_changes,
                  "rationale": r.rationale, "config_vars": r.config_vars}
                 for r in match_recipes(rm)
             ],
@@ -559,7 +540,7 @@ def build_server():
         rm = ingest.ingest_run(_resolve(run_dir, latest))
         ctx = build_context(
             reason=f"classify={classify(rm).value}",
-            metrics=rm, summary=_brief(rm),
+            metrics=rm, summary=summarize(rm),
             config=rm.provenance.config_snapshot, history=[],
         )
         return ctx.to_dict()

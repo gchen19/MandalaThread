@@ -237,27 +237,3 @@ def test_explain_prompt_includes_clusters(tmp_path):
     assert "Routing-congestion hotspots" in text
     assert overlay["drc_clusters"][0]["region"] == "NW"
     assert overlay["congestion_hotspots"][0]["region"] in {"met1", "met2"}
-
-
-# --------------------------------------------------------------------------
-# Recipe sub-gate: the hotspot-aware recipe fires on real overflow only
-# --------------------------------------------------------------------------
-def test_hotspot_recipe_fires_on_overflow_not_on_clean():
-    from mandalathread.models import Provenance, Routing, RunMetrics
-    from mandalathread.patterns import RECIPES
-
-    by_name = {r.name: r for r in RECIPES}
-    recipe = by_name["congestion_hotspot_relief"]
-
-    clean = RunMetrics(routing=Routing(hotspots=[]))
-    assert recipe.matches(clean) is False  # silent on a clean run
-
-    hotspots = parse_congestion_report(CONG / "congestion_demo_congested.rpt")
-    congested = RunMetrics(
-        routing=Routing(hotspots=hotspots),
-        provenance=Provenance(config_snapshot={"FP_CORE_UTIL": 73}),
-    )
-    assert recipe.matches(congested) is True
-    # The proposed relief is a conservative utilisation drop.
-    proposed = recipe.propose(congested)
-    assert proposed == {"FP_CORE_UTIL": 68}

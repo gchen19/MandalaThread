@@ -29,27 +29,6 @@ class OutcomeClass(str, Enum):
     FLOW_ERROR = "flow_error"  # the flow itself did not complete
 
 
-class FlowErrorKind(str, Enum):
-    """Why a flow *aborted* (no metrics produced) — distinct from a completed run
-    with violations. Some kinds are recoverable by a config change + retry; the
-    mapping lives in :mod:`mandalathread.patterns` (``FLOW_ERROR_RECIPES``)."""
-
-    PLACEMENT_OVERFLOW = "placement_overflow"  # cells exceed the core area (GPL/DPL abort)
-    ROUTE_CONGESTION = "route_congestion"  # global/detailed routing couldn't converge
-    OOM = "oom"  # out of memory / killed
-    TOOL_CRASH = "tool_crash"  # segfault / unhandled exception in an engine
-    UNKNOWN = "unknown"  # flow failed but the cause wasn't recognised
-
-
-@dataclass
-class FlowError:
-    """A typed classification of a flow abort, parsed from the run's ``error.log``."""
-
-    kind: FlowErrorKind = FlowErrorKind.UNKNOWN
-    step: Optional[str] = None  # the step dir that aborted, best-effort
-    detail: str = ""  # the matched error line (for the report/log)
-
-
 @dataclass
 class TimingPath:
     """One static-timing path from OpenROAD ``report_checks`` (arc O-4).
@@ -72,6 +51,8 @@ class TimingPath:
     path_type: str = "other"
     violated: bool = False  # slack < 0 (setup violation)
     stages: list[str] = field(default_factory=list)  # data-path cell instances, in order
+    delay_type: str = "max"  # "max" is a setup path, "min" a hold path
+    corner: Optional[str] = None  # the STA corner whose report this came from
 
 
 @dataclass

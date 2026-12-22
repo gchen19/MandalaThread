@@ -1,7 +1,6 @@
 from mandalathread import pdk
-from mandalathread.models import Area, Provenance, RunMetrics, Signoff, Timing
+from mandalathread.models import Provenance, Routing, RunMetrics, Signoff, Timing
 from mandalathread.patterns import (
-    DEFAULT_VALIDATED_PDKS,
     match_recipes,
     pdk_recipe_warnings,
     recipe_pdk_warning,
@@ -51,17 +50,16 @@ def test_gl_makefile_lines_are_pdk_relative():
 
 def _congested_run(pdk_name) -> RunMetrics:
     return RunMetrics(
-        timing=Timing(wns_ns=0.0),
-        area=Area(utilization_pct=88.0),
+        timing=Timing(wns_ns=0.0, hold_violations=0),
+        routing=Routing(drc_violations=5),
         signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
         provenance=Provenance(pdk=pdk_name, config_snapshot={"FP_CORE_UTIL": 45}),
     )
 
 
-def test_recipes_default_to_sky130_validated():
-    # The seeded recipes carry the default validated set; tuning is sky130-proven.
+def test_util_fix_was_measured_on_sky130():
     for r in match_recipes(_congested_run("sky130A")):
-        assert r.validated_pdks == DEFAULT_VALIDATED_PDKS == ("sky130",)
+        assert r.validated_pdks == ("sky130",)
 
 
 def test_no_warning_on_validated_pdk():
@@ -78,10 +76,10 @@ def test_warning_on_recipe_unvalidated_pdk():
     for unproven in ("gf180mcuD", "ihp-sg13g2"):
         warns = pdk_recipe_warnings(_congested_run(unproven))
         family = pdk.resolve_family(unproven)
-        assert warns and any(family in w and "congestion_lower_util" in w for w in warns)
+        assert warns and any(family in w and "lower_core_util" in w for w in warns)
 
 
 def test_warning_on_unknown_pdk():
     recipe = match_recipes(_congested_run("mystery"))[0]
     warn = recipe_pdk_warning(recipe, "mystery")
-    assert warn and "unrecognised" in warn
+    assert warn and "not on mystery" in warn

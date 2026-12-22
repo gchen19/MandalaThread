@@ -36,7 +36,7 @@
 
 **Outcome:** `clean` — signoff clean and timing met; run accepted.
 
-_No fix-recipes triggered._
+_No known fix applies._
 
 ## Provenance
 

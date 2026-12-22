@@ -7,7 +7,7 @@ from mandalathread.optimize import (
 
 def _metrics(area, wns, power=1e-4, util=50.0, drc=0):
     return RunMetrics(
-        timing=Timing(wns_ns=wns),
+        timing=Timing(wns_ns=wns, hold_violations=0),
         area=Area(die_area_um2=area, utilization_pct=util, instance_count=100),
         power=Power(total_w=power),
         signoff=Signoff(drc_pass=(drc == 0), lvs_pass=True, antenna_pass=True,

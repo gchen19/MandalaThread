@@ -45,7 +45,7 @@ def test_clean_verdict_and_no_recipes(tmp_path: Path) -> None:
         FIXTURES / "clean_run", out_dir=tmp_path, title=TITLE
     ).read_text()
     assert md.startswith("# ✅ CLEAN SIGNOFF")
-    assert "No fix-recipes triggered" in md
+    assert "No known fix applies" in md
     assert "❌" not in md  # nothing failed
 
 
@@ -56,7 +56,7 @@ def test_violation_verdict_surfaces_recipe(tmp_path: Path) -> None:
     assert md.startswith("# ◑ ITERATING")
     assert "`pattern_known`" in md
     # MandalaThread's read surfaces the concrete fix + its proposed config change.
-    assert "setup_slack_resizer" in md
+    assert "setup_repair_after_routing" in md
     assert "RUN_POST_GRT_RESIZER_TIMING" in md
 
 
@@ -121,7 +121,7 @@ def _converge_result():
         u = int(config.get("FP_CORE_UTIL", 70))
         drc = 12 if u >= 65 else 0
         m = RunMetrics(
-            timing=Timing(wns_ns=0.0, setup_violations=0),
+            timing=Timing(wns_ns=0.0, setup_violations=0, hold_violations=0),
             signoff=Signoff(
                 drc_pass=(drc == 0), lvs_pass=True, antenna_pass=True,
                 drc_violation_count=drc,
@@ -139,7 +139,7 @@ def _escalate_result():
     """Large setup gap: no auto recipe fits → escalate to the judgment layer."""
     def run_fn(config):
         m = RunMetrics(
-            timing=Timing(wns_ns=-2.356, setup_violations=18, clock_period_ns=1.0),
+            timing=Timing(wns_ns=-2.356, setup_violations=18, clock_period_ns=1.0, hold_violations=0),
             signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
             area=Area(instance_count=3074, utilization_pct=11.2),
         )
@@ -165,7 +165,7 @@ def test_trajectory_matches_golden(case: str) -> None:
 def test_trajectory_converge_verdict() -> None:
     md = report.render_trajectory(_converge_result(), TRAJ_TITLE)
     assert md.startswith("# ✅ CONVERGED in 3 iterations")
-    assert "congestion_lower_util" in md
+    assert "lower_core_util" in md
     assert "`FP_CORE_UTIL=65`" in md  # the agent's first applied change
     assert "Converged to clean signoff at iteration 3" in md
 
@@ -173,7 +173,7 @@ def test_trajectory_converge_verdict() -> None:
 def test_trajectory_escalate_verdict() -> None:
     md = report.render_trajectory(_escalate_result(), TRAJ_TITLE)
     assert md.startswith("# ◑ ESCALATED — needs judgment")
-    assert "setup_relax_clock" in md
+    assert "relax_clock" in md
     assert "Escalated to the judgment layer" in md
 
 
@@ -181,7 +181,7 @@ def test_trajectory_links_to_per_iteration_cards(tmp_path: Path) -> None:
     """write_trajectory relativises links to each iteration's per-run card."""
     def run_fn(config):
         m = RunMetrics(
-            timing=Timing(wns_ns=0.0),
+            timing=Timing(wns_ns=0.0, hold_violations=0),
             signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
         )
         return RunResult(

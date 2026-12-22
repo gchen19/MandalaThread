@@ -25,12 +25,8 @@ from .judgment import JudgeFn, build_context
 from .lec import LecResult
 from .lintwarn import LintWarning, escalating_warnings
 from .models import OutcomeClass, RunMetrics
-from .patterns import (
-    classify,
-    match_flow_error_recipe,
-    match_recipes,
-    recipe_pdk_warning,
-)
+from .patterns import classify, match_recipes, recipe_pdk_warning, signoff_verdict
+from .rules import Fix
 from .verify import TestResults
 
 RunFn = Callable[[dict[str, Any]], RunResult]
@@ -77,8 +73,37 @@ def _summary(metrics: RunMetrics) -> dict[str, Any]:
         "antenna": metrics.routing.antenna_violations,
         "instances": metrics.area.instance_count,
         "utilization_pct": metrics.area.utilization_pct,
-        "signoff_clean": metrics.signoff.clean,
+        "signoff": signoff_verdict(metrics),
     }
+
+
+def _fixes(result: RunResult) -> list[Fix]:
+    """The fixes for a run: from its diagnosis if it failed, else from its metrics."""
+    if result.diagnosis is not None and result.diagnosis.is_run:
+        return result.diagnosis.fixes
+    return match_recipes(result.metrics) if result.metrics is not None else []
+
+
+def _changed(diff: dict[str, Any]) -> bool:
+    return bool(diff["added"] or diff["removed"] or diff["changed"])
+
+
+def _first_applicable(fixes: list[Fix], config: dict[str, Any]
+                      ) -> Optional[tuple[Fix, dict[str, Any], dict[str, Any]]]:
+    """The first automatic fix that changes this config, with the new config and the
+    diff. A fix that is already in place has been tried, so the next one gets a turn."""
+    for fix in fixes:
+        if not (fix.auto and fix.config_changes):
+            continue
+        new_config = mutate_config(config, fix.config_changes)
+        diff = diff_config(config, new_config)
+        if _changed(diff):
+            return fix, new_config, diff
+    return None
+
+
+def _describe(fixes: list[Fix]) -> str:
+    return "; ".join(f"{f.name}: {f.title} {f.why}" for f in fixes)
 
 
 def iterate(
@@ -196,41 +221,28 @@ def iterate(
         rd = str(result.run_dir) if result.run_dir else None
         rp = str(result.report_path) if result.report_path else None
 
-        if not result.success or result.metrics is None:
-            fe = result.flow_error
-            recipe = match_flow_error_recipe(fe.kind) if fe is not None else None
-            if recipe is not None:
-                # Recoverable abort (e.g. placement overflow): apply the fix and
-                # retry instead of giving up — no metrics yet, so propose from config.
-                changes = recipe.propose(config)
-                new_config = mutate_config(config, changes)
-                diff = diff_config(config, new_config)
-                no_change = not (diff["added"] or diff["removed"] or diff["changed"])
-                if no_change:
-                    history.append(
-                        Iteration(i, OutcomeClass.FLOW_ERROR, "escalate",
-                                  config_changes=changes, config_diff=diff,
-                                  rationale=f"flow error '{fe.kind.value}' but "
-                                  f"{recipe.name} changes nothing; escalate. {fe.detail}",
-                                  run_dir=rd, report_path=rp)
-                    )
-                    return IterateResult(history, OutcomeClass.FLOW_ERROR, False, result)
+        if result.metrics is None:  # the flow stopped early (or never started)
+            why = result.failure or "the flow produced no metrics"
+            fixes = _fixes(result)
+            step = _first_applicable(fixes, config)
+            if step is None:
                 history.append(
-                    Iteration(i, OutcomeClass.FLOW_ERROR, recipe.name,
-                              config_changes=changes, config_diff=diff,
-                              rationale=f"flow error '{fe.kind.value}' ({fe.detail}); "
-                              f"{recipe.rationale}",
+                    Iteration(i, OutcomeClass.FLOW_ERROR,
+                              "escalate" if fixes else "flow_error",
+                              rationale=why + (f" Not applied automatically: "
+                                               f"{_describe(fixes)}" if fixes else ""),
                               run_dir=rd, report_path=rp)
                 )
-                config = new_config
-                continue
-            detail = f" [{fe.kind.value}] {fe.detail}" if fe is not None else ""
+                return IterateResult(history, OutcomeClass.FLOW_ERROR, False, result)
+            fix, new_config, diff = step
             history.append(
-                Iteration(i, OutcomeClass.FLOW_ERROR, "flow_error",
-                          rationale=f"flow did not complete; see log_tail.{detail}",
+                Iteration(i, OutcomeClass.FLOW_ERROR, fix.name,
+                          config_changes=fix.config_changes, config_diff=diff,
+                          rationale=f"{why} {fix.title} {fix.why}",
                           run_dir=rd, report_path=rp)
             )
-            return IterateResult(history, OutcomeClass.FLOW_ERROR, False, result)
+            config = new_config
+            continue
 
         metrics = result.metrics
         summary = _summary(metrics)
@@ -249,7 +261,11 @@ def iterate(
                 )
                 return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
 
+        fixes = _fixes(result)
         outcome = classify(metrics)
+        if outcome is OutcomeClass.CLEAN and not result.success:
+            # LibreLane failed over something the metrics do not show.
+            outcome = OutcomeClass.NEEDS_JUDGMENT
 
         if outcome is OutcomeClass.CLEAN:
             history.append(
@@ -257,13 +273,14 @@ def iterate(
             )
             return IterateResult(history, outcome, True, result)
 
-        auto = [r for r in match_recipes(metrics) if r.auto]
-        if not auto:  # NEEDS_JUDGMENT (or only non-auto recipes matched)
-            non_auto = match_recipes(metrics)
-            rationale = (
-                "; ".join(f"{r.name}: {r.rationale}" for r in non_auto)
-                or "no recipe matched; escalate to judgment layer"
-            )
+        step = _first_applicable(fixes, config)
+        if step is None:
+            tried = [f.name for f in fixes if f.auto and f.config_changes]
+            rationale = _describe(fixes) or result.failure \
+                or "no known fix matches this run"
+            if tried:
+                rationale = f"already applied, but the issue persists: " \
+                            f"{', '.join(tried)}. {rationale}"
             # P2: consult the judgment layer before giving up. If it proposes a
             # real config change, apply it (guarded like a recipe) and continue.
             if judge is not None:
@@ -277,7 +294,7 @@ def iterate(
                 if proposal:
                     new_config = mutate_config(config, proposal)
                     diff = diff_config(config, new_config)
-                    if diff["added"] or diff["removed"] or diff["changed"]:
+                    if _changed(diff):
                         applied = ", ".join(f"{k}={v}" for k, v in proposal.items())
                         history.append(
                             Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "judgment", summary,
@@ -295,36 +312,20 @@ def iterate(
             )
             return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
 
-        # Pattern-known: apply the first auto recipe and re-run.
-        recipe = auto[0]
-        changes = recipe.propose(metrics)
-        new_config = mutate_config(config, changes)
-        diff = diff_config(config, new_config)
-        no_change = not (diff["added"] or diff["removed"] or diff["changed"])
-        if no_change:
-            # Recipe is already applied but the issue persists -> don't loop on an
-            # identical config; escalate to the judgment layer.
-            history.append(
-                Iteration(i, OutcomeClass.NEEDS_JUDGMENT, "escalate", summary,
-                          config_changes=changes, config_diff=diff,
-                          rationale=f"{recipe.name} already applied but issue "
-                                    f"persists. {recipe.rationale}",
-                          run_dir=rd, report_path=rp)
-            )
-            return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, result)
-        # P4b: if this recipe's tuning isn't validated on the run's PDK, apply it
-        # anyway (the variable is flow-level) but record the caveat in the trajectory.
-        rationale = recipe.rationale
-        pdk_warn = recipe_pdk_warning(recipe, metrics.provenance.pdk)
+        # Pattern-known: apply it and re-run. A fix measured on another PDK is applied
+        # all the same (its variables are flow-level), with the caveat on record.
+        fix, new_config, diff = step
+        rationale = f"{fix.title} {fix.why}"
+        pdk_warn = recipe_pdk_warning(fix, metrics.provenance.pdk)
         if pdk_warn:
             rationale = f"{rationale} [{pdk_warn}]"
         history.append(
-            Iteration(i, OutcomeClass.PATTERN_KNOWN, recipe.name, summary,
-                      config_changes=changes, config_diff=diff,
+            Iteration(i, OutcomeClass.PATTERN_KNOWN, fix.name, summary,
+                      config_changes=fix.config_changes, config_diff=diff,
                       rationale=rationale, run_dir=rd, report_path=rp)
         )
         # Snapshot for the next iteration's regression guard.
-        pre_fix_metrics, pre_fix_config, pre_fix_decision = metrics, config, recipe.name
+        pre_fix_metrics, pre_fix_config, pre_fix_decision = metrics, config, fix.name
         config = new_config
 
     # Budget exhausted without converging.

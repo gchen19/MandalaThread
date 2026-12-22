@@ -119,7 +119,7 @@ def test_escalating_lint_blocks_clean_classification():
     from mandalathread.patterns import classify, OutcomeClass
 
     clean_run = RunMetrics(
-        timing=Timing(wns_ns=0.0),
+        timing=Timing(wns_ns=0.0, hold_violations=0),
         signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
     )
     assert classify(clean_run) is OutcomeClass.CLEAN  # baseline: would be clean
@@ -134,7 +134,7 @@ def test_nonescalating_lint_does_not_block_clean():
     from mandalathread.patterns import classify, OutcomeClass
 
     rm = RunMetrics(
-        timing=Timing(wns_ns=0.0),
+        timing=Timing(wns_ns=0.0, hold_violations=0),
         signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
         lint=parse_log_file(FIX / "truncate_mutant.verilator.log"),
     )
@@ -171,7 +171,7 @@ def test_iterate_lint_gate_passes_clean_rtl():
     from mandalathread.models import RunMetrics, Signoff, Timing
 
     clean_metrics = RunMetrics(
-        timing=Timing(wns_ns=0.0),
+        timing=Timing(wns_ns=0.0, hold_violations=0),
         signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
     )
     ran = {"n": 0}

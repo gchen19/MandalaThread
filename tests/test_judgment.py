@@ -4,20 +4,20 @@ from mandalathread.models import Area, RunMetrics, Signoff, Timing
 
 def _large_setup() -> RunMetrics:
     return RunMetrics(
-        timing=Timing(wns_ns=-2.0, clock_period_ns=10.0),
+        timing=Timing(wns_ns=-2.0, clock_period_ns=10.0, hold_violations=0),
         signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
     )
 
 
 def test_build_context_collects_non_auto_candidates():
     ctx = build_context("escalate", _large_setup(), {"wns_ns": -2.0}, {"CLOCK_PERIOD": 10.0})
-    cand = next(c for c in ctx.candidates if c.name == "setup_relax_clock")
-    assert cand.proposes == {"CLOCK_PERIOD": 11.0}  # non-auto recipe + its proposal
+    cand = next(c for c in ctx.candidates if c.name == "relax_clock")
+    assert cand.proposes == {"CLOCK_PERIOD": 12.6}  # non-auto recipe + its proposal
 
 
 def test_heuristic_judge_applies_first_actionable_candidate():
     ctx = build_context("escalate", _large_setup(), {}, {"CLOCK_PERIOD": 10.0})
-    assert heuristic_judge(ctx) == {"CLOCK_PERIOD": 11.0}
+    assert heuristic_judge(ctx) == {"CLOCK_PERIOD": 12.6}
 
 
 def test_heuristic_judge_declines_when_no_actionable_candidate():

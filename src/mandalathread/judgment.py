@@ -58,7 +58,7 @@ def build_context(
 ) -> JudgmentContext:
     """Assemble the judgment context for an escalating run."""
     candidates = [
-        Candidate(r.name, r.propose(metrics), r.rationale)
+        Candidate(r.name, r.config_changes, r.rationale)
         for r in match_recipes(metrics)
         if not r.auto
     ]
@@ -73,7 +73,7 @@ def build_context(
 
 def heuristic_judge(ctx: JudgmentContext) -> Optional[dict[str, Any]]:
     """Headless fallback judge: apply the first non-auto candidate that proposes a
-    real change (e.g. ``setup_relax_clock`` on a large setup gap). Returns the
+    real change (e.g. ``relax_clock`` on a large setup gap). Returns the
     config changes, or ``None`` to decline — e.g. ``near_zero_cells`` proposes
     nothing (a design bug, not a flow knob), so the loop escalates as before.
     """

@@ -32,6 +32,8 @@ from .models import (
     TimingPath,
     Violation,
 )
+from . import runstate
+from .gates import corner_match, enforced_wildcards
 from .timing_paths import parse_failing_paths
 
 # STA "no path / infinite slack" sentinel (IEEE-754 double max).
@@ -39,13 +41,11 @@ _INF_SENTINEL = 1.7976931348623157e308
 
 
 def find_latest_run(design_or_runs_dir: str | Path) -> Path:
-    """Return the newest ``RUN_*`` directory under a design dir (or a runs dir)."""
-    base = Path(design_or_runs_dir)
-    runs = base / "runs" if (base / "runs").is_dir() else base
-    candidates = sorted(p for p in runs.glob("RUN_*") if p.is_dir())
-    if not candidates:
-        raise FileNotFoundError(f"no RUN_* directories under {runs}")
-    return candidates[-1]
+    """The newest run at or below a run, runs, design or project directory."""
+    runs = runstate.find_runs(design_or_runs_dir)
+    if not runs:
+        raise FileNotFoundError(f"no LibreLane run found under {design_or_runs_dir}")
+    return runs[-1]
 
 
 def load_metrics(run_dir: str | Path) -> dict[str, Any]:
@@ -127,21 +127,30 @@ def find_report_checks(run_dir: str | Path) -> list[Path]:
     return out
 
 
-def failing_paths_from_run(run_dir: str | Path) -> list[TimingPath]:
-    """Parse the worst-corner ``report_checks`` into failing :class:`TimingPath`s.
+def failing_paths_from_run(
+    run_dir: str | Path, resolved: Optional[dict[str, Any]] = None
+) -> list[TimingPath]:
+    """The setup-violating paths of the corner with the worst slack.
 
-    Across all the run's STA reports we keep whichever corner exposes the most
-    failing paths (the worst PVT corner), since that is what closes timing. Returns
-    ``[]`` when no report is found or every path met (a clean run).
+    Corners that LibreLane enforces come first: a path that fails only at an
+    unenforced corner did not fail the run. ``[]`` when every path met.
     """
+    wild = enforced_wildcards("SETUP_VIOLATION_CORNERS", resolved or {})
     best: list[TimingPath] = []
+    best_key: tuple = ()
     for rpt in find_report_checks(run_dir):
         try:
-            paths = parse_failing_paths(rpt.read_text())
+            paths = parse_failing_paths(rpt.read_text(errors="replace"))
         except OSError:
             continue
-        if len(paths) > len(best):
-            best = paths
+        if not paths:
+            continue
+        corner = rpt.parent.name
+        key = (not corner_match(corner, wild), paths[0].slack_ns)
+        if not best or key < best_key:
+            for p in paths:
+                p.corner = corner if rpt.name == "checks.rpt" else None
+            best, best_key = paths, key
     return best
 
 
@@ -256,8 +265,8 @@ def signoff_from_metrics(metrics: dict[str, Any]) -> Signoff:
 
     lvs_pass = None if lvs_err is None else lvs_err == 0
 
-    ant_counts = [c for c in (ant_nets, ant_route) if c is not None]
-    ant_total = sum(ant_counts) if ant_counts else None
+    # Two names for the same count (nets), so take one rather than the sum.
+    ant_total = ant_route if ant_route is not None else ant_nets
     antenna_pass = None if ant_total is None else ant_total == 0
 
     violations: list[Violation] = []
@@ -290,11 +299,11 @@ def power_from_metrics(metrics: dict[str, Any]) -> Power:
 
 
 def _step_status(run_dir: Path) -> dict[str, str]:
-    """Ordered map of step-directory name -> 'ran' (derived from the run dir)."""
-    steps = sorted(
-        p.name for p in run_dir.iterdir() if p.is_dir() and p.name[:2].isdigit()
-    )
-    return {name: "ran" for name in steps}
+    """Ordered map of step-directory name -> ``ran`` / ``failed`` / ``skipped``."""
+    return {
+        s.name: "ran" if s.finished else ("failed" if s.started else "skipped")
+        for s in runstate.step_dirs(run_dir)
+    }
 
 
 def provenance_from_run(
@@ -341,7 +350,7 @@ def ingest_run(
     # Upgrade the WNS/TNS scalars with the actual failing paths (arc O-4), parsed
     # from the run's report_checks STA report. Best-effort: a missing/clean report
     # leaves failing_paths empty, which is correct for a clean run.
-    timing.failing_paths = failing_paths_from_run(run_dir)
+    timing.failing_paths = failing_paths_from_run(run_dir, resolved)
 
     area = area_from_metrics(metrics)
     # Macro count comes from the metric (design__instance__count__macros); if the

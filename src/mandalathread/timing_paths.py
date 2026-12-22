@@ -129,6 +129,7 @@ def parse_paths(text: str) -> list[TimingPath]:
                     path_type=_classify_path_type(cur_start_desc, cur_end_desc),
                     violated=(m.group(2) == "VIOLATED"),
                     stages=list(cur_cells),
+                    delay_type=cur_type,
                 )
             )
             _reset()
@@ -138,9 +139,9 @@ def parse_paths(text: str) -> list[TimingPath]:
 
 def _dedupe_sorted(paths: list[TimingPath]) -> list[TimingPath]:
     """Drop duplicate prints of the same path; sort worst-slack-first."""
-    seen: dict[tuple[str, str, str, float], TimingPath] = {}
+    seen: dict[tuple, TimingPath] = {}
     for p in paths:
-        key = (p.startpoint, p.endpoint, p.path_type, round(p.slack_ns, 4))
+        key = (p.startpoint, p.endpoint, p.path_type, p.delay_type, round(p.slack_ns, 4))
         # Prefer the richer record (more stages captured) on a tie.
         if key not in seen or len(p.stages) > len(seen[key].stages):
             seen[key] = p
@@ -152,7 +153,8 @@ def parse_failing_paths(text: str) -> list[TimingPath]:
 
     The clean half of the O-4 oracle: a report whose paths all MET returns ``[]``.
     """
-    return [p for p in parse_paths(text) if p.violated or p.slack_ns < 0]
+    return [p for p in parse_paths(text)
+            if (p.violated or p.slack_ns < 0) and p.delay_type == "max"]
 
 
 def parse_failing_paths_file(path: str | Path) -> list[TimingPath]:

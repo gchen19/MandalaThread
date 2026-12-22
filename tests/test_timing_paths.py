@@ -4,8 +4,7 @@ The (clean, mutant) oracle (roadmap "Gate philosophy"): the parser is proven by 
 *pair* — a mutant carrying exactly one injected fault (the induced 3.6 ns-clock
 PWM) whose failing path must be caught *and localized* (right endpoint, right
 slack), and a clean twin (a relaxed-clock O-0 report) that must be silent (zero
-failing paths). A third sub-gate proves the path-aware recipe scopes to the worst
-endpoint's cells — a fix that helps a different path must fail.
+failing paths).
 
 CRITICAL CI CONSTRAINT: OpenROAD is NOT on PATH at pytest time. These always-run
 tests parse the **committed** ``report_checks`` ``.rpt`` fixtures under
@@ -19,12 +18,7 @@ import json
 import math
 from pathlib import Path
 
-from mandalathread.models import RunMetrics, Timing, TimingPath
-from mandalathread.patterns import (
-    _path_aware_setup_fix,
-    fix_targets_worst_path,
-    match_recipes,
-)
+from mandalathread.models import RunMetrics, Timing
 from mandalathread.timing_paths import (
     parse_failing_paths,
     parse_failing_paths_file,
@@ -53,7 +47,7 @@ def test_mutant_failing_path_localized() -> None:
     assert p.violated is True
     # Slack matches the metrics.json WNS within tolerance.
     assert math.isclose(p.slack_ns, _wns("induced_pwm"), abs_tol=1e-3)
-    # The worst-path cells were captured (what a path-aware fix targets).
+    # The worst-path cells were captured .
     assert "_061_" in p.stages and "output10" in p.stages
     # Clock-tree buffers are excluded from the data-path cell list.
     assert not any(c.startswith("clkbuf") for c in p.stages)
@@ -119,42 +113,42 @@ def test_ingest_clean_run_has_no_failing_paths(tmp_path: Path) -> None:
     assert rm.timing.failing_paths == []
 
 
-# --- recipe sub-gate: path-aware fix targets the worst endpoint's cells -----
+HOLD = """
+Startpoint: _1_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _2_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: {kind}
+          {slack}   slack (VIOLATED)
+"""
+
+
+def test_hold_paths_are_not_reported_as_setup_violations() -> None:
+    text = HOLD.format(kind="min", slack="-0.90") + HOLD.format(kind="max", slack="-0.10")
+    assert [p.slack_ns for p in parse_failing_paths(text)] == [-0.10]
+    assert [p.delay_type for p in parse_paths(text)] == ["min", "max"]
+
+
+def test_ingest_prefers_the_enforced_corner_then_the_worst_slack(tmp_path: Path) -> None:
+    from mandalathread import ingest
+
+    sta = tmp_path / "55-openroad-stapostpnr"
+    for corner, slacks in {
+        "nom_tt_025C_1v80": ["-0.10"], "max_tt_025C_1v80": ["-0.30"],
+        "max_ss_100C_1v60": ["-4.00", "-3.00"],
+    }.items():
+        (sta / corner).mkdir(parents=True)
+        (sta / corner / "checks.rpt").write_text(
+            "".join(HOLD.format(kind="max", slack=s) for s in slacks))
+    paths = ingest.failing_paths_from_run(tmp_path, {"TIMING_VIOLATION_CORNERS": ["*tt*"]})
+    assert [(p.corner, p.slack_ns) for p in paths] == [("max_tt_025C_1v80", -0.30)]
+    assert ingest.failing_paths_from_run(tmp_path, {})[0].slack_ns == -4.0
+
+
 def _mutant_metrics() -> RunMetrics:
     paths = parse_failing_paths_file(FIX / "induced_pwm" / "report_checks.rpt")
     return RunMetrics(
         timing=Timing(wns_ns=_wns("induced_pwm"), failing_paths=paths)
     )
-
-
-def test_path_aware_recipe_matches_and_scopes_to_worst_path() -> None:
-    rm = _mutant_metrics()
-    names = {r.name for r in match_recipes(rm)}
-    assert "setup_path_aware_resizer" in names
-    proposal = _path_aware_setup_fix(rm)
-    assert proposal.get("RUN_POST_GRT_RESIZER_TIMING") is True
-    # The fix is aimed at THIS path's cells, not the whole design.
-    assert fix_targets_worst_path(proposal, rm) is True
-
-
-def test_recipe_helping_a_different_path_fails_subgate() -> None:
-    """A fix scoped to some *other* path's cells must NOT pass the sub-gate."""
-    rm = _mutant_metrics()
-    # A don't-touch regex aimed at an unrelated cell: it would protect the worst
-    # path's cells (so the resizer can't fix THIS path) -> sub-gate must reject.
-    wrong = {
-        "RUN_POST_GRT_RESIZER_TIMING": True,
-        "RSZ_DONT_TOUCH_RX": "^(?!(_999_)$).*$",
-    }
-    assert fix_targets_worst_path(wrong, rm) is False
-
-
-def test_path_aware_recipe_silent_without_path_detail() -> None:
-    """Without ingested path detail the path-aware recipe does not fire."""
-    rm = RunMetrics(timing=Timing(wns_ns=-0.2, failing_paths=[]))
-    names = {r.name for r in match_recipes(rm)}
-    assert "setup_path_aware_resizer" not in names
-    assert _path_aware_setup_fix(rm) == {}
 
 
 def test_report_card_renders_failing_paths() -> None:

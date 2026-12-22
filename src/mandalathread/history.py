@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from . import ingest
 from .models import RunMetrics
+from .patterns import signoff_verdict
 
 if TYPE_CHECKING:  # avoid a runtime import cycle (iterate imports nothing here)
     from .iterate import IterateResult, Iteration
@@ -171,7 +172,7 @@ def metric_summary(m: Optional[RunMetrics]) -> Optional[dict[str, Any]]:
         "die_area_um2": m.area.die_area_um2,
         "utilization_pct": m.area.utilization_pct,
         "power_w": m.power.total_w,
-        "signoff_clean": m.signoff.clean,
+        "signoff_clean": signoff_verdict(m) == "clean",
     }
 
 

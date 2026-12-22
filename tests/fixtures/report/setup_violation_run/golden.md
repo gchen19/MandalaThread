@@ -38,7 +38,8 @@
 
 | Recipe | Action | Proposes | Rationale |
 |---|---|---|---|
-| `setup_slack_resizer` | auto | `RUN_POST_GRT_RESIZER_TIMING=True`, `RUN_POST_GRT_DESIGN_REPAIR=True` | A small setup gap is usually closeable by the post-global-route resizer/timing-repair pass without touching the clock target. |
+| `setup_repair_after_routing` | auto | `RUN_POST_GRT_RESIZER_TIMING=True` | Set RUN_POST_GRT_RESIZER_TIMING to true. The miss is small (-0.29 ns). One more timing repair after global routing can close it without a slower clock. |
+| `relax_clock` | escalate | `CLOCK_PERIOD=4.1` | Raise CLOCK_PERIOD from 3.6 to about 4.1, or shorten the failing path. The slowest path misses by 0.29 ns. The new value is an estimate with 5 % to spare (243.9 MHz). |
 
 ## Provenance
 

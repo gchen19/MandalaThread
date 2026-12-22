@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__, ingest
 from .config import load_config
-from .patterns import classify, match_recipes, pdk_recipe_warnings
+from .patterns import classify, match_recipes, pdk_recipe_warnings, summarize
 from .verify import parse_junit
 
 
@@ -25,18 +25,17 @@ def _print(obj) -> None:
 
 
 def _emit_failure_diagnostics(result, what: str = "harden") -> None:
-    """On a failed run, write the classification and captured flow output to
-    stderr so logs show *why* it failed, not just the JSON summary.
+    """On a failed run, explain it on stderr, next to the JSON summary on stdout.
 
-    The summary's ``flow_error`` is often ``unknown`` when the flow dies before
-    a run dir exists (e.g. a ``nix-shell`` build failure) — in that case the only
-    evidence is the captured stderr tail, which the summary omits.
+    When LibreLane died before creating a run directory (a ``nix-shell`` failure, a
+    missing binary), the captured output is the only evidence there is.
     """
-    fe = result.flow_error
-    if fe is not None:
-        loc = f" at {fe.step}" if fe.step else ""
-        print(f"\n[{what}] flow failed ({fe.kind.value}{loc}): {fe.detail}",
-              file=sys.stderr)
+    if result.diagnosis is not None and result.diagnosis.is_run:
+        from .diagnose import to_text
+
+        print(f"\n[{what}] {to_text(result.diagnosis)}", file=sys.stderr)
+        return
+    print(f"\n[{what}] {result.failure}", file=sys.stderr)
     if result.log_tail.strip():
         print(f"[{what}] --- captured flow output (tail) ---", file=sys.stderr)
         print(result.log_tail.rstrip(), file=sys.stderr)
@@ -49,26 +48,26 @@ def cmd_version(args: argparse.Namespace) -> int:
 
 
 def cmd_metrics(args: argparse.Namespace) -> int:
-    run_dir = ingest.find_latest_run(args.run_dir) if args.latest else Path(args.run_dir)
+    run_dir = ingest.find_latest_run(args.run_dir)
     rm = ingest.ingest_run(run_dir)
-    _print(rm.to_dict() if args.full else _brief(rm))
+    _print(rm.to_dict() if args.full else summarize(rm))
     return 0
 
 
 def cmd_classify(args: argparse.Namespace) -> int:
-    run_dir = ingest.find_latest_run(args.run_dir) if args.latest else Path(args.run_dir)
+    run_dir = ingest.find_latest_run(args.run_dir)
     rm = ingest.ingest_run(run_dir)
     _print(
         {
             "outcome": classify(rm).value,
             "matched_recipes": [
-                {"name": r.name, "auto": r.auto, "proposes": r.propose(rm),
+                {"name": r.name, "auto": r.auto, "proposes": r.config_changes,
                  "rationale": r.rationale}
                 for r in match_recipes(rm)
             ],
             "pdk_warnings": pdk_recipe_warnings(rm),
             "cdc_findings": [vars(f) for f in rm.cdc],  # arc O-6 lint surface
-            "summary": _brief(rm),
+            "summary": summarize(rm),
         }
     )
     return 0
@@ -210,7 +209,6 @@ def cmd_lec(args: argparse.Namespace) -> int:
 
 
 def cmd_harden(args: argparse.Namespace) -> int:
-    from .flow import LibreLaneRunner
 
     runner = _runner(args)
     result = runner.harden()
@@ -262,29 +260,30 @@ def cmd_iterate(args: argparse.Namespace) -> int:
 
 
 def cmd_diagnose(args: argparse.Namespace) -> int:
-    """Explain a (failed) LibreLane run from its run directory alone.
+    """Explain a LibreLane run from its run directory alone.
 
-    Exit status is the CI contract: 0 when the run is clean, 1 when it failed
-    and the failure was diagnosed, 2 when the path is not a run directory.
+    Exit status: 0 the run is fine, 1 it failed (and here is why), 2 there is no
+    LibreLane run at that path.
     """
     import os
 
-    from . import diagnose
+    from . import diagnose, runstate
 
-    run_dir = ingest.find_latest_run(args.run_dir) if args.latest else Path(args.run_dir)
-    d = diagnose.diagnose(run_dir)
-    md = diagnose.to_markdown(d)
-    if args.format == "markdown":
-        print(md, end="")
-    else:
-        _print(d.to_dict())
+    runs = runstate.find_runs(args.run_dir)
+    run_dir = runs[-1] if runs else Path(args.run_dir)
+    d = diagnose.diagnose(run_dir, target=args.target, repo_root=args.repo)
+    render = {"json": lambda: json.dumps(d.to_dict(), indent=2) + "\n",
+              "markdown": lambda: diagnose.to_markdown(d),
+              "text": lambda: diagnose.to_text(d)}
+    print(render[args.format](), end="")
     if args.github:
-        print(diagnose.github_annotation(d))
+        # Workflow commands are read from either stream; stdout stays parseable.
+        print(diagnose.github_annotation(d), file=sys.stderr)
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary:
             with open(summary, "a", encoding="utf-8") as f:
-                f.write(md)
-    if d.state == "not_a_run":
+                f.write(diagnose.to_markdown(d))
+    if not d.is_run:
         return 2
     return 1 if d.failed else 0
 
@@ -371,23 +370,6 @@ def _runner(args: argparse.Namespace):
     )
 
 
-def _brief(rm) -> dict:
-    return {
-        "pdk": rm.provenance.pdk,
-        "librelane_version": rm.provenance.librelane_version,
-        "wns_ns": rm.timing.wns_ns,
-        "setup_violations": rm.timing.setup_violations,
-        "instances": rm.area.instance_count,
-        "utilization_pct": rm.area.utilization_pct,
-        "wirelength_um": rm.routing.wirelength_um,
-        "drc": rm.signoff.drc_violation_count,
-        "lvs_pass": rm.signoff.lvs_pass,
-        "antenna": rm.routing.antenna_violations,
-        "signoff_clean": rm.signoff.clean,
-        "power_w": rm.power.total_w,
-    }
-
-
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mandalathread", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -395,9 +377,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("version", help="print version").set_defaults(func=cmd_version)
 
     def _run_dir_args(sp):
-        sp.add_argument("run_dir", help="a RUN_* dir, or a design dir with --latest")
-        sp.add_argument("--latest", action="store_true",
-                        help="resolve newest RUN_* under run_dir")
+        sp.add_argument("run_dir", help="a run directory, or a design or project "
+                        "directory (then its newest run is used)")
+        sp.add_argument("--latest", action="store_true", help=argparse.SUPPRESS)
 
     m = sub.add_parser("metrics", help="ingest a run's metrics")
     _run_dir_args(m)
@@ -427,9 +409,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     dg = sub.add_parser(
         "diagnose",
-        help="explain why a LibreLane run failed, from its run dir (CI-friendly)")
+        help="explain why a LibreLane run failed and what can fix it")
     _run_dir_args(dg)
-    dg.add_argument("--format", choices=("json", "markdown"), default="json")
+    dg.add_argument("--format", choices=("text", "json", "markdown"), default="text")
+    dg.add_argument("--target", default="auto",
+                    choices=("auto", "generic", "tinytapeout", "wafer-space"),
+                    help="where the design is going; decides which fixes can work")
+    dg.add_argument("--repo", help="project root, when it cannot be told from run_dir")
     dg.add_argument("--github", action="store_true",
                     help="also print a ::error annotation and append the "
                          "Markdown to $GITHUB_STEP_SUMMARY")
@@ -529,7 +515,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except FileNotFoundError as e:
+        print(f"mandalathread: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":  # pragma: no cover

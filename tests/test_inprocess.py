@@ -227,7 +227,7 @@ def test_runner_reports_failure_when_flow_raises(tmp_path):
     assert result.success is False
     assert result.returncode == 1
     assert "Tile-fit gate" in result.log_tail
-    assert result.flow_error is not None
+    assert result.diagnosis is None and "did not start" in result.failure
 
 
 def test_inprocess_imports_without_librelane(monkeypatch):

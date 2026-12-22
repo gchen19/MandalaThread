@@ -323,13 +323,13 @@ def _read_section(rm: RunMetrics) -> str:
     }[outcome]
     lines = [f"**Outcome:** `{outcome.value}` — {blurb}", ""]
     if not recipes:
-        lines.append("_No fix-recipes triggered._")
+        lines.append("_No known fix applies._")
         return "\n".join(lines)
     lines += ["| Recipe | Action | Proposes | Rationale |", "|---|---|---|---|"]
     for r in recipes:
         action = "auto" if r.auto else "escalate"
         lines.append(
-            f"| `{r.name}` | {action} | {_proposes(r.propose(rm))} | {r.rationale} |"
+            f"| `{r.name}` | {action} | {_proposes(r.changes)} | {r.title} {r.why} |"
         )
     return "\n".join(lines)
 
