@@ -16,7 +16,7 @@ auditable builds.
 
 **Please do not open a public issue for security vulnerabilities.**
 
-Report privately to **4622700+gchen19@users.noreply.github.com** with:
+Report privately to **george@gctechnologyconsulting.com** with:
 
 - a description of the issue and its impact,
 - steps to reproduce (a minimal config/design or MCP call sequence if relevant),

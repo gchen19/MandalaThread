@@ -49,5 +49,5 @@ origin, and claims no affiliation or endorsement.
 
 This is an early-stage project; the policy is intentionally simple and may be
 formalized as the project matures. If your use isn't clearly covered above, or you
-want permission for a use that needs it, ask: **4622700+gchen19@users.noreply.github.com**. We aim to
+want permission for a use that needs it, ask: **george@gctechnologyconsulting.com**. We aim to
 be permissive for genuine community and educational use.

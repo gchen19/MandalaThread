@@ -21,7 +21,7 @@ first pull request with the following statement (filling in your details):
 > GitHub: @<handle>. Date: <YYYY-MM-DD>.
 
 A maintainer will record the signature. Corporate signatories should also email
-4622700+gchen19@users.noreply.github.com to attach the list of authorized contributors.
+george@gctechnologyconsulting.com to attach the list of authorized contributors.
 
 ---
 
@@ -105,6 +105,6 @@ terms as Part A on the entity's behalf, and provide and maintain a list of the
 designated employees authorized to submit Contributions on the entity's behalf.
 The entity accepts the same grants and representations as in Part A, applied to
 Contributions submitted by its authorized contributors. To execute the Entity
-CLA, email 4622700+gchen19@users.noreply.github.com with the entity's legal name, the authorized
+CLA, email george@gctechnologyconsulting.com with the entity's legal name, the authorized
 signatory, and the initial list of authorized contributors (by name and GitHub
 handle).

@@ -31,7 +31,7 @@ Project maintainers are responsible for clarifying and enforcing this standard a
 will take appropriate, fair corrective action in response to any behavior they
 deem inappropriate.
 
-To report a concern, contact the maintainers privately at **4622700+gchen19@users.noreply.github.com**.
+To report a concern, contact the maintainers privately at **george@gctechnologyconsulting.com**.
 All reports will be reviewed and investigated promptly and fairly, and the
 reporter's privacy and security will be respected. Enforcement follows the
 Contributor Covenant's enforcement guidelines (linked above).
