@@ -1,4 +1,4 @@
-"""A tile-fit gate Step (spec §6 DoD #5; backlog Arc 3).
+"""A tile-fit gate Step.
 
 Promotes :mod:`mandalathread.tiles` from a post-hoc check into a first-class
 pipeline Step: it reads the run's die area out of the incoming ``State.metrics``,
@@ -55,7 +55,9 @@ def make_tile_fit_gate_step(
         def run(self, state_in, **kwargs) -> tuple[dict[str, Any], dict[str, Any]]:
             metrics = dict(getattr(state_in, "metrics", {}) or {})
             die_area: Optional[float] = metrics.get(DIE_AREA_METRIC)
-            report = tiles.tile_report(die_area, n_tiles=n_tiles)
+            config = getattr(self, "config", None) or {}
+            report = tiles.tile_report(die_area, n_tiles=n_tiles,
+                                       pdk=config.get("PDK") or "sky130A")
             fits = report["fits_n_tiles"]
 
             views_update: dict[str, Any] = {}
@@ -68,9 +70,8 @@ def make_tile_fit_gate_step(
 
             if enforce and fits is False:
                 raise StepError(
-                    f"Tile-fit gate: die area {die_area} µm² exceeds the "
-                    f"{n_tiles}-tile budget ({n_tiles * tiles.TT_TILE_1x1_UM2} µm²); "
-                    f"needs {report['tiles_needed']} tiles."
+                    f"The die ({die_area} um2) does not fit in {n_tiles} Tiny Tapeout "
+                    f"tile(s); it needs {report['tiles_needed'] or 'more than there are'}."
                 )
             return views_update, metrics_update
 

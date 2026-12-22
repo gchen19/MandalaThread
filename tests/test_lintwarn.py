@@ -1,18 +1,5 @@
-"""Gate for observability arc O-1: structured synth/lint warning ingestion.
-
-The (clean, mutant) oracle (roadmap "Gate philosophy"): each rule is proven by a
-*pair* — a mutant carrying exactly one injected fault that must be caught *and
-localized* (right rule, right ``file:line:signal``), and a clean twin that must be
-**silent** (zero warnings, no false positive). A detector that detects nothing
-passes a clean-only test; the mutant half rules that out, and the coordinate
-assert rules out a detector that flags the wrong place.
-
-CRITICAL CI CONSTRAINT: yosys is NOT on PATH on the CI runner (nix-only). So these
-always-run tests parse the **committed** logs under ``tests/fixtures/lintwarn/``
-(captured offline once: yosys synth logs for latch/undriven/multidriven, verilator
-``--lint-only`` logs for truncate/implicit). The live tests that re-run a tool are
-skipped when that tool is absent.
-"""
+"""Lint findings: committed logs with one injected fault each and a clean twin, tools
+that fail, and live runs where the tools exist."""
 
 from __future__ import annotations
 
@@ -112,7 +99,7 @@ def test_location_string_is_file_line_signal():
     assert w.location == "latch_mutant.v:8:q"
 
 
-# --- classify escalation (arc O-1 plumbing into the outcome classifier) ------
+# --- the outcome classifier ---------------------------------------------------
 def test_escalating_lint_blocks_clean_classification():
     """A signoff-clean + timing-met run with an inferred latch is NOT CLEAN."""
     from mandalathread.models import RunMetrics, Signoff, Timing
@@ -208,18 +195,97 @@ def test_lint_section_silent_when_clean():
     assert _lint_section(RunMetrics()) == ""
 
 
-# --- live tool (skipped on CI: tool not on PATH) -----------------------------
-@pytest.mark.skipif(shutil.which("yosys") is None, reason="yosys not on PATH (nix-only)")
-def test_live_yosys_matches_committed_latch_fixture():
-    """When yosys is present, re-synthesizing reproduces the committed finding."""
-    warnings = lintwarn.run_yosys_lint(FIX / "latch_mutant.v")
-    latch = [w for w in warnings if w.rule == RULE_INFERRED_LATCH]
-    assert any(w.signal == "q" for w in latch)
+# --- a tool that did not finish -----------------------------------------------
+NOT_CHECKED_LOGS = {
+    "": "empty",
+    "make: *** No rule to make target 'lint'.\n": "not a Yosys",
+    " |  yosys -- Yosys Open SYnthesis Suite  |\n1. Executing Verilog frontend\n":
+        "reached the end",
+    "a.v:3: ERROR: syntax error, unexpected TOK_ENDMODULE\n": "a.v:3: syntax error",
+    "%Error: a.v:3:1: syntax error, unexpected endmodule\n%Error: Cannot continue\n":
+        "a.v:3: syntax error",
+    "%Error-MODMISSING: a.v:9:2: Cannot find file containing module: 'ram'\n":
+        "a.v:9: MODMISSING",
+    "a.v:3: syntax error\nI give up.\n": "a.v:3: syntax error",
+}
 
 
-@pytest.mark.skipif(shutil.which("verilator") is None,
-                    reason="verilator not on PATH")
-def test_live_verilator_matches_committed_implicit_fixture():
-    warnings = lintwarn.run_verilator_lint(FIX / "implicit_mutant.v")
-    impl = [w for w in warnings if w.rule == RULE_IMPLICIT_NET]
-    assert any(w.signal == "tmp" for w in impl)
+@pytest.mark.parametrize("log,why", NOT_CHECKED_LOGS.items())
+def test_a_tool_that_did_not_finish_blocks(log, why):
+    warnings = lintwarn.parse_log(log)
+    assert [w.rule for w in warnings] == [lintwarn.RULE_NOT_CHECKED]
+    assert has_blocking_lint(warnings)
+    summary = lintwarn.summarize(warnings)
+    assert summary.startswith("Not checked") and why in summary
+
+
+def test_verilator_reports_the_bug_classes_too():
+    warnings = lintwarn.parse_log(
+        "%Warning-UNDRIVEN: m.v:2:7: Signal is not driven: 'nd'\n"
+        "%Error-LATCH: m.v:4:2: Latch inferred for signal 'm.q' (not all control paths)\n"
+        "%Warning-MULTIDRIVEN: m.v:1:3: Bits [0:0] of signal 'y' have multiple drivers\n"
+        "%Error: Exiting due to 1 error(s)\n")
+    assert [(w.rule, w.signal) for w in warnings] == [
+        (RULE_UNDRIVEN_NET, "nd"), (RULE_INFERRED_LATCH, "m.q"), (RULE_MULTI_DRIVEN, "y")]
+
+
+def test_one_bit_undriven_net_in_a_yosys_log():
+    (w,) = lintwarn.parse_yosys_log("Warning: Wire m.\\nd is used but has no driver.")
+    assert (w.rule, w.signal) == (RULE_UNDRIVEN_NET, "nd")
+
+
+def test_nothing_found_is_not_called_clean():
+    assert "clean" not in lintwarn.summarize([]).lower()
+
+
+# --- live tools ---------------------------------------------------------------
+LIVE = [pytest.param(run, marks=pytest.mark.skipif(shutil.which(tool) is None,
+                                                   reason=f"{tool} not on PATH"), id=tool)
+        for tool, run in (("yosys", lintwarn.run_yosys_lint),
+                          ("verilator", lintwarn.run_verilator_lint))]
+
+
+@pytest.mark.parametrize("run", LIVE)
+def test_live_latch(run):
+    assert (RULE_INFERRED_LATCH, 8) in {(w.rule, w.line) for w in run(FIX / "latch_mutant.v")}
+    assert not has_blocking_lint(run(FIX / "latch_clean.v"))
+
+
+@pytest.mark.parametrize("run", LIVE)
+def test_live_broken_input_is_not_checked(run, tmp_path):
+    bad, top, sub = tmp_path / "bad file;x.v", tmp_path / "top.v", tmp_path / "sub.v"
+    bad.write_text("module m(input a, output b);\n assign b = a\nendmodule\n")
+    top.write_text("module m(input a, output b);\n sub u(a, b);\nendmodule\n")
+    sub.write_text("module sub(input a, output b);\n assign b = a;\nendmodule\n")
+    assert "syntax error" in lintwarn.summarize(run(bad))
+    assert lintwarn.summarize(run(top)).startswith("Not checked")
+    assert not has_blocking_lint(run([top, sub]))
+    with pytest.raises(FileNotFoundError):
+        run(tmp_path / "none.v")
+
+
+def test_live_tool_that_crashes_is_not_checked(tmp_path):
+    fake = tmp_path / "verilator"
+    fake.write_text("#!/bin/sh\nexit 139\n")
+    fake.chmod(0o755)
+    (w,) = lintwarn.run_verilator_lint(FIX / "latch_clean.v", verilator=str(fake))
+    assert w.rule == lintwarn.RULE_NOT_CHECKED and "139" in w.message
+
+
+@pytest.mark.skipif(shutil.which("yosys") is None, reason="yosys not on PATH")
+def test_live_file_without_a_module_is_not_checked(tmp_path):
+    f = tmp_path / "x.v"
+    for text in ("", "`ifdef FPGA\nmodule t; endmodule\n`endif\n",
+                 "module t(input a, output y); endmodule\n"):
+        f.write_text(text)
+        (w,) = lintwarn.run_yosys_lint(f)
+        assert w.rule == lintwarn.RULE_NOT_CHECKED and "no module" in w.message
+
+
+@pytest.mark.skipif(shutil.which("yosys") is None, reason="yosys not on PATH")
+def test_live_plus_directory_is_not_the_yosys_share(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "+").mkdir()
+    (tmp_path / "+" / "cells.v").write_text(
+        "module t(input a, output y); assign y = a; endmodule\n")
+    assert lintwarn.run_yosys_lint("+/cells.v") == []

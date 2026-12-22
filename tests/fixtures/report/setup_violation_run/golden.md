@@ -1,4 +1,4 @@
-# ◑ ITERATING (fix known) — tt_um_tapewright_pwm
+# ◑ NEEDS JUDGMENT — tt_um_tapewright_pwm
 
 `setup_violation_run` · sky130A · LibreLane 3.0.4
 
@@ -9,7 +9,6 @@
 | DRC | ✅ pass | 0 violations |
 | LVS | ✅ pass | 0 errors |
 | Antenna | ✅ pass | 0 violations |
-| Tile fit (1×1) | ✅ fits | 100.0% of a 1×1 tile |
 
 ## Layout
 
@@ -34,11 +33,10 @@
 
 ## MandalaThread's read
 
-**Outcome:** `pattern_known` — a seeded fix-recipe matches — auto-applicable.
+**Outcome:** `needs_judgment` — ambiguous; escalated to the judgment layer.
 
 | Recipe | Action | Proposes | Rationale |
 |---|---|---|---|
-| `setup_repair_after_routing` | auto | `RUN_POST_GRT_RESIZER_TIMING=True` | Set RUN_POST_GRT_RESIZER_TIMING to true. The miss is small (-0.29 ns). One more timing repair after global routing can close it without a slower clock. |
 | `relax_clock` | escalate | `CLOCK_PERIOD=4.1` | Raise CLOCK_PERIOD from 3.6 to about 4.1, or shorten the failing path. The slowest path misses by 0.29 ns. The new value is an estimate with 5 % to spare (243.9 MHz). |
 
 ## Provenance

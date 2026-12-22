@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
@@ -97,3 +98,35 @@ def test_damaged_files_do_not_raise(run):
     (r / "final" / "metrics.json").write_text("[]")
     st = rs.inspect_run(r)
     assert st.status == rs.FAILED_CHECKS and st.resolved == {}
+
+
+def test_a_copied_signoff_folder_is_not_a_run(tmp_path):
+    (tmp_path / "resolved.json").write_text('{"DESIGN_NAME": "x"}')
+    assert rs.inspect_run(tmp_path).status == rs.NOT_STARTED
+    (tmp_path / "gds").mkdir()
+    assert rs.inspect_run(tmp_path).status == rs.NOT_A_RUN
+    (tmp_path / "flow.log").write_text("Starting")
+    assert rs.inspect_run(tmp_path).status == rs.NOT_STARTED
+
+
+@pytest.mark.parametrize("resolved", [
+    '{"VERILOG_DEFINES": 5, "SETUP_VIOLATION_CORNERS": 3, "TIMING_VIOLATION_CORNERS": 7}',
+    "[" * 200_000,
+    '{"PDK": {}, "DIE_AREA": 1, "meta": 4, "FP_CORE_UTIL": []}',
+], ids=["wrong types", "too deep", "more wrong types"])
+def test_damaged_config_never_raises(resolved, tmp_path):
+    from mandalathread.diagnose import diagnose, to_markdown
+
+    run = unpack("setup_deferred", tmp_path)
+    (run / "resolved.json").write_text(resolved)
+    metrics = json.loads((run / "final" / "metrics.json").read_text())
+    metrics["klayout__drc_error__count"] = 10**400
+    (run / "final" / "metrics.json").write_text(json.dumps(metrics))
+    assert to_markdown(diagnose(run))
+
+
+def test_a_step_with_only_a_broken_log_link(tmp_path):
+    from mandalathread.evidence import step_log
+
+    (tmp_path / "x.log").symlink_to(tmp_path / "gone")
+    assert step_log(tmp_path) is None

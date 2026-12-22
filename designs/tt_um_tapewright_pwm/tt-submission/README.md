@@ -1,5 +1,8 @@
 # Tiny Tapeout submission gate (tt-gds-action)
 
+> **Out of date.** This bundle is pinned to shuttle TTSKY26c, which closed on 2026-09-07. Run
+> `mandalathread tt-submit` for a bundle from the current template.
+
 This wires the **real Tiny Tapeout acceptance gate** for `tt_um_tapewright_pwm`.
 A Tiny Tapeout project is its own repo created from the official template, so this
 folder holds the pieces to drop in — MandalaThread's monorepo root can't itself be a

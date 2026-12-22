@@ -23,7 +23,7 @@ from .flow import RunResult
 from .guard import check_regression
 from .judgment import JudgeFn, build_context
 from .lec import LecResult
-from .lintwarn import LintWarning, escalating_warnings
+from .lintwarn import RULE_NOT_CHECKED, LintWarning, escalating_warnings
 from .models import OutcomeClass, RunMetrics
 from .patterns import classify, match_recipes, recipe_pdk_warning, signoff_verdict
 from .rules import Fix
@@ -162,10 +162,13 @@ def iterate(
                         "lint_warnings": len(warnings),
                         "lint_blocking": len(blocking),
                     },
-                    rationale=f"structured lint flagged {len(blocking)} blocking "
-                    f"warning(s) before hardening: {located}. These are functional "
-                    f"RTL bugs no physical metric reveals — fix the RTL, don't spend "
-                    f"a harden on it.",
+                    rationale=(
+                        "Lint could not check the design: "
+                        + "; ".join(w.message for w in blocking)
+                        if all(w.rule == RULE_NOT_CHECKED for w in blocking) else
+                        f"Lint flagged {len(blocking)} blocking warning(s) before "
+                        f"hardening: {located}. No physical check finds these, so fix "
+                        "the RTL first."),
                 )
             )
             return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, None)
@@ -180,9 +183,9 @@ def iterate(
                 Iteration(
                     0, OutcomeClass.NEEDS_JUDGMENT, "verify_failed",
                     metrics_summary={"tests_total": results.total, "tests_failed": n_bad},
-                    rationale=f"verification failed before hardening: {n_bad}/{results.total} "
-                    f"test(s) failed ({', '.join(failing) or 'see results.xml'}); fix the "
-                    f"RTL/testbench, don't harden broken logic.",
+                    rationale=f"Not hardened, because the tests did not pass: "
+                    f"{results.summary}"
+                    + (f" Failing: {', '.join(failing)}." if failing else ""),
                 )
             )
             return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, None)
@@ -208,9 +211,7 @@ def iterate(
                         "lec_equivalent": lec.equivalent,
                         "lec_counterexample": lec.counterexample,
                     },
-                    rationale=f"{verdict} before hardening;{cex} synthesis changed "
-                    f"behaviour simulation may miss — fix the RTL/synth, don't "
-                    f"harden a divergent netlist.",
+                    rationale=f"Not hardened: {verdict}.{cex}",
                 )
             )
             return IterateResult(history, OutcomeClass.NEEDS_JUDGMENT, False, None)

@@ -202,8 +202,12 @@ def parse_step_log(text: str) -> list[ToolError]:
 def innermost_step(step: Path) -> Path:
     """Follow a composite step (``OpenROAD.RepairAntennas``) to the part that
     stopped: the last sub-step that did not finish."""
-    subs = [s for s in step_dirs(step) if s.started and not s.finished]
-    return innermost_step(subs[-1].path) if subs else step
+    for _ in range(8):  # LibreLane nests two deep; a damaged tree could go on forever
+        subs = [s for s in step_dirs(step) if s.started and not s.finished]
+        if not subs:
+            break
+        step = subs[-1].path
+    return step
 
 
 def step_log(step: Path) -> Optional[Path]:
@@ -212,7 +216,9 @@ def step_log(step: Path) -> Optional[Path]:
     for p in logs:
         if p.stem == slug:
             return p
-    return max(logs, key=lambda p: p.stat().st_size) if logs else None
+    # is_file() is False for a broken link, whose size cannot be read
+    return max((p for p in logs if p.is_file()), key=lambda p: p.stat().st_size,
+               default=None)
 
 
 def _peak_memory(step: Path) -> Optional[str]:

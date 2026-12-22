@@ -91,6 +91,16 @@ def test_wildcard_that_matches_nothing_fails_like_librelane():
     assert r.status == gt.FAIL and "matches no corner" in r.note
 
 
+@pytest.mark.parametrize("kind", ["setup", "hold"])
+def test_switching_a_timing_check_off_is_a_waiver(kind):
+    metrics, resolved = _run("setup_deferred")
+    metrics[f"timing__{kind}_vio__count__corner:nom_tt_025C_1v80"] = 5
+    resolved[f"{kind.upper()}_VIOLATION_CORNERS"] = [""]  # LibreLane then checks nothing
+    r = _by_check(metrics, resolved)[f"Checker.{kind.title()}Violations"]
+    assert r.status == gt.WAIVED and "nom_tt_025C_1v80" in r.corners
+    assert gt.verdict(gt.evaluate(metrics, resolved)) == gt.VIOLATIONS
+
+
 def test_corner_match_supports_exclusion():
     assert gt.corner_match("nom_tt_025C", ["*tt*"])
     assert not gt.corner_match("nom_tt_025C", ["*", "!*tt*"])

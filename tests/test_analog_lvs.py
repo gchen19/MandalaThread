@@ -1,11 +1,11 @@
-"""Tests for mixed-signal Netgen LVS ingest (A-track A3) — CI-safe, no Netgen.
+"""Netgen LVS: reports with every kind of final result, a stubbed run, and live runs
+where Netgen is installed."""
 
-Feeds captured Netgen `-batch lvs` output to the parser (the same raw-text→typed-model
-contract the rest of MandalaThread uses), and exercises the runner with a stubbed Netgen.
-"""
-
+import shutil
 import subprocess
 from types import SimpleNamespace
+
+import pytest
 
 from mandalathread.analog.lvs import NetgenLvsRunner, parse_netgen
 
@@ -77,7 +77,7 @@ def test_run_reads_netgen_logfile(tmp_path, monkeypatch):
     a.write_text("* a\n")
     b.write_text("* b\n")
 
-    def fake_run(cmd, cwd, capture_output, text):
+    def fake_run(cmd, cwd, **kw):
         # Netgen writes the report to the logfile (the last command arg); emulate it.
         logfile = cmd[-1]
         with open(logfile, "w") as fh:
@@ -88,3 +88,73 @@ def test_run_reads_netgen_logfile(tmp_path, monkeypatch):
     result = NetgenLvsRunner(a, "mixed", b, "mixed", use_nix=False).run()
     assert result.clean is True
     assert result.device_counts == (2, 2)
+
+
+# What Netgen 1.5.316 writes after "Final result: ", captured from small netlists.
+FINAL = [
+    ("Circuits match uniquely.\n.\n", "clean"),
+    ("Circuits match uniquely.\nProperty errors were found.\n\nThe following cells had "
+     "property errors:\n mixed\n", "mismatch"),
+    ("Circuits match uniquely with port errors.\n", "mismatch"),
+    ("Circuits match with 2 symmetries.\n", "mismatch"),
+    ("Top level cell failed pin matching.\n", "mismatch"),
+    ("Subcell(s) failed matching.\n", "mismatch"),
+    ("Netlists do not match.\n", "mismatch"),
+    ("Verify:  cell empty.spice has no elements and/or nodes.  Not checked.\n",
+     "not checked"),
+    ("\n", "not checked"),
+]
+
+
+@pytest.mark.parametrize("final,status", FINAL)
+def test_final_result(final, status):
+    r = parse_netgen("Netlists match uniquely.\nResolving symmetries by property value.\n"
+                     "\nFinal result: " + final)
+    assert r.status == status
+    assert r.clean is {"clean": True, "mismatch": False, "not checked": None}[status]
+
+
+@pytest.mark.parametrize("report", ["", "Netlists match uniquely.\n"])
+def test_a_report_without_final_result_is_not_checked(report):
+    r = parse_netgen(report)
+    assert r.clean is None and r.error
+
+
+def test_run_that_writes_no_report_is_not_checked(tmp_path, monkeypatch):
+    a = tmp_path / "a.spice"
+    a.write_text("* a\n")
+    monkeypatch.setattr(subprocess, "run", lambda *_, **__: SimpleNamespace(
+        returncode=0, stdout="", stderr="Both cells are in the same netlist:  Cannot compare!"))
+    r = NetgenLvsRunner(a, "m", a, "m", use_nix=False).run()
+    assert r.clean is None and "Cannot compare" in r.error
+    with pytest.raises(FileNotFoundError):
+        NetgenLvsRunner(a, "m", tmp_path / "none", "m", use_nix=False).run()
+
+
+def test_names_are_quoted_for_tcl(tmp_path):
+    odd = tmp_path / "a [exit 3] $x;b.spice"
+    cmd = NetgenLvsRunner(odd, "m", odd, "m", use_nix=False)._command("log")
+    assert cmd[3] == "{%s} m" % odd.resolve()
+    with pytest.raises(ValueError):
+        NetgenLvsRunner(odd, "m}", odd, "m", use_nix=False)._command("log")
+
+
+SPICE = """* t
+.subckt mixed in out vss
+R1 in out 1k
+C1 out vss 1p
+.ends
+"""
+
+
+@pytest.mark.skipif(shutil.which("netgen") is None, reason="netgen not on PATH")
+@pytest.mark.parametrize("old,new,clean", [
+    ("", "", True), ("1k", "9k", False), ("C1 out", "C1 in", False),
+    ("out vss\nR", "out vss extra\nR", False), ("R1 in out 1k\nC1 out vss 1p\n", "", None),
+])
+def test_live(tmp_path, old, new, clean):
+    a, b = tmp_path / "a [x] b.spice", tmp_path / "b.spice"
+    a.write_text(SPICE)
+    b.write_text(SPICE.replace(old, new) if old else SPICE)
+    r = NetgenLvsRunner(a, "mixed", b, "mixed", use_nix=False).run()
+    assert r.clean is clean, (r.verdict, r.error)

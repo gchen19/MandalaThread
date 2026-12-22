@@ -140,27 +140,11 @@ class Signoff:
 
 @dataclass
 class CdcFinding:
-    """A clock-domain-crossing / reset-init lint finding (observability arc O-6).
+    """A signal launched in ``src_clock`` and captured in ``dst_clock`` without a
+    two-flop synchroniser. ``signal`` names the register that captures it."""
 
-    Two finding classes share this record, distinguished by ``kind``:
-
-    * ``"cdc"`` — a signal launched in ``src_clock`` is captured in ``dst_clock``
-      with ``synchronizer_present=False`` (no 2-FF synchronizer), the classic
-      metastability bug. ``signal`` names the destination capture register.
-    * ``"reset_init"`` — an X-propagation surface: ``signal`` is a state register
-      with **no reset path**, so it powers up as X and any logic that reads it
-      before it is deterministically written is reset-init-dependent. For this
-      kind ``src_clock``/``dst_clock`` are the register's clock and
-      ``synchronizer_present`` is ``None`` (not applicable).
-
-    These are *structural* findings, derived from a captured yosys netlist (the
-    generic-FF JSON, not techmapped) rather than scraped from free-text logs —
-    same "structured surfaces over log-scraping" discipline as the rest of the
-    model. Localization (the named signal + clocks) is part of the finding.
-    """
-
-    kind: str = "cdc"  # "cdc" | "reset_init"
-    signal: str = ""  # the destination capture reg (cdc) / uninit reg (reset_init)
+    kind: str = "cdc"
+    signal: str = ""
     src_clock: Optional[str] = None
     dst_clock: Optional[str] = None
     synchronizer_present: Optional[bool] = None  # None for reset_init findings
@@ -262,10 +246,6 @@ class RunMetrics:
     signoff: Signoff = field(default_factory=Signoff)
     power: Power = field(default_factory=Power)
     provenance: Provenance = field(default_factory=Provenance)
-    # CDC / reset-domain / X-prop lint findings (observability arc O-6). Empty
-    # for a single-clock, fully-reset design; populated by a structural pass over
-    # a captured yosys netlist (:mod:`mandalathread.cdc`).
-    cdc: list[CdcFinding] = field(default_factory=list)
     # The raw aggregated metrics dict, kept verbatim for traceability and for
     # any key we do not yet model.
     raw: dict[str, Any] = field(default_factory=dict)
@@ -316,15 +296,10 @@ class CongestionHotspot:
 
 @dataclass
 class DrcCluster:
-    """A spatial+rule cluster of signoff DRC violations (observability arc O-5).
+    """DRC violations of one rule in one part of the layout, largest group first.
 
-    ``Signoff.violations`` already carries ``rule``/``location``/``source`` per
-    record; clustering aggregates them by ``(rule, region)`` so "42 DRC
-    violations" becomes the actionable "38 of 42 are the same ``met1`` spacing
-    rule clustered in region R". ``region`` is a coarse spatial bucket derived
-    from each violation's ``location`` (a grid cell over the die when
-    ``(x, y)`` coordinates are present, else the raw location token / ``"—"``).
-    Clusters are ranked by ``count`` descending.
+    ``region`` is a range of coordinates in um, or the raw location text if that is not
+    a coordinate.
     """
 
     rule: str

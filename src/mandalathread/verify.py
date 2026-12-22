@@ -1,13 +1,12 @@
-"""Verification on-ramp (spec M0.5 / decision D-005).
+"""Functional test results, read as typed records.
 
-The tightest agent feedback loop in the stack: write RTL + a cocotb testbench,
-run it on Verilator/Icarus, and read back **structured** pass/fail. cocotb emits a
-JUnit ``results.xml``; this module parses it into a typed
-:class:`TestResults` — no log scraping.
+cocotb writes a JUnit ``results.xml``. ``parse_junit`` reads it, ``run_cocotb`` runs a
+test command and reads what that run wrote, and the other functions here point at a
+failure: its cycle and signal, the waveform around it, missing coverage bins, or the
+first sample that differs from a golden model.
 
-``parse_junit`` is pure and testable. ``run_cocotb`` is a thin wrapper that runs a
-user-provided command (e.g. ``make SIM=verilator``) and parses the resulting XML;
-it does not assume any particular project layout.
+A suite has passed only if at least one test ran and passed, and none failed. If every
+test was skipped, no test ran, or the command itself failed, the design is not checked.
 """
 
 from __future__ import annotations
@@ -20,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Optional, Sequence
 
+from .evidence import clip
 from .models import CosimResult
 
 
@@ -34,62 +34,95 @@ class TestCase:
 
 @dataclass
 class TestResults:
+    __test__ = False  # not a pytest class
+
     total: int = 0
     failures: int = 0
     errors: int = 0
     skipped: int = 0
     cases: list[TestCase] = field(default_factory=list)
+    #: why the results cannot be trusted: the command failed, or wrote no results
+    error: str = ""
+
+    @property
+    def status(self) -> str:
+        """``passed``, ``failed`` or ``not_checked``."""
+        if self.failures or self.errors:
+            return "failed"
+        return "not_checked" if self.error or self.passed_count < 1 else "passed"
 
     @property
     def passed(self) -> bool:
-        """True iff at least one test ran and none failed or errored."""
-        return self.total > 0 and self.failures == 0 and self.errors == 0
+        return self.status == "passed"
 
     @property
     def passed_count(self) -> int:
         return self.total - self.failures - self.errors - self.skipped
 
+    @property
+    def summary(self) -> str:
+        """The result in one sentence."""
+        bad = self.failures + self.errors
+        if bad:
+            return f"{bad} of {self.total} tests failed."
+        if self.error:
+            return f"Not checked. {self.error}"
+        if not self.total:
+            return "Not checked. No test ran."
+        if self.passed_count < 1:
+            return f"Not checked. All {self.total} tests were skipped."
+        skipped = f" Skipped: {self.skipped}." if self.skipped else ""
+        return f"{self.passed_count} of {self.total} tests passed.{skipped}"
+
     def to_dict(self) -> dict:
         return {
+            "status": self.status,
+            "summary": self.summary,
             "passed": self.passed,
             "total": self.total,
             "passed_count": self.passed_count,
             "failures": self.failures,
             "errors": self.errors,
             "skipped": self.skipped,
+            "error": self.error,
             "cases": [vars(c) for c in self.cases],
         }
 
 
+def _message(node: ET.Element) -> str:
+    """The text of a ``<failure>``: cocotb 2 uses ``error_msg``, others ``message``."""
+    if node.get("error_msg"):
+        return f"{node.get('error_type', 'Error')}: {node.get('error_msg')}"
+    return node.get("message") or node.get("msg") or node.text or ""
+
+
 def parse_junit(path: str | Path) -> TestResults:
-    """Parse a JUnit XML file (cocotb ``results.xml``) into typed results."""
-    root = ET.parse(Path(path)).getroot()
-    # The root may be <testsuites> or a single <testsuite>.
-    suites = root.iter("testsuite")
+    """Read a JUnit XML file. Raises ``ET.ParseError`` if the file is not XML."""
     results = TestResults()
-    for suite in suites:
-        for case in suite.iter("testcase"):
-            tc = TestCase(
-                name=case.get("name", ""),
-                classname=case.get("classname", ""),
-                time_s=_maybe_float(case.get("time")),
-            )
-            failure = case.find("failure")
-            error = case.find("error")
-            skipped = case.find("skipped")
-            if failure is not None:
-                tc.status = "failed"
-                tc.message = failure.get("message", "") or (failure.text or "")
-                results.failures += 1
-            elif error is not None:
-                tc.status = "error"
-                tc.message = error.get("message", "") or (error.text or "")
-                results.errors += 1
-            elif skipped is not None:
-                tc.status = "skipped"
-                results.skipped += 1
-            results.total += 1
-            results.cases.append(tc)
+    root = ET.parse(Path(path)).getroot()
+    # Suites can be nested, so go over the cases and not over the suites.
+    for case in root.iter("testcase"):
+        tc = TestCase(name=case.get("name", ""), classname=case.get("classname", ""),
+                      time_s=_maybe_float(case.get("time")))
+        failure, error = case.find("failure"), case.find("error")
+        if failure is not None:
+            tc.status, tc.message = "failed", _message(failure)
+            results.failures += 1
+        elif error is not None:
+            tc.status, tc.message = "error", _message(error)
+            results.errors += 1
+        elif case.find("skipped") is not None:
+            tc.status = "skipped"
+            results.skipped += 1
+        results.total += 1
+        results.cases.append(tc)
+    # A suite can fail outside its tests, for example in its setup.
+    counted = max((sum(int(n) for n in (s.get("failures", ""), s.get("errors", ""))
+                       if n.isdecimal())
+                   for s in root.iter() if s.tag in ("testsuite", "testsuites")), default=0)
+    if counted > results.failures + results.errors:
+        results.error = (f"The results file counts {counted} failure(s) but does not say "
+                         f"which test each one belongs to.")
     return results
 
 
@@ -100,39 +133,55 @@ def _maybe_float(value: Optional[str]) -> Optional[float]:
         return None
 
 
+def _stamp(path: Path) -> Optional[tuple[int, int, int]]:
+    """Changes whenever the file is written again; None if there is no file."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_ino, st.st_mtime_ns, st.st_size
+
+
 def run_cocotb(
     command: list[str],
     cwd: str | Path,
     results_xml: str | Path = "results.xml",
 ) -> TestResults:
-    """Run a cocotb test command and parse its JUnit output.
+    """Run a test command such as ``["make", "SIM=verilator"]`` and read its results.
 
-    ``command`` is whatever launches the testbench (e.g. ``["make", "SIM=verilator"]``
-    or a ``cocotb``/``pytest`` invocation). Raises if the XML is not produced.
+    Only a ``results.xml`` that this run wrote counts. A command that cannot start,
+    fails without a recorded test failure, or leaves the file of an earlier run in
+    place gives a result with status ``not_checked`` and the reason in ``error``.
     """
-    cwd = Path(cwd)
-    subprocess.run(command, cwd=str(cwd), capture_output=True, text=True)
-    xml_path = Path(results_xml)
-    if not xml_path.is_absolute():
-        xml_path = cwd / xml_path
-    if not xml_path.exists():
-        raise FileNotFoundError(
-            f"cocotb did not produce {xml_path}; check the test command/SIM setup"
-        )
-    return parse_junit(xml_path)
+    xml_path = Path(cwd) / results_xml
+    before = _stamp(xml_path)
+    try:
+        proc = subprocess.run(command, cwd=str(cwd), capture_output=True, text=True,
+                              errors="replace")
+    except OSError as e:
+        return TestResults(error=f"The test command did not start: {e}.")
+
+    tail = [ln.strip() for ln in (proc.stdout + "\n" + proc.stderr).splitlines()
+            if ln.strip()][-3:]
+    said = f" It ended with: {clip(' / '.join(tail))}" if tail else ""
+    after = _stamp(xml_path)
+    if after is None or after == before:
+        what = ("wrote no results file" if after is None else
+                "left the results file of an earlier run unchanged")
+        return TestResults(error=f"The test command {what} ({xml_path}) and exited with "
+                                 f"status {proc.returncode}.{said}")
+    try:
+        results = parse_junit(xml_path)
+    except ET.ParseError as e:
+        return TestResults(error=f"{xml_path} is not valid XML: {e}.{said}")
+    except OSError as e:
+        return TestResults(error=f"The results file cannot be read: {e}.{said}")
+    if proc.returncode != 0:
+        results.error = (f"The test command exited with status {proc.returncode}.{said}")
+    return results
 
 
-# ---------------------------------------------------------------------------
-# Assertion / waveform-aware verify (observability Arc O-2)
-#
-# A failing cocotb testbench reports *that* it failed; this layer recovers
-# *where*: the failing cycle/time + signal + expected/got from the JUnit
-# <failure> body (``parse_failures``), a compact waveform slice around that
-# moment from the VCD (``vcd_window``), and a functional-coverage summary if the
-# testbench emits one (``parse_coverage``). All three are committed-fixture
-# parseable — no simulator is needed at parse time. Localization is the point:
-# "it failed" is too weak; the gate asserts the cycle/signal/value coordinates.
-# ---------------------------------------------------------------------------
+# --- where a test failed ------------------------------------------------------
 
 
 @dataclass
@@ -183,7 +232,8 @@ class Coverage:
 
     @property
     def complete(self) -> bool:
-        return self.points_total > 0 and self.points_hit >= self.points_total
+        return self.points_total > 0 and self.points_hit >= self.points_total \
+            and not self.missing_bins
 
     @property
     def missing_bins(self) -> list[str]:
@@ -206,7 +256,7 @@ class Coverage:
 # deliberately tolerant (case-insensitive, optional pieces) so a hand-written
 # assert message still localizes as far as it can.
 _RE_CYCLE = re.compile(r"\b(?:cycle|clk|tick)\s*[:=]?\s*(\d+)", re.IGNORECASE)
-_RE_TIME = re.compile(r"\b(?:time|@)\s*[:=]?\s*([\d.]+)\s*(ps|ns|us|ms|s)?\b", re.IGNORECASE)
+_RE_TIME = re.compile(r"(?:\btime|@)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(ps|ns|us|ms|s)?\b", re.IGNORECASE)
 _RE_SIGNAL = re.compile(r"\bsignal\s+([A-Za-z_][\w.\[\]]*)", re.IGNORECASE)
 _RE_EXP_GOT = re.compile(
     r"\bexpected\s+(?P<exp>\S+?)\s*[,;]?\s+(?:but\s+)?(?:got|was|actual)\s+(?P<got>\S+)",
@@ -251,25 +301,13 @@ def parse_failure_message(message: str, *, test: str = "") -> TestFailure:
 
 
 def parse_failures(path: str | Path) -> list[TestFailure]:
-    """Parse a cocotb JUnit XML into localized :class:`TestFailure` records.
+    """One :class:`TestFailure` per failed test in a JUnit XML file.
 
-    One record per failing/erroring testcase. The ``<failure>`` ``message``
-    attribute is preferred (cocotb puts the assertion there); the element body
-    (the traceback) is a fallback. A clean suite yields ``[]`` — the silent half
-    of the (clean, mutant) oracle.
+    An empty list is not a pass: every test may have been skipped. Use
+    :func:`parse_junit` for the verdict.
     """
-    root = ET.parse(Path(path)).getroot()
-    out: list[TestFailure] = []
-    for suite in root.iter("testsuite"):
-        for case in suite.iter("testcase"):
-            name = case.get("name", "")
-            for tag in ("failure", "error"):
-                node = case.find(tag)
-                if node is None:
-                    continue
-                msg = node.get("message", "") or (node.text or "")
-                out.append(parse_failure_message(msg, test=name))
-    return out
+    return [parse_failure_message(c.message, test=c.name)
+            for c in parse_junit(path).cases if c.status in ("failed", "error")]
 
 
 def parse_coverage(path: str | Path) -> Coverage:
@@ -325,9 +363,13 @@ class VcdWindow:
     times: list[int] = field(default_factory=list)  # timestamps (in VCD timescale units)
     rows: list[dict[str, str]] = field(default_factory=list)  # one per time: {signal: value}
     timescale: str = ""
+    missing: list[str] = field(default_factory=list)  # asked for, but not in the file
 
     def to_text(self) -> str:
         """Render the slice as a fixed-width text table for the card / agent."""
+        gone = f"(not in the VCD file: {', '.join(self.missing)})" if self.missing else ""
+        if not self.signals and gone:
+            return gone
         if not self.times:
             return "(no samples in window)"
         cols = ["time"] + self.signals
@@ -343,14 +385,28 @@ class VcdWindow:
             cells = [str(t).ljust(widths["time"])]
             cells += [row.get(s, "x").ljust(widths[s]) for s in self.signals]
             lines.append(" | ".join(cells))
-        return "\n".join(lines)
+        return "\n".join(lines + ([gone] if gone else []))
+
+
+_TIME_UNITS = {"fs": 1e-15, "ps": 1e-12, "ns": 1e-9, "us": 1e-6, "ms": 1e-3, "s": 1.0}
+
+
+def _vcd_time(value: float, unit: str, timescale: str) -> int:
+    """``value`` in ``unit`` as a timestamp of a file with this ``$timescale``."""
+    m = re.fullmatch(r"(\d+)\s*([munpf]?s)", timescale)
+    if not m or unit.lower() not in _TIME_UNITS:
+        raise ValueError(f"cannot convert {value:g} {unit} to the VCD timescale "
+                         f"{timescale!r}")
+    return round(value * _TIME_UNITS[unit.lower()]
+                 / (int(m.group(1)) * _TIME_UNITS[m.group(2)]))
 
 
 def vcd_window(
     path: str | Path,
     signals: Sequence[str],
     *,
-    center_time: Optional[int] = None,
+    center_time: Optional[float] = None,
+    center_unit: Optional[str] = None,
     cycle: Optional[int] = None,
     clock_period: Optional[int] = None,
     pre: int = 3,
@@ -358,9 +414,10 @@ def vcd_window(
 ) -> VcdWindow:
     """Extract an N-signal × M-sample slice of a VCD around a failure point.
 
-    The window is centred either on ``center_time`` (raw VCD timestamp) or, for a
-    synchronous design, on ``cycle * clock_period`` — the failing cycle the
-    JUnit assertion gives. ``pre``/``post`` set how many recorded timestamps of
+    The window is centred on ``center_time``, which is a VCD timestamp or, with
+    ``center_unit`` ("ns", ...), a time that is converted with the file's timescale. For a
+    synchronous design ``cycle * clock_period`` can be given instead. With neither, the
+    window is the end of the file. ``pre``/``post`` set how many recorded timestamps of
     context to keep on each side. Values are the last-known value of each signal
     at each retained timestamp (proper VCD level-hold semantics).
 
@@ -378,10 +435,9 @@ def vcd_window(
         toks = line.split()
         if not toks:
             continue
-        if toks[0] == "$timescale":
-            # may be inline ($timescale 1ps $end) or on the next line
-            rest = [t for t in toks[1:] if t != "$end"]
-            timescale = " ".join(rest)
+        if toks[0] == "$timescale":  # "1ps" is on this line or on the next one
+            rest = toks[1:] or (lines[i + 1].split() if i + 1 < len(lines) else [])
+            timescale = " ".join(t for t in rest if t != "$end")
         elif toks[0] == "$scope" and len(toks) >= 3:
             scope.append(toks[2])
         elif toks[0] == "$upscope":
@@ -401,7 +457,9 @@ def vcd_window(
         sid = _vcd_signal_key(s, name_to_id)
         if sid is not None:
             wanted[s] = sid
-    id_to_name = {sid: s for s, sid in wanted.items()}
+    id_to_names: dict[str, list[str]] = {}  # several names can share one id
+    for s, sid in wanted.items():
+        id_to_names.setdefault(sid, []).append(s)
 
     # --- walk the value-change body, holding last-known values ---------------
     samples: list[tuple[int, dict[str, str]]] = []  # (time, {signal: value})
@@ -428,17 +486,19 @@ def vcd_window(
         elif line[0] in "bB":
             # vector: "b<bits> <id>"
             parts = line.split()
-            if len(parts) == 2 and parts[1] in id_to_name:
-                cur[id_to_name[parts[1]]] = _vcd_value(parts[0][1:])
+            if len(parts) == 2:
+                for s in id_to_names.get(parts[1], []):
+                    cur[s] = _vcd_value(parts[0][1:])
         elif line[0] in "rR":
             parts = line.split()
-            if len(parts) == 2 and parts[1] in id_to_name:
-                cur[id_to_name[parts[1]]] = parts[0][1:]
+            if len(parts) == 2:
+                for s in id_to_names.get(parts[1], []):
+                    cur[s] = parts[0][1:]
         else:
             # scalar: "<value><id>" (e.g. "1#", "x!")
             val, sid = line[0], line[1:]
-            if sid in id_to_name:
-                cur[id_to_name[sid]] = _vcd_value(val)
+            for s in id_to_names.get(sid, []):
+                cur[s] = _vcd_value(val)
     _emit()  # final timestamp
 
     # --- pick the window -----------------------------------------------------
@@ -447,6 +507,8 @@ def vcd_window(
             center_time = cycle * clock_period
         else:
             center_time = samples[-1][0] if samples else 0
+    elif center_unit:
+        center_time = _vcd_time(center_time, center_unit, timescale)
 
     # nearest recorded timestamp at or before center, else the first after
     idx = 0
@@ -459,7 +521,8 @@ def vcd_window(
     hi = min(len(samples), idx + post + 1)
     win = samples[lo:hi]
 
-    out = VcdWindow(signals=list(wanted.keys()), timescale=timescale)
+    out = VcdWindow(signals=list(wanted.keys()), timescale=timescale,
+                    missing=[s for s in signals if s not in wanted])
     for st, row in win:
         out.times.append(st)
         out.rows.append(row)
@@ -483,7 +546,7 @@ def _vcd_value(bits: str) -> str:
 
 
 def format_test_failure(tf: TestFailure) -> str:
-    """One-line, report-card-friendly summary of a localized failure (Arc O-2)."""
+    """One-line, report-card-friendly summary of a localized failure."""
     where = (
         f"cycle {tf.cycle}" if tf.cycle is not None
         else (f"t={tf.time}{tf.time_unit or ''}" if tf.time is not None else "?")
@@ -497,7 +560,7 @@ def format_test_failure(tf: TestFailure) -> str:
 
 
 def format_coverage(cov: Coverage) -> str:
-    """One-line coverage summary naming the missing bins (Arc O-2)."""
+    """One-line coverage summary naming the missing bins."""
     head = f"coverage {cov.points_hit}/{cov.points_total}"
     if cov.point:
         head = f"{cov.point}: {head}"
@@ -507,16 +570,9 @@ def format_coverage(cov: Coverage) -> str:
     return f"{head} — missing: {missing}"
 
 
-# ---------------------------------------------------------------------------
-# Golden-model co-simulation (observability Arc O-3)
-#
-# A DSP design's correctness is *numeric*: a coarse pass/fail can't tell a 1-LSB
-# rounding bug from a broken filter. ``diff_streams`` compares the RTL output
-# stream against a numpy/Python golden model **sample-by-sample** and reports the
-# first divergence + error magnitude — the localization an agent needs to find
-# the bug. It takes plain int sequences so the core keeps no numpy dependency;
-# the designs supply the golden model (see ``designs/_common``).
-# ---------------------------------------------------------------------------
+# --- comparison with a golden model -------------------------------------------
+# Takes plain integers, so the package does not need numpy. The designs supply the
+# model.
 
 
 def diff_streams(
@@ -533,8 +589,8 @@ def diff_streams(
     exact), the values + error there, and the worst error magnitude. A length
     mismatch (a wrong-decimation bug emits the wrong sample count) is itself
     flagged and, if no earlier value divergence exists, reported as the first
-    out-of-range index. ``matched`` is True only when the streams are equal in
-    length *and* agree within tolerance everywhere.
+    out-of-range index. ``matched`` is True only when there are samples, the streams
+    are equal in length and they agree within tolerance everywhere.
     """
     rtl = [int(x) for x in rtl]
     model = [int(x) for x in model]
@@ -559,13 +615,11 @@ def diff_streams(
     # localize the divergence at the first index the shorter stream lacks.
     if res.first_divergence is None and res.length_mismatch is not None:
         res.first_divergence = n
-        longer = rtl if len(rtl) > len(model) else model
         res.rtl_value = rtl[n] if n < len(rtl) else None
         res.model_value = model[n] if n < len(model) else None
-        if res.rtl_value is not None and res.model_value is not None:
-            res.error_at_divergence = res.rtl_value - res.model_value
 
-    res.matched = res.first_divergence is None and res.length_mismatch is None
+    res.matched = (n > 0 and res.first_divergence is None
+                   and res.length_mismatch is None)
     return res
 
 
@@ -580,15 +634,12 @@ def load_stream(path: str | Path) -> list[int]:
 
 
 def format_cosim_result(res: CosimResult) -> str:
-    """One-line, report-card-friendly summary of a co-sim diff (Arc O-3).
-
-    Kept here next to ``diff_streams`` (rather than bloating ``report.py``) so any
-    surface that has a :class:`~mandalathread.models.CosimResult` can render it the
-    same way: a clean PASS, or the localized first-divergence coordinate.
-    """
+    """One-line, report-card-friendly summary of a co-sim diff."""
     tag = f"{res.label}: " if res.label else ""
     if res.matched:
         return f"{tag}co-sim PASS — {res.n_samples} samples match golden model (tol={res.tolerance})"
+    if not res.n_samples and res.length_mismatch is None:
+        return f"{tag}co-sim not checked: there are no samples"
     parts = [f"{tag}co-sim FAIL"]
     if res.first_divergence is not None:
         parts.append(

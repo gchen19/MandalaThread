@@ -35,7 +35,9 @@ def fix(d, name):
 def test_clean(run):
     d = dg.diagnose(run("clean"))
     assert (d.status, d.verdict, d.failed) == (rs.PASSED, gt.CLEAN, False)
-    assert d.fixes == [] and "clean" in d.headline
+    assert d.fixes == []
+    # sky130 is enforced at the typical corners only; say so when slow ones miss.
+    assert "every enforced check passed" in d.headline and "setup violations" in d.headline
     assert any("does not enforce" in w for w in d.warnings)
 
 

@@ -41,7 +41,7 @@ def load_json(path: Path) -> dict[str, Any]:
     """A JSON object from ``path``, or ``{}`` if missing, broken or not a dict."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8", errors="replace"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -184,10 +184,10 @@ def find_runs(base: str | Path) -> list[Path]:
             for p in holder.iterdir():
                 if p.is_dir() and looks_like_run(p):
                     found[p] = None
-    return sorted(found, key=lambda p: (_run_mtime(p), p.name))
+    return sorted(found, key=lambda p: (run_mtime(p), p.name))
 
 
-def _run_mtime(run_dir: Path) -> float:
+def run_mtime(run_dir: Path) -> float:
     """When the run last did something. Directory mtimes change when a report is
     written into an old run, so prefer LibreLane's own files."""
     for name in ("flow.log", "resolved.json"):
@@ -213,8 +213,12 @@ def inspect_run(run_dir: str | Path) -> RunState:
     if not steps and not has_final:
         # Tiny Tapeout creates runs/wokwi before it starts LibreLane, so an empty
         # directory there means "died before the first step", not "wrong path".
-        empty = not any(run_dir.iterdir())
-        started = resolved or (run_dir / "flow.log").exists()
+        # A folder of sign-off files copied out of a run has a resolved.json too, but
+        # no log: it says nothing about how the run went.
+        inside = list(run_dir.iterdir())
+        empty = not inside
+        started = (run_dir / "flow.log").exists() or (
+            resolved and not any(p.is_dir() for p in inside))
         status = NOT_STARTED if started or (empty and run_dir.parent.name == "runs") \
             else NOT_A_RUN
         return RunState(run_dir, status, resolved=resolved)

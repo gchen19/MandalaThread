@@ -33,7 +33,7 @@ from .models import (
     Violation,
 )
 from . import runstate
-from .gates import corner_match, enforced_wildcards
+from .gates import corner_match, signoff_wildcards
 from .timing_paths import parse_failing_paths
 
 # STA "no path / infinite slack" sentinel (IEEE-754 double max).
@@ -69,7 +69,7 @@ def _num(metrics: dict[str, Any], key: str) -> Optional[float]:
         return None
     try:
         value = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if abs(value) >= _INF_SENTINEL:
         return None
@@ -127,18 +127,31 @@ def find_report_checks(run_dir: str | Path) -> list[Path]:
     return out
 
 
+def newest_timing(run_dir: str | Path) -> tuple[Path, list[Path]]:
+    """The last step that analysed timing, and its reports. The flow repairs timing on
+    the way, so what an earlier step reported may be fixed by now."""
+    run_dir = Path(run_dir)
+    reports = find_report_checks(run_dir)
+    for step in reversed(runstate.step_dirs(run_dir)):
+        inside = [r for r in reports if step.path in r.parents]
+        if inside:
+            return step.path, inside
+    return run_dir, reports
+
+
 def failing_paths_from_run(
     run_dir: str | Path, resolved: Optional[dict[str, Any]] = None
 ) -> list[TimingPath]:
     """The setup-violating paths of the corner with the worst slack.
 
     Corners that LibreLane enforces come first: a path that fails only at an
-    unenforced corner did not fail the run. ``[]`` when every path met.
+    unenforced corner did not fail the run. ``[]`` when every path met. Only the last
+    timing analysis of the run counts.
     """
-    wild = enforced_wildcards("SETUP_VIOLATION_CORNERS", resolved or {})
+    wild, _ = signoff_wildcards("SETUP_VIOLATION_CORNERS", resolved or {})
     best: list[TimingPath] = []
     best_key: tuple = ()
-    for rpt in find_report_checks(run_dir):
+    for rpt in newest_timing(run_dir)[1]:
         try:
             paths = parse_failing_paths(rpt.read_text(errors="replace"))
         except OSError:
@@ -339,6 +352,8 @@ def ingest_run(
     metrics = load_metrics(run_dir)
     resolved = load_resolved_config(run_dir)
 
+    from .spatial import drc_violations_from_run
+
     timing = timing_from_metrics(metrics)
     # Pull the clock target from the resolved config if available.
     clk = resolved.get("CLOCK_PERIOD")
@@ -363,11 +378,17 @@ def ingest_run(
     # dir; empty for a clean (zero-overflow) or report-less run.
     routing.hotspots = hotspots_from_run(run_dir)
 
+    signoff = signoff_from_metrics(metrics)
+    boxes = drc_violations_from_run(run_dir)
+    if boxes and any(v.source == "magic" for v in signoff.violations):
+        # the same violations as Magic's total, one by one and with their place
+        signoff.violations = [v for v in signoff.violations if v.source != "magic"] + boxes
+
     return RunMetrics(
         timing=timing,
         area=area,
         routing=routing,
-        signoff=signoff_from_metrics(metrics),
+        signoff=signoff,
         power=power_from_metrics(metrics),
         provenance=provenance_from_run(run_dir, resolved, librelane_version),
         raw=metrics,

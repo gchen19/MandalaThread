@@ -1,10 +1,8 @@
-"""``mandalathread`` command-line entrypoint.
+"""The ``mandalathread`` command: why a LibreLane run failed, what can fix it, and how
+the design is built.
 
-Thin CLI over the library. Introspection verbs (``metrics``, ``classify``,
-``verify``) work anywhere from artifacts. Orchestration verbs (``harden``,
-``iterate``) shell out to LibreLane and so need ``--librelane-repo`` (and usually
-``--pdk-root``) unless MandalaThread itself runs inside the LibreLane Nix env
-(``--no-nix``).
+``diagnose``, ``preflight``, ``inspect``, ``path`` and the other commands that take a
+directory only read files. ``harden``, ``iterate`` and ``optimize`` run LibreLane.
 """
 
 from __future__ import annotations
@@ -17,7 +15,6 @@ from pathlib import Path
 from . import __version__, ingest
 from .config import load_config
 from .patterns import classify, match_recipes, pdk_recipe_warnings, summarize
-from .verify import parse_junit
 
 
 def _print(obj) -> None:
@@ -66,7 +63,6 @@ def cmd_classify(args: argparse.Namespace) -> int:
                 for r in match_recipes(rm)
             ],
             "pdk_warnings": pdk_recipe_warnings(rm),
-            "cdc_findings": [vars(f) for f in rm.cdc],  # arc O-6 lint surface
             "summary": summarize(rm),
         }
     )
@@ -98,10 +94,8 @@ def cmd_history(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    """Parse a cocotb JUnit results.xml; with --vcd/--coverage, also recover the
-    localized failures, a waveform slice, and the functional-coverage summary
-    (observability arc O-2)."""
-    from .verify import parse_coverage, parse_failures, vcd_window
+    """Exit status: 0 the tests passed, 1 a test failed, 2 there is no usable result."""
+    from .verify import parse_coverage, parse_failures, parse_junit, vcd_window
 
     results = parse_junit(args.results_xml)
     out: dict = {"results": results.to_dict()}
@@ -116,26 +110,26 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 win = vcd_window(
                     args.vcd, sigs, cycle=first.cycle,
                     clock_period=args.clock_period,
-                    center_time=int(first.time) if first.time is not None else None,
+                    center_time=first.time, center_unit=first.time_unit,
                 )
                 out["waveform"] = win.to_text()
     if args.coverage:
         out["coverage"] = parse_coverage(args.coverage).to_dict()
 
     _print(out)
-    return 0 if results.passed else 1
+    if results.passed:
+        return 0
+    return 2 if results.status == "not_checked" else 1
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
-    """Structured synth/lint warning ingestion (observability arc O-1).
+    """Read a Yosys, Verilator or Icarus log, or run one of them on ``--verilog``.
 
-    Parses a captured yosys / verilator / iverilog log (``log``, works anywhere —
-    no tool on PATH needed) into typed warnings, or, with ``--verilog`` and a tool
-    on PATH, runs the tool live first. Exits non-zero iff an *escalating* class
-    (inferred latch / undriven / multiply-driven net) is present, so it is usable
-    as a pre-harden gate from a shell.
+    Exit status: 0 nothing that blocks, 1 a latch, an undriven or a multiply driven net,
+    2 the design could not be checked.
     """
     from .lintwarn import (
+        RULE_NOT_CHECKED,
         has_blocking_lint,
         parse_log_file,
         run_verilator_lint,
@@ -147,16 +141,16 @@ def cmd_lint(args: argparse.Namespace) -> int:
         tool = args.tool
         try:
             if tool == "verilator":
-                warnings = run_verilator_lint(args.verilog)
+                warnings = run_verilator_lint(args.verilog, top=args.top)
             else:
-                warnings = run_yosys_lint(args.verilog)
+                warnings = run_yosys_lint(args.verilog, top=args.top)
         except FileNotFoundError as exc:
             print(str(exc), file=sys.stderr)
             return 2
     elif args.log:
         warnings = parse_log_file(args.log)
     else:
-        print("pass a <log> file, or --verilog <v> [--tool yosys|verilator]",
+        print("pass a log file, or --verilog <file> [--tool yosys|verilator]",
               file=sys.stderr)
         return 2
 
@@ -169,47 +163,41 @@ def cmd_lint(args: argparse.Namespace) -> int:
             "count": len(warnings),
         }
     )
+    if any(w.rule == RULE_NOT_CHECKED for w in warnings):
+        return 2
     return 1 if blocking else 0
 
 
 def cmd_cdc(args: argparse.Namespace) -> int:
-    """CDC / reset-domain / X-prop lint (observability arc O-6).
-
-    Parses a captured yosys-JSON netlist (``--netlist``, works anywhere) or, when
-    yosys is on PATH, synthesizes from Verilog (``--verilog --top``).
-    """
+    """Exit status: 0 nothing found, 1 findings, 2 not checked."""
     from .cdc import analyze_netlist_file, analyze_verilog
 
     if args.netlist:
-        findings = analyze_netlist_file(args.netlist)
-    elif args.verilog:
-        if not args.top:
-            print("--verilog requires --top", file=sys.stderr)
-            return 2
-        findings = analyze_verilog(args.verilog, args.top)
+        report = analyze_netlist_file(args.netlist, args.top)
+    elif args.verilog and args.top:
+        report = analyze_verilog(args.verilog, args.top)
     else:
-        print("pass --netlist <json> or --verilog <v> --top <module>", file=sys.stderr)
+        print("pass --netlist <json>, or --verilog <file> --top <module>", file=sys.stderr)
         return 2
-    _print({"findings": [vars(f) for f in findings], "count": len(findings)})
-    return 1 if findings else 0
+    _print(report.to_dict())
+    return {"no_findings": 0, "findings": 1}.get(report.status, 2)
 
 
 def cmd_lec(args: argparse.Namespace) -> int:
+    """Exit status: 0 equivalent, 1 not equivalent, 2 no verdict."""
     from .lec import run_lec
 
     try:
-        result = run_lec(args.rtl, args.netlist, args.top, yosys=args.yosys)
+        result = run_lec(args.rtl, args.netlist, args.top, yosys=args.yosys,
+                         liberty=args.liberty or (), timeout=args.timeout)
     except FileNotFoundError as exc:
         _print({"error": str(exc)})
         return 2
     _print(result.to_dict())
-    # Exit 0 only on a definitive equivalent verdict; non-equivalent and
-    # inconclusive both fail so this is usable as a gate from a shell.
-    return 0 if result.equivalent is True else 1
+    return {True: 0, False: 1, None: 2}[result.equivalent]
 
 
 def cmd_harden(args: argparse.Namespace) -> int:
-
     runner = _runner(args)
     result = runner.harden()
     _print(result.summary())
@@ -246,8 +234,7 @@ def cmd_iterate(args: argparse.Namespace) -> int:
     card = report.write_trajectory(
         result, runner.design_dir / "trajectory.md", title=runner.design_dir.name
     )
-    # Persist the per-iteration decision trail (arc O-8) so `mandalathread why`
-    # can reproduce it without re-running the loop.
+    # `mandalathread why` reads these later
     from . import history
 
     final_run_dir = result.final_run.run_dir if result.final_run else None
@@ -289,14 +276,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
 
 
 def cmd_why(args: argparse.Namespace) -> int:
-    """Print the loop's decision trail for a design (observability arc O-8).
-
-    Reproduces the per-iteration decision log (recipe, rationale, confidence,
-    regression-guard outcome) persisted by ``mandalathread iterate`` under
-    ``<design>/.mandalathread/decisions.jsonl`` — the auditable "why" behind each
-    action, including any guard revert and the metric it named. By default the
-    most recent iterate run is shown; ``--all`` dumps every recorded run.
-    """
+    """Print why ``iterate`` did what it did, from ``<design>/.mandalathread/``."""
     from . import history
 
     records = history.load_decisions(args.design)
@@ -337,9 +317,10 @@ def cmd_optimize(args: argparse.Namespace) -> int:
 def cmd_tt_submit(args: argparse.Namespace) -> int:
     from .ttsubmit import scaffold
 
-    result = scaffold(args.design, args.out, shuttle=args.shuttle, pdk=args.pdk)
+    result = scaffold(args.design, args.out, template=args.template,
+                      shuttle=args.shuttle, pdk=args.pdk)
     _print(result.to_dict())
-    return 0
+    return 0 if result.ok else 1
 
 
 def cmd_pdk(args: argparse.Namespace) -> int:
@@ -371,7 +352,9 @@ def _runner(args: argparse.Namespace):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="mandalathread", description=__doc__)
+    p = argparse.ArgumentParser(
+        prog="mandalathread", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
 
     sub.add_parser("version", help="print version").set_defaults(func=cmd_version)
@@ -422,7 +405,7 @@ def build_parser() -> argparse.ArgumentParser:
     dg.set_defaults(func=cmd_diagnose)
 
     why = sub.add_parser(
-        "why", help="print the loop's decision trail for a design (arc O-8)"
+        "why", help="show why iterate changed what it changed"
     )
     why.add_argument("design", help="design dir (holds .mandalathread/decisions.jsonl)")
     why.add_argument("--all", action="store_true",
@@ -433,20 +416,25 @@ def build_parser() -> argparse.ArgumentParser:
         "verify", help="parse a cocotb JUnit results.xml (+ optional waveform/coverage)"
     )
     v.add_argument("results_xml")
-    v.add_argument("--vcd", help="VCD to slice around the first failure (arc O-2)")
+    v.add_argument("--vcd", help="VCD to slice around the first failure")
     v.add_argument("--signal", action="append",
                    help="signal to include in the waveform slice (repeatable)")
     v.add_argument("--clock-period", type=int,
                    help="VCD clock period (timescale units) to map a failing cycle to time")
-    v.add_argument("--coverage", help="functional-coverage summary JSON to ingest (arc O-2)")
+    v.add_argument("--coverage", help="functional-coverage summary JSON to read")
     v.set_defaults(func=cmd_verify)
 
     lec = sub.add_parser(
-        "lec", help="logical-equivalence check: RTL vs synthesized netlist (yosys)"
-    )
-    lec.add_argument("rtl", help="elaborated RTL Verilog file")
-    lec.add_argument("netlist", help="post-synthesis netlist Verilog file")
+        "lec", help="prove that a netlist does the same as its RTL (needs Yosys)")
+    lec.add_argument("rtl", nargs="+", help="RTL Verilog file(s)")
+    lec.add_argument("--netlist", required=True, action="append",
+                     help="synthesised netlist (repeatable)")
     lec.add_argument("--top", required=True, help="top module name (same in both)")
+    lec.add_argument("--liberty", action="append",
+                     help="the .lib of the netlist's cells (repeatable). Without it a "
+                          "netlist of library cells cannot be judged")
+    lec.add_argument("--timeout", type=float, default=600,
+                     help="seconds for each Yosys run (default 600)")
     lec.add_argument("--yosys", default="yosys", help="yosys binary (default: yosys)")
     lec.set_defaults(func=cmd_lec)
 
@@ -458,19 +446,19 @@ def build_parser() -> argparse.ArgumentParser:
                         help="call librelane directly (already inside the env)")
 
     lint = sub.add_parser(
-        "lint", help="structured synth/lint warning ingestion (arc O-1)"
-    )
-    lint.add_argument("log", nargs="?",
-                      help="captured yosys/verilator/iverilog log (works without tools)")
-    lint.add_argument("--verilog", help="Verilog to lint live (needs the tool on PATH)")
+        "lint", help="find latches, undriven and multiply driven nets")
+    lint.add_argument("log", nargs="?", help="a Yosys, Verilator or Icarus log")
+    lint.add_argument("--verilog", nargs="+", help="run the tool on these files instead")
+    lint.add_argument("--top", help="top module (with --verilog)")
     lint.add_argument("--tool", choices=["yosys", "verilator"], default="verilator",
                       help="tool to run with --verilog (default: verilator)")
     lint.set_defaults(func=cmd_lint)
 
-    cdc = sub.add_parser("cdc", help="CDC / reset-domain / X-prop lint (arc O-6)")
-    cdc.add_argument("--netlist", help="captured yosys-JSON netlist (works without yosys)")
-    cdc.add_argument("--verilog", help="Verilog to synthesize (needs yosys on PATH)")
-    cdc.add_argument("--top", help="top module (with --verilog)")
+    cdc = sub.add_parser(
+        "cdc", help="screen for clock-domain crossings without a synchroniser")
+    cdc.add_argument("--netlist", help="flattened Yosys JSON netlist")
+    cdc.add_argument("--verilog", nargs="+", help="Verilog files (needs Yosys)")
+    cdc.add_argument("--top", help="top module")
     cdc.set_defaults(func=cmd_cdc)
 
     h = sub.add_parser("harden", help="run the full flow once")
@@ -487,7 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
     it.add_argument("--verify-dir",
                     help="dir to run --verify-cmd in (default: <design>/test)")
     it.add_argument("--lint-log",
-                    help="captured synth/lint log to gate on pre-harden (arc O-1); "
+                    help="synthesis or lint log to check before hardening; "
                          "an escalating warning blocks the harden")
     it.set_defaults(func=cmd_iterate)
 
@@ -501,9 +489,16 @@ def build_parser() -> argparse.ArgumentParser:
                         help="scaffold a Tiny Tapeout submission bundle from a design")
     ts.add_argument("design", help="design dir (with src/, info.yaml, docs/)")
     ts.add_argument("--out", required=True, help="output dir for the bundle")
-    ts.add_argument("--shuttle", default="ttsky26c", help="tt-gds-action tag (default ttsky26c)")
+    ts.add_argument("--template", help="checkout of the official template to start from "
+                                       "(default: clone it from GitHub)")
+    ts.add_argument("--shuttle", help="tt-gds-action tag (default: the template's own)")
     ts.add_argument("--pdk", default="sky130A", help="PDK (default sky130A)")
     ts.set_defaults(func=cmd_tt_submit)
+
+    from . import handoff, preflight, views
+
+    for module in (preflight, views, handoff):
+        module.register_cli(sub)
 
     pk = sub.add_parser("pdk", help="show known PDK profiles (multi-PDK support)")
     pk.add_argument("pdk", nargs="?",
@@ -517,7 +512,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, NotADirectoryError) as e:
         print(f"mandalathread: {e}", file=sys.stderr)
         return 2
 

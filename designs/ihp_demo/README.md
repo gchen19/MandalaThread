@@ -46,8 +46,8 @@ closed first-pass without any recovery recipe firing. So if a recipe *is* applie
 IHP, the loop records the caveat rather than silently trusting the sky130 number:
 
 ```
-congestion_lower_util: validated on sky130, not ihp-sg13g2; the proposed
-change is a starting point — re-tune/verify on this PDK.
+lower_core_util: measured on sky130, not on ihp-sg13g2; treat the numbers as a
+starting point and check the result.
 ```
 
 Inspect the PDK profiles and warnings without running the flow:

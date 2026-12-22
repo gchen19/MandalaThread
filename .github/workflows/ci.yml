@@ -60,3 +60,37 @@ jobs:
           else
             echo "::notice::nix-shell unavailable to the runner; skipped live librelane --version probe"
           fi
+
+  doctor:
+    name: LibreLane doctor action
+    # The action itself, in a real job, on a captured run that failed in placement.
+    runs-on: [self-hosted, tapewright]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lay out a failed Tiny Tapeout run
+        run: |
+          rm -rf doctor-test && mkdir -p doctor-test/src
+          PYTHONPATH=tests python3 - <<'PY'
+          from pathlib import Path
+          from captured_runs import unpack
+          unpack("placement_abort", Path("doctor-test/runs/wokwi"))
+          PY
+      - name: Run the action
+        id: doctor
+        uses: ./
+        with:
+          repo: doctor-test
+          target: tinytapeout
+          preflight: "false"
+      - name: Check its outputs
+        env:
+          STATUS: ${{ steps.doctor.outputs.status }}
+          HEADLINE: ${{ steps.doctor.outputs.headline }}
+          FIX: ${{ steps.doctor.outputs.first-fix }}
+          JSON: ${{ steps.doctor.outputs.json }}
+        run: |
+          printf '%s\n' "$STATUS" "$HEADLINE" "$FIX"
+          test "$STATUS" = aborted
+          case "$HEADLINE" in *GPL-0301*) ;; *) exit 1 ;; esac
+          case "$FIX" in *tiles*) ;; *) exit 1 ;; esac
+          python3 -m json.tool "$JSON" > /dev/null

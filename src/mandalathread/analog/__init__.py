@@ -1,18 +1,8 @@
-"""Analog / mixed-signal assist track (A-track, D-011 — Accepted 2026-06-21).
+"""Experimental helpers for analog design: sizing against a specification with ngspice,
+corner runs, Netgen LVS and S-parameter figures.
 
-The opt-in analog extension: orchestrate open SPICE simulation (ngspice/Xyce) with the
-same *structured-data + closed-loop + judgment* discipline MandalaThread applies to the
-digital LibreLane flow. This package is the **A1 scaffold** — the analog analogue of the
-digital `models`/`ingest`/`flow`/`patterns` quartet:
-
-  * :mod:`mandalathread.analog.models` — typed analog spec/result models.
-  * :mod:`mandalathread.analog.ingest` — ngspice ``meas``/raw output -> typed result
-    (promotes the A0 spike's parser, ``spikes/analog-a0/parse_measure.py``).
-  * :mod:`mandalathread.analog.flow`   — a headless SPICE runner -> typed result.
-  * :mod:`mandalathread.analog.sizing` — sizing-recipe structure + the per-PDK honesty hook.
-
-Boundaries (D-011): assist-only — MandalaThread never auto-lays-out or auto-closes analog.
-Layout automation (A4) and RF/EM (A5) stay sandboxed research, out of this package.
+They assist a designer. Nothing here draws analog layout (docs/decisions.md, D-011 and
+D-019), and the digital flow does not depend on it.
 """
 
 from .corners import make_corner_run_fn, run_corners, worst_case_result

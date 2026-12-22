@@ -50,8 +50,9 @@ RETRY = "retry"
 LL = "https://github.com/librelane/librelane/blob/3.0.19/librelane/"
 OR = "https://github.com/The-OpenROAD-Project/OpenROAD/blob/dcf3613/src/"
 
-#: a setup miss this small is worth a repair pass before touching the clock (ns)
-SMALL_SETUP_SLACK_NS = 0.5
+#: a setup miss this small is worth a repair pass before touching the clock (ns).
+#: On our PWM tile (sky130, 3.6 ns clock) the pass gained 0.01 ns, so not much.
+SMALL_SETUP_SLACK_NS = 0.1
 #: placement gets hard above this; used to pick a new FP_CORE_UTIL
 TARGET_UTIL_PCT = 80.0
 MIN_CORE_UTIL = 5
@@ -510,8 +511,9 @@ def _setup(ctx: Context, gate: GateResult) -> list[Fix]:
     if slack >= -SMALL_SETUP_SLACK_NS and not ctx.cfg("RUN_POST_GRT_RESIZER_TIMING"):
         out.append(Fix(
             "setup_repair_after_routing", "Set RUN_POST_GRT_RESIZER_TIMING to true.",
-            f"The miss is small ({slack:.2f} ns). One more timing repair after global "
-            "routing can close it without a slower clock.",
+            f"The miss is small ({-slack:.3f} ns). One more timing repair after global "
+            "routing may close it without a slower clock; on our test tile it gained "
+            "0.01 ns.",
             CONFIG, {"RUN_POST_GRT_RESIZER_TIMING": True}, MEASURED,
             LL + "flows/classic.py", auto=True, validated_pdks=("sky130",),
             caution="LibreLane marks this step experimental: it can run long or crash."))

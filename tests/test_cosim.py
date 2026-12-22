@@ -18,7 +18,6 @@ Localization (the exact ``first_divergence`` sample) is part of the oracle.
 import json
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from designs._common.cic import cic_decimate

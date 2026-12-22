@@ -268,6 +268,11 @@ def _headline(state: rs.RunState, d: Diagnosis, results: list[gt.GateResult],
     if d.verdict == gt.INCOMPLETE:
         return ("No check failed, but there is no result for "
                 + ", ".join(gt.missing_evidence(results)) + ".")
+    loose = [r.label for r in results if r.status == gt.WARN and r.other_corners
+             and r.check in ("Checker.SetupViolations", "Checker.HoldViolations")]
+    if loose:
+        return ("The flow finished and every enforced check passed, but there are "
+                f"{' and '.join(loose)} at corners that this flow does not enforce.")
     return "The flow finished and signoff is clean."
 
 

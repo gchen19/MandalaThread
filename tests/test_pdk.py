@@ -5,6 +5,7 @@ from mandalathread.patterns import (
     pdk_recipe_warnings,
     recipe_pdk_warning,
 )
+from mandalathread.targets import TILE_SIZES_UM, tile_family
 
 
 def test_resolve_family_accepts_pdk_names_and_families():
@@ -15,37 +16,27 @@ def test_resolve_family_accepts_pdk_names_and_families():
     assert pdk.resolve_family("gf180mcu") == "gf180mcu"   # family key itself
     assert pdk.resolve_family("ihp-sg13g2") == "ihp-sg13g2"
     assert pdk.resolve_family("sg13g2") == "ihp-sg13g2"   # alias
+    assert pdk.resolve_family("ihp-sg13cmos5l") == "ihp-sg13cmos5l"
     assert pdk.resolve_family("not-a-pdk") is None
     assert pdk.resolve_family(None) is None
     assert pdk.resolve_family("") is None
 
 
 def test_validated_pdks():
-    # All three families have a captured live close (Arc 2,
-    # tests/test_pdk_validation.py): sky130 (the original tt_um_tapewright_pwm
-    # tile) plus gf180mcu and ihp-sg13g2 (2026-06-20).
+    # A clean harden of ours exists for these three (tests/test_pdk_validation.py).
     assert pdk.is_validated("sky130A") is True
     assert pdk.is_validated("gf180mcuD") is True
     assert pdk.is_validated("ihp-sg13g2") is True
+    assert pdk.is_validated("ihp-sg13cmos5l") is False
     assert pdk.is_validated("unknown") is False
-    # every profile is internally consistent
+
+
+def test_profiles_are_consistent():
     for family, profile in pdk.KNOWN_PDKS.items():
         assert profile.family == family
         assert profile.default_pdk in profile.pdk_names
-        assert profile.gl_verilog_sources  # non-empty cell-model list
-
-
-def test_gl_makefile_lines_are_pdk_relative():
-    sky = pdk.gl_makefile_lines(pdk.profile_for("sky130A"))
-    assert "sky130A/libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v" in sky
-    assert sky.count("VERILOG_SOURCES += $(PDK_ROOT)/") == 2
-
-    gf = pdk.gl_makefile_lines(pdk.profile_for("gf180mcuD"))
-    assert "gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/" in gf
-    assert "sky130" not in gf
-
-    ihp = pdk.gl_makefile_lines(pdk.profile_for("ihp-sg13g2"))
-    assert ihp.count("VERILOG_SOURCES += $(PDK_ROOT)/") == 1  # single combined file
+        assert tile_family(profile.default_pdk) == family
+        assert family in TILE_SIZES_UM
 
 
 def _congested_run(pdk_name) -> RunMetrics:

@@ -1,23 +1,24 @@
 # Contributing to MandalaThread
 
-Thanks for your interest in MandalaThread — an agent/MCP harness over the open
-digital ASIC flow (LibreLane / OpenROAD). This guide covers how to set up, the
+Thanks for your interest in MandalaThread, the run doctor for LibreLane. This guide covers how to set up, the
 contribution workflow, and the legal sign-off we require.
 
 MandalaThread is part of the **Hephaestus** ecosystem (alongside SilkRoute and
-DriftPin) and follows the same lightweight, ADR-driven process.
+AnkusDrive) and follows the same lightweight, ADR-driven process.
 
 ## Ground rules
 
 - **Do not reinvent the engines.** MandalaThread's value is *judgment and
   interpretation* on top of the flow, not re-implementing Yosys/OpenROAD/Magic.
-  If a change starts shelling out to a tool and regex-parsing stdout, stop —
-  there is almost certainly a structured surface (LibreLane metrics JSON,
-  OpenROAD METRICS 2.1, cocotb JUnit) to use instead. See `mandalathread-spec.md` §1.
-- **Recipes stay conservative and auditable.** New entries in the
-  `mandalathread.patterns` fix-recipe table must pair a typed detector with a
-  config-mutation proposer, cite the real LibreLane variables they touch, and
-  default to `auto=False` (escalate to judgment) when the fix is a PPA tradeoff.
+  Prefer structured data (LibreLane metrics JSON, cocotb JUnit) to log text. The
+  doctor reads logs only for what no structured file holds: the error message.
+- **Do not duplicate a neighbour.** An OpenROAD console, waveforms and layout
+  viewing belong to other tools; see "Use it alongside" in the README.
+- **Fix rules are honest.** A rule matches an exact error code, proposes only what
+  can act on the target, states its evidence level, and never proposes switching a
+  check off. See "Adding a rule" in [`docs/architecture.md`](docs/architecture.md).
+- **Do not commit other people's run data.** Test fixtures are captures of our own
+  runs, because the licence of a public CI artifact is usually unknown.
 - **Decisions are recorded.** Anything architectural or version/date-sensitive
   goes in `docs/decisions.md` as an ADR (D-NNN). Re-verify date- or
   version-sensitive claims at build time.

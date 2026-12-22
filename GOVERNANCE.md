@@ -5,7 +5,7 @@ how decisions are made and recorded, and how roles change over time. It is
 intentionally lightweight for an early-stage project and will be revised (via the
 process below) as the community grows.
 
-MandalaThread is part of the **Hephaestus** ecosystem (SilkRoute, DriftPin,
+MandalaThread is part of the **Hephaestus** ecosystem (SilkRoute, AnkusDrive,
 MandalaThread) and shares its conventions.
 
 ## Roles

@@ -135,7 +135,10 @@ def read_tile_table(repo_root: Optional[Path], pdk: Optional[str]
         out = {}
         for m in re.finditer(
                 r'^"?(\d+x\d+)"?:\s*"?([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)"?', text, re.M):
-            x0, y0, x1, y1 = (float(v) for v in m.groups()[1:])
+            try:
+                x0, y0, x1, y1 = (float(v) for v in m.groups()[1:])
+            except ValueError:
+                continue
             out[m.group(1)] = (x1 - x0, y1 - y0)
         if out:
             return out
@@ -150,7 +153,7 @@ def detect(run_dir: Optional[Path], resolved: dict[str, Any],
     if key in ("", "auto", None):
         key = GENERIC
         design = str(resolved.get("DESIGN_NAME") or "")
-        defines = " ".join(str(d) for d in resolved.get("VERILOG_DEFINES") or [])
+        defines = str(resolved.get("VERILOG_DEFINES") or "")
         if "tt_block_" in str(resolved.get("FP_DEF_TEMPLATE") or "") \
                 or (design.startswith("tt_um_") and Path(run_dir or ".").name == "wokwi"):
             key = TINYTAPEOUT

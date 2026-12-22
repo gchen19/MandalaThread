@@ -47,7 +47,7 @@ def test_antenna_repair_is_escalated_in_steps():
 
 def test_small_setup_violation_gets_a_repair_pass_first():
     rm = _clean_run(CLOCK_PERIOD=10.0)
-    rm.timing.wns_ns = -0.2
+    rm.timing.wns_ns = -0.05
     f = _fix(rm, "setup_repair_after_routing")
     # RUN_POST_GRT_DESIGN_REPAIR stays out: it caused DPL-0036 on full designs.
     assert f.auto and f.changes == {"RUN_POST_GRT_RESIZER_TIMING": True}

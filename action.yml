@@ -1,0 +1,65 @@
+name: MandalaThread LibreLane doctor
+description: >-
+  Explain a failed LibreLane run in the job summary: which step or check failed, why,
+  and which change can work on Tiny Tapeout, wafer.space or your own die.
+branding:
+  icon: activity
+  color: orange
+
+inputs:
+  run-dir:
+    description: >-
+      The LibreLane run directory, or a directory of runs (the newest is used). A relative
+      path starts at `repo`. Empty: look in runs/ and librelane/runs/.
+    required: false
+    default: ""
+  target:
+    description: "auto, tinytapeout, wafer-space or generic"
+    required: false
+    default: auto
+  repo:
+    description: "The project directory, relative to the workspace. Empty: the workspace."
+    required: false
+    default: ""
+  preflight:
+    description: "true or false. Check the project files (info.yaml, sources, config) too."
+    required: false
+    default: "true"
+
+# headline and first-fix quote tool logs, which a pull request can control. In a run:
+# script, hand them over through env:, not as ${{ }}.
+outputs:
+  status:
+    description: >-
+      State of the newest run: passed, failed_checks, aborted, not_started or not_a_run.
+      error if the doctor itself failed
+    value: ${{ steps.doctor.outputs.status }}
+  verdict:
+    description: "Signoff of that run: clean, violations or incomplete"
+    value: ${{ steps.doctor.outputs.verdict }}
+  headline:
+    description: What went wrong, in one sentence
+    value: ${{ steps.doctor.outputs.headline }}
+  first-fix:
+    description: The first proposed fix, if there is one
+    value: ${{ steps.doctor.outputs.first-fix }}
+  json:
+    description: Path of a JSON file with the full diagnosis
+    value: ${{ steps.doctor.outputs.json }}
+
+runs:
+  using: composite
+  steps:
+    - name: Explain the LibreLane run
+      id: doctor
+      shell: bash
+      env:
+        DOCTOR_RUN_DIR: ${{ inputs.run-dir }}
+        DOCTOR_TARGET: ${{ inputs.target }}
+        DOCTOR_REPO: ${{ inputs.repo }}
+        DOCTOR_PREFLIGHT: ${{ inputs.preflight }}
+      # -I and -S keep the project and installed packages off Python's import path, and -B
+      # writes no bytecode. Only this repository's code runs, so a pinned commit covers it.
+      run: |
+        python3 -I -S -B "$GITHUB_ACTION_PATH/ci/doctor.py" ||
+          echo "The LibreLane doctor could not run. The job result is not affected."

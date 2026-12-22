@@ -226,7 +226,11 @@ def _run_captured(cmd: list[str], *, cwd: Optional[str],
         out, err = proc.communicate(timeout=timeout_s)
     except subprocess.TimeoutExpired:
         _stop_group(proc)
-        out, err = proc.communicate()
+        try:
+            out, err = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired as e:  # a stray child still holds the pipes
+            out, err = (x.decode(errors="replace") if isinstance(x, bytes) else x
+                        for x in (e.stdout, e.stderr))
         note = f"\nStopped after the {timeout_s:g} s time limit."
     except BaseException:  # Ctrl-C: do not leave OpenROAD running
         _stop_group(proc)

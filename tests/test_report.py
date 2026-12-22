@@ -53,11 +53,8 @@ def test_violation_verdict_surfaces_recipe(tmp_path: Path) -> None:
     md = report.write_report(
         FIXTURES / "setup_violation_run", out_dir=tmp_path, title=TITLE
     ).read_text()
-    assert md.startswith("# ◑ ITERATING")
-    assert "`pattern_known`" in md
-    # MandalaThread's read surfaces the concrete fix + its proposed config change.
-    assert "setup_repair_after_routing" in md
-    assert "RUN_POST_GRT_RESIZER_TIMING" in md
+    assert md.startswith("# ◑ NEEDS JUDGMENT")
+    assert "`relax_clock` | escalate | `CLOCK_PERIOD=4.1`" in md
 
 
 def test_report_card_markdown_renders_without_writing(tmp_path: Path) -> None:

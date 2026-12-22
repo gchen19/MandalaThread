@@ -1,18 +1,4 @@
-"""Arc O-7 — Synthesis-vs-RTL logical-equivalence (LEC) gate.
-
-The (clean, mutant) oracle for synth-introduced divergence:
-
-* **clean**  — RTL vs a faithful netlist must prove *equivalent*, silently.
-* **mutant** — RTL vs a netlist with one swapped gate must prove *not
-  equivalent* AND return a **distinguishing counterexample** — an input vector
-  that actually drives the two models to different outputs.
-
-CI runs plain ``pytest`` on a runner where **yosys/SBY are not on PATH**, so the
-always-run gate never invokes the tool: it parses yosys output captured offline
-and committed under ``tests/fixtures/lec/`` (``*.yosys.log``), and checks the
-counterexample distinguishes by re-evaluating the two tiny gate models in pure
-Python. The live end-to-end test is guarded by ``shutil.which("yosys")``.
-"""
+"""Equivalence check: committed logs (no tools), then live Yosys runs."""
 
 from __future__ import annotations
 
@@ -21,104 +7,243 @@ from pathlib import Path
 
 import pytest
 
-from mandalathread.lec import build_lec_script, parse_lec_log, run_lec
+from mandalathread.lec import _difference_module, parse_lec_log, run_lec
 
 FIX = Path(__file__).parent / "fixtures" / "lec"
+needs_yosys = pytest.mark.skipif(shutil.which("yosys") is None, reason="yosys not on PATH")
 
 
-# --- The two boolean models the netlists implement, in pure Python. ----------
-# The counterexample is only meaningful if it makes these two disagree; a vector
-# that doesn't is itself a bug in the LEC flow, so the test asserts it does.
-def _rtl_model(a: int, b: int, c: int) -> int:
-    """Reference RTL: y = (a & b) | c  (aoi.v / aoi_netlist_clean.v)."""
+def _rtl(a, b, c):
     return (a & b) | c
 
 
-def _mutant_model(a: int, b: int, c: int) -> int:
-    """Mutant netlist: leading AND swapped for OR -> y = (a | b) | c."""
+def _mutant(a, b, c):
     return (a | b) | c
 
 
-def test_clean_fixture_proves_equivalent_silently():
-    log = (FIX / "clean.yosys.log").read_text()
-    result = parse_lec_log(log, top="aoi")
-    assert result.conclusive
-    assert result.equivalent is True
-    assert result.counterexample is None  # no false-positive divergence
-    assert result.error == ""
+def test_logs_of_a_combinational_miter():
+    r = parse_lec_log((FIX / "clean.yosys.log").read_text(), top="aoi")
+    assert (r.equivalent, r.counterexample, r.error) == (True, None, "")
+    r = parse_lec_log((FIX / "mutant.yosys.log").read_text(), top="aoi")
+    assert r.equivalent is False
+    assert set(r.counterexample) == {"in_a", "in_b", "in_c"}
+    v = [r.counterexample[k] for k in ("in_a", "in_b", "in_c")]
+    assert _rtl(*v) != _mutant(*v)
 
 
-def test_mutant_fixture_reports_not_equivalent_with_counterexample():
-    log = (FIX / "mutant.yosys.log").read_text()
-    result = parse_lec_log(log, top="aoi")
-    assert result.conclusive
-    assert result.equivalent is False
-    assert result.counterexample is not None
-    # The vector is design inputs only — the miter `trigger` signal is stripped.
-    assert set(result.counterexample) == {"in_a", "in_b", "in_c"}
-    assert "trigger" not in result.counterexample
-    assert all(v in (0, 1) for v in result.counterexample.values())
+def test_a_log_without_verdict_is_inconclusive():
+    r = parse_lec_log("x.v:3: ERROR: syntax error\n", top="aoi")
+    assert r.status == "inconclusive" and not r.conclusive
+    assert "syntax error" in r.error
+    assert parse_lec_log("").equivalent is None
 
 
-def test_counterexample_actually_distinguishes_the_two_models():
-    """The core of the oracle: 'not equivalent' is too weak — the returned
-    vector must drive the RTL and the mutant netlist to *different* outputs."""
-    log = (FIX / "mutant.yosys.log").read_text()
-    result = parse_lec_log(log, top="aoi")
-    cex = result.counterexample
-    assert cex is not None
-
-    # Map yosys's port names (in_a/in_b/in_c) back to model args.
-    a, b, c = cex["in_a"], cex["in_b"], cex["in_c"]
-    rtl_out = _rtl_model(a, b, c)
-    mutant_out = _mutant_model(a, b, c)
-    assert rtl_out != mutant_out, (
-        f"counterexample {cex} does NOT distinguish the models "
-        f"(both -> {rtl_out}); a non-distinguishing counterexample is a bug"
-    )
+def test_port_names_are_escaped_in_the_generated_module():
+    text = _difference_module({"a[0]": {"direction": "input", "bits": [2]},
+                               "y": {"direction": "output", "bits": [3]}})
+    assert "input [0:0] \\a[0] ," in text or "input [0:0] \\a[0] )" in text
 
 
-def test_models_actually_differ_somewhere_and_agree_elsewhere():
-    """Sanity-anchor the oracle: the two models are genuinely different
-    functions (so the mutant is a real fault) but not trivially so."""
-    rows = [
-        (a, b, c) for a in (0, 1) for b in (0, 1) for c in (0, 1)
-    ]
-    diffs = [(a, b, c) for (a, b, c) in rows
-             if _rtl_model(a, b, c) != _mutant_model(a, b, c)]
-    # They differ exactly when (a ^ b) & ~c: (0,1,0) and (1,0,0).
-    assert diffs == [(0, 1, 0), (1, 0, 0)]
+COUNTER = """module m(input clk, input rst_n, input en, output [3:0] q, output top);
+  reg [3:0] count;
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) count <= 0; else if (en) count <= count + {step};
+  assign q = count; assign top = count == {last};
+endmodule
+"""
 
 
-def test_no_verdict_is_inconclusive_not_false():
-    """A log with no proof line yields equivalent=None (conclusive is False) —
-    distinct from a definitive not-equivalent verdict."""
-    result = parse_lec_log("ERROR: read_verilog failed\n", top="aoi")
-    assert result.equivalent is None
-    assert result.conclusive is False
-    assert result.error
+def _write(path, text):
+    path.write_text(text)
+    return path
 
 
-def test_build_lec_script_shape():
-    script = build_lec_script(FIX / "aoi.v", FIX / "aoi_netlist_clean.v", "aoi")
-    assert "rename aoi gold" in script
-    assert "rename aoi gate" in script
-    assert "miter -equiv -make_assert gold gate miter" in script
-    assert "sat -prove-asserts" in script
+@needs_yosys
+def test_live_combinational_pair():
+    assert run_lec(FIX / "aoi.v", FIX / "aoi_netlist_clean.v", "aoi").equivalent is True
+    r = run_lec(FIX / "aoi.v", FIX / "aoi_netlist_mutant.v", "aoi")
+    assert r.equivalent is False
+    v = [r.counterexample[k] for k in ("a", "b", "c")]
+    assert _rtl(*v) != _mutant(*v)
 
 
-# --- Live end-to-end (only where yosys is actually installed). ---------------
-yosys_missing = shutil.which("yosys") is None
+@needs_yosys
+def test_live_sequential_file_equals_itself(tmp_path):
+    f = _write(tmp_path / "a b;c.v", COUNTER.format(step=1, last=15))
+    r = run_lec(f, f, "m")
+    assert r.status == "equivalent", r.error
+    assert "induction" in r.method
 
 
-@pytest.mark.skipif(yosys_missing, reason="yosys not on PATH (nix-only)")
-def test_live_lec_clean_and_mutant_match_fixtures():
-    clean = run_lec(FIX / "aoi.v", FIX / "aoi_netlist_clean.v", "aoi")
-    assert clean.equivalent is True
-    assert clean.counterexample is None
+@needs_yosys
+def test_live_rtl_against_its_own_synthesis(tmp_path):
+    from mandalathread import _yosys
 
-    mutant = run_lec(FIX / "aoi.v", FIX / "aoi_netlist_mutant.v", "aoi")
-    assert mutant.equivalent is False
-    assert mutant.counterexample is not None
-    a, b, c = (mutant.counterexample[k] for k in ("in_a", "in_b", "in_c"))
-    assert _rtl_model(a, b, c) != _mutant_model(a, b, c)
+    f = _write(tmp_path / "m.v", COUNTER.format(step=1, last=15))
+    net = tmp_path / "net.v"
+    _yosys.run([f"read_verilog {_yosys.quote(f)}", "synth -top m",
+                f"write_verilog -noattr {_yosys.quote(net)}"])
+    if "$_" in net.read_text():
+        pytest.skip("this Yosys writes internal cells into the netlist")
+    assert run_lec(f, net, "m").equivalent is True
+
+
+@needs_yosys
+def test_live_difference_comes_with_the_way_to_reach_it(tmp_path):
+    good = _write(tmp_path / "good.v", COUNTER.format(step=1, last=2))
+    bad = _write(tmp_path / "bad.v", COUNTER.format(step=1, last=3))
+    r = run_lec(good, bad, "m")
+    assert r.status == "not equivalent"
+    assert set(r.differing_outputs) == {"top"}
+    # Replay the trace on a model: the outputs must really differ in the last cycle.
+    count = None
+    for step, cycle in enumerate(r.trace, 1):
+        if cycle["rst_n"] == 0:
+            count = 0
+        if step == len(r.trace):
+            assert (count == 2) != (count == 3)
+        elif cycle["rst_n"] and cycle["en"] and count is not None:
+            count = (count + 1) % 16
+    assert r.counterexample == r.trace[-1]
+
+
+@needs_yosys
+def test_live_deep_difference_is_never_called_equivalent(tmp_path):
+    wide = COUNTER.replace("[3:0]", "[15:0]")
+    good = _write(tmp_path / "good.v", wide.format(step=1, last=40000))
+    bad = _write(tmp_path / "bad.v", wide.format(step=1, last=40001))
+    r = run_lec(good, bad, "m")
+    assert r.status == "inconclusive"
+    assert "no difference shows in the first" in r.error
+
+
+UNDEFINED = {
+    # An output with no driver is unknown: neither equal nor a proven difference.
+    "undriven": "module m(input a, output y); wire n; assign y = n; endmodule\n",
+    "loop": "module m(input a, output y); wire n; assign n = ~n; assign y = n; endmodule\n",
+}
+
+
+@needs_yosys
+@pytest.mark.parametrize("name", UNDEFINED)
+def test_live_undefined_netlists_are_inconclusive(tmp_path, name):
+    good = _write(tmp_path / "good.v", "module m(input a, output y); assign y = a; "
+                                       "endmodule\n")
+    r = run_lec(good, _write(tmp_path / "bad.v", UNDEFINED[name]), "m")
+    assert r.status == "inconclusive", r
+    assert r.error
+
+
+@needs_yosys
+def test_live_what_the_method_cannot_handle_is_inconclusive(tmp_path):
+    one = COUNTER.format(step=1, last=15)
+    f = _write(tmp_path / "m.v", one)
+    cases = {
+        "clock": one.replace("posedge clk", "negedge clk"),
+        "ports": one.replace("output top", "output top, input VPWR"),
+        "latches": "module m(input clk, input rst_n, input en, output reg [3:0] q, output "
+                   "top); always @* if (en) q = 4'd1; assign top = clk; endmodule\n",
+        "missing": "module m(input clk, input rst_n, input en, output [3:0] q, output top);"
+                   " sky130_fd_sc_hd__buf_2 u(.A(clk), .X(top)); endmodule\n",
+        "ERROR": "module m(input clk\n",
+    }
+    for word, text in cases.items():
+        r = run_lec(f, _write(tmp_path / f"{word}.v", text), "m")
+        assert r.status == "inconclusive", (word, r)
+        assert word in r.error or word == "missing" and ".lib" in r.error, r.error
+
+
+@needs_yosys
+def test_live_cells_without_pins_are_ignored(tmp_path):
+    f = _write(tmp_path / "m.v", COUNTER.format(step=1, last=15))
+    g = _write(tmp_path / "n.v", COUNTER.format(step=1, last=15).replace(
+        "endmodule", "  lib_tapcell TAP_1 ();\nendmodule"))
+    assert run_lec(f, g, "m").equivalent is True
+
+
+def test_missing_input_raises(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        run_lec(tmp_path / "none.v", tmp_path / "none.v", "m")
+
+
+HEAD = "module m(input clk, input a, input b, output y);\n"
+# netlist body -> a word of the reason. The RTL is ``y = a & b``. A solver takes two
+# drivers of one net as a contradiction, and from that it can prove anything.
+NOT_DIGITAL = {
+    "assign y = a & b; assign y = a | b;": "more than one driver",
+    "assign y = a & b; assign y = a;": "more than one driver",
+    "assign y = a & b; assign y = 1'b0;": "more than one driver",
+    "wire n = a & b; assign n = a | b; assign y = n;": "more than one driver",
+    "assign y = a ? b : 1'bz;": "tri-state",
+    "assign y = a & b; assign a = b;": "more than one driver",
+    "": "is empty",
+}
+
+
+@needs_yosys
+@pytest.mark.parametrize("body", NOT_DIGITAL)
+def test_live_shorted_and_tristate_netlists_are_inconclusive(tmp_path, body):
+    good = _write(tmp_path / "good.v", HEAD + "assign y = a & b; endmodule\n")
+    bad = _write(tmp_path / "bad.v", HEAD + body + " endmodule\n")
+    r = run_lec(good, bad, "m")
+    assert r.status == "inconclusive"
+    assert NOT_DIGITAL[body] in r.error
+
+
+@needs_yosys
+def test_live_shorted_register_is_inconclusive(tmp_path):
+    good = _write(tmp_path / "good.v", COUNTER.format(step=1, last=15))
+    bad = _write(tmp_path / "bad.v", COUNTER.format(step=1, last=15).replace(
+        "endmodule", "assign q[0] = q[1];\nendmodule"))
+    r = run_lec(good, bad, "m")
+    assert r.status == "inconclusive" and "more than one driver" in r.error
+
+
+@needs_yosys
+def test_live_set_and_reset_priority_is_not_guessed(tmp_path):
+    # Yosys 0.33 reads both files as the same flop.
+    text = ("module m(input clk, input s, input r, input d, output reg q);\n"
+            "always @(posedge clk or posedge s or posedge r)\n"
+            "  if ({0}) q <= {1}; else if ({2}) q <= {3}; else q <= d;\nendmodule\n")
+    a = _write(tmp_path / "a.v", text.format("s", 1, "r", 0))
+    b = _write(tmp_path / "b.v", text.format("r", 0, "s", 1))
+    assert run_lec(a, b, "m").equivalent is not True
+
+
+@needs_yosys
+def test_live_changed_memory_is_not_equivalent(tmp_path):
+    # equiv_simple -short -undef "proves" this pair.
+    text = ("module m(input clk, input we, input [1:0] a, input d, output q);\n"
+            "reg r [0:3]; always @(posedge clk) if (we) r[a] <= {}d;\n"
+            "assign q = r[a];\nendmodule\n")
+    a, b = _write(tmp_path / "a.v", text.format("")), _write(tmp_path / "b.v",
+                                                              text.format("~"))
+    assert run_lec(a, a, "m").equivalent is True
+    assert run_lec(a, b, "m").equivalent is False
+
+
+@needs_yosys
+def test_live_assertions_and_messages_are_not_part_of_the_design(tmp_path):
+    a = _write(tmp_path / "a.v", HEAD + "assign y = a; always @* assert (a);\n"
+               "always @* assume (0);\nalways @(posedge clk) $display(\"x\");\nendmodule\n")
+    same = _write(tmp_path / "b.v", HEAD + "assign y = a; endmodule\n")
+    other = _write(tmp_path / "c.v", HEAD + "assign y = ~a; endmodule\n")
+    r = run_lec(a, same, "m")
+    assert r.equivalent is True, r.error
+    assert r.to_dict()["assumes"]
+    assert run_lec(a, other, "m").equivalent is False
+
+
+@needs_yosys
+def test_live_name_of_a_dropped_register_bit_does_not_stop_the_proof(tmp_path):
+    rtl = ("module m(input clk, input d, output q);\nreg [2:0] s;\n"
+           "always @(posedge clk) s <= {s[1:0], d};\nassign q = s[1];\nendmodule\n")
+    net = ("module m(input clk, input d, output q);\nwire [2:0] s;\n"
+           "reg a, b; always @(posedge clk) begin a <= d; b <= a; end\n"
+           "assign s[0] = a; assign s[1] = b; assign q = s[1];\nendmodule\n")
+    a, b = _write(tmp_path / "a.v", rtl), _write(tmp_path / "b.v", net)
+    r = run_lec(a, b, "m")
+    assert r.equivalent is True, r.error
+    # An output that floats is still an output.
+    c = _write(tmp_path / "c.v", net.replace("assign q = s[1]", "assign q = s[2]"))
+    assert run_lec(a, c, "m").status == "inconclusive"

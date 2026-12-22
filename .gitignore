@@ -14,6 +14,7 @@ venv/
 # LibreLane / flow run artifacts (never commit run dirs or GDS)
 runs/
 config.mandalathread.*.json
+config.tapewright.*.json
 *.gds
 *.def
 *.lef.bak
@@ -45,6 +46,7 @@ dump.*
 
 # Per-design run history (mandalathread history/diff)
 .mandalathread/
+.tapewright/
 
 # openEMS FDTD scratch (A5 spike)
 spikes/analog-a5-em/tmp/

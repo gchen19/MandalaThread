@@ -97,8 +97,9 @@ def _cfg(rm: RunMetrics, key: str) -> Optional[object]:
 def _scorecard(rm: RunMetrics) -> str:
     s = rm.signoff
     die = rm.area.die_area_um2
-    fits = fits_tt_tile(die)
-    budget = tile_utilisation(die)
+    pdk = rm.provenance.pdk or "sky130A"
+    fits = fits_tt_tile(die, pdk=pdk)
+    budget = tile_utilisation(die, pdk=pdk)
     fit_word = {True: "✅ fits", False: "❌ exceeds", None: "▫️ n/a"}[fits]
     fit_detail = "—" if budget is None else f"{budget * 100:.1f}% of a 1×1 tile"
     rows = [
@@ -106,8 +107,9 @@ def _scorecard(rm: RunMetrics) -> str:
         ("LVS", _PASS[s.lvs_pass], f"{_count(s.lvs_error_count)} errors"),
         ("Antenna", _PASS[s.antenna_pass],
          f"{_count(rm.routing.antenna_violations)} violations"),
-        ("Tile fit (1×1)", fit_word, fit_detail),
     ]
+    if str(_cfg(rm, "DESIGN_NAME") or "").startswith("tt_um_"):
+        rows.append(("Tile fit (1×1)", fit_word, fit_detail))
     out = ["| Check | Result | Detail |", "|---|---|---|"]
     out += [f"| {c} | {r} | {d} |" for c, r, d in rows]
     return "\n".join(out)

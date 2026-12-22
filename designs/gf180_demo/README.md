@@ -36,8 +36,8 @@ util step, the +10% clock) has been proven there — only sky130 has, so on GF18
 loop applies the fix **and records the caveat**:
 
 ```
-congestion_lower_util: validated on sky130, not gf180mcu; the proposed
-change is a starting point — re-tune/verify on this PDK.
+lower_core_util: measured on sky130, not on gf180mcu; treat the numbers as a
+starting point and check the result.
 ```
 
 Inspect the PDK profiles and warnings without running the flow:

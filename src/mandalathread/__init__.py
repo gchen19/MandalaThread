@@ -1,19 +1,15 @@
-"""MandalaThread — an agent/MCP harness over the open digital ASIC flow.
+"""MandalaThread: the run doctor for LibreLane.
 
-MandalaThread is a thin judgment/interpretation layer on top of the LibreLane
-RTL-to-GDSII flow (Yosys / OpenROAD / Magic / KLayout / Netgen). It does **not**
-re-implement the engines. It adds two things the raw flow lacks:
+Reads the run directory a hardening flow left behind and says which step or check
+failed, why, and which change can work on that target; and draws how a design's
+blocks connect. ``README.md`` lists the commands, ``docs/architecture.md`` the
+modules.
 
-1. A structured, agent-readable view of the flow's dense report output
-   (:mod:`mandalathread.models`, :mod:`mandalathread.ingest`).
-2. A closed iterate loop — read a violation/metric, mutate config, re-run
-   (:mod:`mandalathread.patterns`, :mod:`mandalathread.iterate`).
-
-See ``mandalathread-spec.md`` and ``docs/decisions.md`` for the design rationale.
+This file is imported by the CI doctor on a bare Python, so it imports nothing.
 """
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.3.0.dev0"
 
 __all__ = ["__version__"]

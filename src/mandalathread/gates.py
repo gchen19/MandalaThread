@@ -147,7 +147,9 @@ def format_count(v: float) -> str:
 
 
 def is_number(v: Any) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    # 1e18 is far above any real metric; JSON allows integers that no float can hold
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and not (
+        isinstance(v, int) and abs(v) > 10**18)
 
 
 def corner_match(corner: str, wildcards: list[str]) -> bool:
@@ -165,7 +167,23 @@ def enforced_wildcards(var: str, resolved: dict[str, Any]) -> list[str]:
         wild = resolved.get("TIMING_VIOLATION_CORNERS")
     if not wild:
         wild = ["*"]  # unknown config: enforce everywhere rather than hide a violation
-    return [wild] if isinstance(wild, str) else [str(w) for w in wild]
+    if isinstance(wild, str):
+        return [wild]
+    # anything but a list is damage: enforce everywhere rather than hide a violation
+    return [str(w) for w in wild] if isinstance(wild, (list, tuple)) else ["*"]
+
+
+def signoff_wildcards(var: str, resolved: dict[str, Any]) -> tuple[list[str], bool]:
+    """The corners setup or hold is judged at, and whether the config switched the
+    check off. ``[""]`` selects no corner, so LibreLane checks nothing and passes; the
+    run is then judged at ``TIMING_VIOLATION_CORNERS``, as if it had been left on."""
+    wild = enforced_wildcards(var, resolved)
+    if any(w and not w.startswith("!") for w in wild):
+        return wild, False
+    rest = {k: v for k, v in resolved.items() if k != var}
+    if var == "HOLD_VIOLATION_CORNERS":
+        return ["*"], True
+    return enforced_wildcards(var, rest), True
 
 
 def by_corner(metrics: dict[str, Any], base: str) -> dict[str, float]:
@@ -181,7 +199,7 @@ def worst_slack(metrics: dict[str, Any], kind: str,
     Falls back to the all-corner number when no per-corner slack was reported.
     """
     var = f"{kind.upper()}_VIOLATION_CORNERS"
-    wild = enforced_wildcards(var, resolved or {})
+    wild, _ = signoff_wildcards(var, resolved or {})
     vals = [v for c, v in by_corner(metrics, f"timing__{kind}__ws").items()
             if corner_match(c, wild) and abs(v) < 1e300]
     if vals:
@@ -228,8 +246,14 @@ def _timing_gate(g: Gate, metrics: dict[str, Any], resolved: dict[str, Any]) -> 
             metrics, "setup" if "Setup" in g.check else "hold", resolved)
     if not corners:  # only the total is known: no corner to excuse it
         r.value, r.status = total, FAIL if total > 0 else PASS
+        if total > 0 and g.required and signoff_wildcards(g.control or "", resolved)[1]:
+            r.status = WAIVED
         return r
-    wild = enforced_wildcards(g.control or "", resolved)
+    off = False
+    if g.required:  # setup and hold; slew and cap are off by default
+        wild, off = signoff_wildcards(g.control or "", resolved)
+    else:
+        wild = enforced_wildcards(g.control or "", resolved)
     bad = {c: v for c, v in corners.items() if v > 0}
     r.corners = sorted(c for c in bad if corner_match(c, wild))
     r.other_corners = sorted(set(bad) - set(r.corners))
@@ -242,7 +266,7 @@ def _timing_gate(g: Gate, metrics: dict[str, Any], resolved: dict[str, Any]) -> 
         r.note = (f"{g.control} matches no corner of this run: "
                   + ", ".join(unmatched))
     elif r.corners:
-        r.status = FAIL
+        r.status = WAIVED if off else FAIL
     else:
         r.status = WARN if r.other_corners else PASS
     return r

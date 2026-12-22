@@ -1,6 +1,4 @@
-"""Assertion / waveform-aware verify gate (observability Arc O-2).
-
-The (clean, mutant) oracle the roadmap requires, run entirely off **committed**
+"""Where a test failed: cycle, signal, waveform and coverage, read from **committed**
 fixtures — CI has no simulator at pytest time. The cocotb-shaped JUnit XML, the
 VCD waveform, and the coverage JSON under ``tests/fixtures/verify/`` were
 captured once offline (``tests/fixtures/verify/capture/capture.sh``); these tests
@@ -224,3 +222,43 @@ def test_capture_script_regenerates_fixtures(tmp_path):
     failures = parse_failures(work / "m.xml")
     assert len(failures) == 1
     assert failures[0].cycle == 255 and failures[0].got == "254"
+
+
+def test_times_in_messages():
+    assert parse_failure_message("stopped at time 1.2.3").time == 1.2
+    assert parse_failure_message("ran out of time...").time is None
+    tf = parse_failure_message("mismatch @ 12.5 ns")
+    assert (tf.time, tf.time_unit) == (12.5, "ns")
+
+
+VCD = """$timescale
+\t10ps
+$end
+$scope module tb $end
+$var wire 4 ! count [3:0] $end
+$scope module dut $end
+$var reg 4 ! count [3:0] $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+b0 !
+#100
+b101 !
+#200
+b110 !
+"""
+
+
+def test_vcd_time_units_shared_ids_and_missing_signals(tmp_path):
+    vcd = tmp_path / "a.vcd"
+    vcd.write_text(VCD)
+    names = ["tb.count", "tb.dut.count", "nope"]
+    win = vcd_window(vcd, names, center_time=1.0, center_unit="ns", pre=0, post=0)
+    assert (win.timescale, win.times) == ("10ps", [100])
+    # Both names have the same id in the file, so both have the value.
+    assert win.rows == [{"tb.count": "5", "tb.dut.count": "5"}]
+    assert win.missing == ["nope"] and "not in the VCD file: nope" in win.to_text()
+    vcd.write_text(VCD.replace("10ps", "?"))
+    with pytest.raises(ValueError, match="timescale"):
+        vcd_window(vcd, names, center_time=1.0, center_unit="ns")
