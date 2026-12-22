@@ -15,7 +15,7 @@ MandalaThread) and shares its conventions.
 Maintainers are responsible for the overall direction, code review, releases, and
 holding the line on scope (see "Scope guardrails"). They have merge rights.
 
-- **Lead maintainer / BDFL-delegate:** George C (4622700+gchen19@users.noreply.github.com).
+- **Lead maintainer / BDFL-delegate:** George C (george@gctechnologyconsulting.com).
   As the founding maintainer, the lead has final say on decisions that cannot
   reach consensus, and is responsible for delegating as the project grows.
 
