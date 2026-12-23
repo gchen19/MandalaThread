@@ -20,6 +20,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 - PDK profile for `ihp-sg13cmos5l`.
 - CI runs on GitHub-hosted runners only: tests on Python 3.10, 3.12 and 3.14, the action on a
   captured failure, and a full harden in LibreLane's container.
+- For an LVS failure, `diagnose` names the nets that are open or shorted.
+
+### Removed
+- The experimental analog helpers (`mandalathread.analog`) and `spikes/`. They are a separate
+  repository now, `mandalathread-analog` (D-021).
 
 ### Changed
 - **One model of a run.** `diagnose`, `classify`, `iterate`, the report card and the regression

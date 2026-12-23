@@ -75,7 +75,6 @@ def _macro_too_big(ctx, err):
 | `report` | Markdown report cards |
 | `lintwarn`, `cdc`, `lec`, `verify` | Pre-hardening checks |
 | `pdk`, `ttsubmit` | PDK profiles, Tiny Tapeout submission bundle |
-| `analog/` | Experimental sizing, LVS and RF helpers; separate from the rest |
 | `mcp_server`, `cli` | The two front ends |
 
 ## Tests

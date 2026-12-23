@@ -177,74 +177,8 @@ strength stays out of scope (spec §7, D-011).
 ---
 
 ## D-011 — Analog / mixed-signal / RF is an opt-in *assist* extension, never auto-layout
-**Status:** **Accepted (2026-06-21)** — ratified on the A0 spike evidence; supersedes the
-Provisional (2026-06-15) proposal · resolves the D-009 "revisit if MandalaThread extends to
-analog" trigger · **Affects:** §7 (amended), the A-track roadmap, `docs/mixed-signal-analog-rf.md`
-
-> **Ratified 2026-06-21 (backlog Arc 4).** The concrete first step this ADR asked for was
-> delivered by the A0 spike: `spikes/analog-a0/` runs a headless **ngspice-45** sim and
-> ingests its `meas` output into a typed `AnalogResult` (RC low-pass: f_3db 997.6 Hz vs 1 kHz
-> target, DC gain ~0 dB, −3.01 dB at fc → `clean: true`), proving MandalaThread's
-> raw-text→typed-model→JSON discipline transfers to the analog SPICE flow (CI-locked by
-> `tests/test_analog_a0_spike.py`, ngspice-free). On that evidence the ADR is **ratified
-> Provisional → Accepted and spec §7 amended** to make the assist extension accepted scope.
-> The hard boundaries are unchanged: assist-only, never auto-layout/auto-close; any analog
-> auto-layout stays a sandboxed DRC/LVS/re-sim-gated plugin (A4), RF/EM stays research (A5).
-> **A1 — the analog sim-driven sizing loop — is now sanctioned build work** (`src/mandalathread/
-> analog/`). Env for A1: ngspice via `nix shell nixpkgs#ngspice`; IHP ships ngspice models
-> incl. the SiGe **HBT**; IHP MOS is PSP-103/OSDI (needs an OpenVAF-compiled `.osdi`).
-
-**Decision.** If MandalaThread extends past digital, it does so as an **opt-in extension that
-*assists* analog / mixed-signal / RF** — orchestrating open **simulation** (ngspice / Xyce,
-OpenVAF Verilog-A), **physical verification** (Magic / Netgen / KLayout), and, for RF, **EM**
-(openEMS / scikit-rf) — with the same *structured-data + closed-loop + judgment* discipline
-MandalaThread already applies to the digital flow. It explicitly does **not** automate analog
-place-and-route: no turnkey open tool exists, so any auto-layout (ALIGN / MAGICAL) is a
-**sandboxed, DRC/LVS/re-sim-gated research plugin**, never the trusted default (the D-003
-posture). This does not overturn spec §7's auto-P&R non-goal; it scopes the "may assist later"
-clause §7 already allows.
-
-**In/out recommendation: IN — assist-only, phased — gated on maintainer ratification + an A0
-spike.** Concretely (see `docs/mixed-signal-analog-rf.md` for the evidence and full A0–A5
-phasing):
-- **In (strong fit, do first):** the **analog sim-driven sizing loop** (A1) — a `flow` SPICE
-  wrapper, a typed analog spec/result model (gain / UGBW / phase-margin / noise / offset / PSRR /
-  THD / power, per corner + Monte Carlo), sizing-as-data, conservative sizing recipes + `guard` +
-  `judgment`, and a Pareto `optimize` frontier; plus **mixed-signal full-chip LVS integration**
-  (A3) — typed Netgen LVS over a digital + analog-macro netlist. Both reuse the existing
-  architecture almost verbatim (`models`/`ingest`/`flow`/`config`/`patterns`/`guard`/`judgment`/
-  `optimize`).
-- **Out / research-only (sandboxed, best-effort):** analog **layout automation** (A4 —
-  ALIGN/MAGICAL) and **RF** EM / passives synthesis (A5) — genuine open-tool gaps; always
-  re-sim + LVS gated, never auto-trusted.
-- **Never:** any claim that MandalaThread auto-lays-out or auto-closes analog. It *assists*; a human
-  owns analog layout and taste.
-
-**Process / PDK.** Mixed-signal & baseline analog on **sky130** (mature Xschem/Magic analog flow)
-or **GF180MCU** (5 V analog-friendly); **RF / high-performance analog on IHP SG13G2** (open SiGe
-BiCMOS, the only open process with HBTs) — all three are already `mandalathread.pdk` profiles. Carry
-the D-010 `validated_pdks` honesty for process-specific sizing tuning. Per the D-009 IHP caveat,
-RF *silicon* is a real-world shuttle-cost/cadence question; the *harness* work is independent.
-
-**Concrete first step (A0, ~hours) before any large build:** wrap one headless ngspice run of an
-existing sky130 analog testbench, ingest its `.measure`/raw output into a typed result, and
-ratify this ADR. That single spike proves the structured-data discipline transfers and de-risks
-the whole arc — exactly how M0.5 (verification-first) preceded the digital build.
-
-Alternatives considered and rejected:
-- **Stay strictly digital (status quo).** Safe, but leaves MandalaThread's best-fit *non*-digital
-  opportunity — sim-driven sizing + signoff, which *is* automatable and structurally identical to
-  the digital loop — on the table. Remains the default until A0 ratifies this ADR.
-- **Ship analog auto-P&R as a headline feature.** Rejected: no silicon-proven open turnkey tool;
-  it would over-promise and violate both spec §7 and the D-003 "trusted default" posture.
-- **Build RF first (IHP SG13G2).** Rejected as the entry point: highest effort and the hardest
-  open gaps (EM / passives synthesis); prove the pattern with A1/A3 first.
-
-*(Evidence: `docs/mixed-signal-analog-rf.md` — open-tool maturity survey (ngspice / Xyce /
-OpenVAF / Xschem mature; Magic / Netgen / KLayout already in-stack; ALIGN / MAGICAL
-research-grade; openEMS / scikit-rf for RF), the MandalaThread-primitive → analog mapping table,
-per-track effort, and the A0–A5 phasing. Relates to D-003 (sandboxed-plugin posture), D-009 (IHP
-analog/RF note + revisit trigger), D-010 (PDK-as-data + validation caveat). spec §7.)*
+**Status:** Accepted (2026-06-21), **superseded by D-021** (2026-12-22). The full text moved with
+the code to `mandalathread-analog`.
 
 ---
 
@@ -543,44 +477,13 @@ D-014 (off-chip QSPI PSRAM → slow → tick-period caveat), D-016 (the S-3 boot
 ---
 
 ## D-019 — Analog auto-layout (A4): NO-GO on a readiness finding — open tools target no open PDK
-**Status:** Accepted (2026-06-21) — closes the A4 track of #73 on D-011's "or a written finding
-that the open tools aren't ready" acceptance · **Affects:** `docs/mixed-signal-analog-rf.md` §5c,
-the A-track, `spikes/analog-a4-layout/`
-
-**Decision.** MandalaThread does **not** integrate an open analog place-&-route tool now. The two
-D-011 named — **ALIGN** (Intel/UMN) and **MAGICAL** (UT Austin) — were probed (read-only, time-
-boxed); both are obtainable but **ship only mock PDKs** (ALIGN: Bulk45/65nm + FinFET14nm + Intel-
-22nm-mock; MAGICAL: `mockPDK`, and unmaintained since 2021-09). **Neither targets sky130, GF180,
-or IHP SG13G2** — no open-PDK abstraction exists upstream. Human/assisted analog layout stays the
-trusted default (unchanged from D-011); the A1 sizing loop + A3 LVS remain the analog assist.
-
-**Why this is decisive (not a build flake).** D-011 requires any auto-laid block to pass **Magic
-DRC + Netgen LVS + ngspice post-layout re-sim on a real PDK** before it is believed. A block laid
-on an abstract mock 45 nm/FinFET process has no Magic techfile, no Netgen setup, and no ngspice
-models — so it **cannot be gated or re-simulated**, and the gate is the whole point. The blocker is
-**the PDK abstraction, not the circuit**: ALIGN ships `current_mirror_ota` / `five_transistor_ota`
-(the exact A4 toy class) as examples. Porting IHP (or sky130) into ALIGN's grid-based cell-
-generator abstraction is a substantial, upstream-unsupported research project that would itself
-need DRC/LVS validation — well beyond a sandboxed spike.
-
-**Re-entry condition.** Revisit if/when ALIGN (or a successor) ships a **sky130 or IHP SG13G2 PDK
-abstraction**, or an open analog-APR tool emerges that targets an open PDK directly. The gate A4
-would reuse already exists (the A1 re-sim loop + `analog/lvs.py` Netgen oracle), so re-running the
-spike then is little new harness work.
-
-**Scope honesty.** Finding is from read-only repo inspection; executing ALIGN's source build
-(untrusted external `setup.py` + C++ compile) was declined by the sandbox and not worked around. A
-build would at most confirm the engine runs on a *mock* PDK — still no path to a real-PDK gate.
-
-*(With this, the analog A-track is complete: A0 (spike) / A1 (sizing) / A3 (LVS) / A5 (RF-EM
-ingest) shipped; A4 closes NO-GO. Relates to D-011 (assist-only, sandboxed, gated posture — A4 was
-its explicit research-only carve-out), D-003 (sandboxed-plugin / never-trusted-default posture),
-D-010 (PDK-as-data + validated_pdks honesty).)*
+**Status:** Accepted (2026-06-21). The full text moved with the code to `mandalathread-analog`
+(D-021).
 
 ---
 
 ## D-020 — Purpose: the run doctor for LibreLane, next to OpenROAD-MCP
-**Status:** Proposed (2026-12-22), for the owner to accept with the PR · **Affects:** README,
+**Status:** Accepted (2026-12-22, pull request #85) · **Affects:** README,
 CLI, MCP server, CI action, scope of every later feature · **Supersedes** the
 "agent/MCP harness over the flow" framing of the spec
 
@@ -608,6 +511,23 @@ waveforms or layouts, or support ORFS. For those it points at the tool that does
 
 **Prior art.** LanEx (Apache-2.0) had a table of common LibreLane problems and fixes before us.
 No code or text was taken from it.
+
+---
+
+## D-021 — The analog helpers live in their own repository
+**Status:** Accepted (2026-12-22) · **Supersedes** D-011 · **Affects:** `src/mandalathread/analog/`,
+`spikes/`, the spec's non-goals
+
+**Context.** The sizing, corner, LVS and S-parameter helpers shared two small functions with the rest
+of the package and had no command or MCP tool. They do not serve the purpose in D-020. Other open
+projects cover most of the same ground: CACE characterises circuits over corners and Monte Carlo,
+and IIC-OSIC-MCP drives simulation, layout and LVS on sky130, GF180MCU and IHP.
+
+**Decision.** They moved, with their history, demos and documents, to `mandalathread-analog`, which
+is experimental. MandalaThread does not depend on it.
+
+**What stays in scope here** is a LibreLane run that contains an analog macro. The doctor reads
+LibreLane's own LVS report to say which net is open or shorted.
 
 ---
 

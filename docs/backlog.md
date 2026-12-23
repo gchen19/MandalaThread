@@ -44,7 +44,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ✅ **done (2026-06-21)** — `inprocess.py` + tile-fit gate Step; live pwm harden (#72) | — | — |
-| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **DONE (2026-06-21)** — D-011 ratified; A1 sizing/corners/optimize (#63–#69) + A3 LVS (#70) + **A5 RF/EM** (openEMS→typed S-params); **A4 auto-layout closed NO-GO** (D-019, mock-PDK-only tools) | Loopable | — (A-track fully resolved) |
+| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **DONE (2026-06-21)**, moved to `mandalathread-analog` (D-021) |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
 ---
@@ -202,114 +202,11 @@ in-env smoke to a Docker/runner pass.
 
 ---
 
-## Arc 4 — Analog / IHP SG13G2 BiCMOS — ✅ DONE (2026-06-21, A-track fully resolved)
+## Arc 4 — Analog / IHP SG13G2 BiCMOS — ✅ DONE, then moved out (D-021)
 
-**Outcome.** What began as a scoping spike became the analog assist track. D-011 was ratified
-(Provisional → Accepted) on the A0 ngspice spike, and the two strong-fit tracks shipped, all
-live on real IHP models:
-- **A1 — sim-driven sizing** (`src/mandalathread/analog/`: `models`/`ingest`/`flow`/`sizing`/
-  `loop`/`corners`/`optimize`, the analog mirror of the digital flow). Proven live on a real
-  SiGe **HBT** (VBIC), a PSP-103 **5T OTA** (OpenVAF→OSDI), and a two-stage **Miller OTA**
-  (phase-margin compensation + a UGBW-vs-PM Pareto frontier). PRs #62–#69.
-- **A3 — mixed-signal LVS** (`analog/lvs.py`: typed Netgen LVS over a digital + analog-macro
-  netlist). PR #70.
-
-All harness logic is CI-locked simulator-free; the live demos live in `spikes/analog-a*/`.
-
-**A5 — RF/EM assist (research-only, D-011): ✅ pipeline DONE (2026-06-21).** `analog/rf.py`
-(`Network`/`parse_touchstone`/`two_port_metrics`/`inductor_metrics`/`RFResult`/`EmRunner`) drives
-one **openEMS** FDTD solve (via its Octave interface, nixpkgs) → Touchstone → typed `RFResult`,
-signed off through the same `AnalogSpec` oracle. Proven live in `spikes/analog-a5-em/` (a SiO₂
-microstrip: S11 −33.9 dB, S21 −0.024 dB @ 10 GHz → clean); CI-locked scikit-rf/openEMS-free in
-`tests/test_analog_rf.py`. In/out for a *broader* RF track (passives synthesis, NF/HB) is the
-maintainer's call — scope + evidence in `docs/arc4-a4-a5-research-scope.md`.
-
-**A4 — analog auto-layout (research-only, D-011): ⛔ NO-GO on a readiness finding (ADR D-019,
-2026-06-21).** Probed ALIGN + MAGICAL (read-only): both ship **mock PDKs only** (ALIGN
-Bulk45/65nm + FinFET14nm; MAGICAL `mockPDK`, unmaintained since 2021), **neither targets
-sky130/GF180/IHP** — so the mandatory Magic-DRC + Netgen-LVS + ngspice-re-sim gate on a real PDK
-is unreachable. Blocker is the PDK abstraction, not the circuit (ALIGN ships
-`current_mirror_ota`/`five_transistor_ota`). Human/assisted layout stays the trusted default.
-Finding in `spikes/analog-a4-layout/`. **With A4 closed, the analog A-track is fully resolved.**
-
-<details><summary>Original plan (for reference)</summary>
-
-**Goal.** Explore extending MandalaThread beyond pure-digital to IHP SG13G2's analog/BiCMOS
-strength — at minimum a scoping spike that decides *whether and how* (mixed-signal flow,
-analog-aware metrics, a different signoff oracle).
-
-**Why / why optional.** spec §7 marks analog **out of scope** and D-009 notes IHP's
-strength is BiCMOS/analog/RF. This is a genuine scope expansion, not a feature — so it
-starts as research and a decision, not code.
-
-**Scope (checklist).**
-- [x] **Spike first (A0):** open SG13G2 analog flow surveyed; `spikes/analog-a0/` runs a
-      headless **ngspice** sim and ingests its `meas` output into a typed `AnalogResult`
-      (proves the structured-data discipline transfers). Env findings recorded there
-      (ngspice via `nix shell nixpkgs#ngspice`; IHP ships ngspice models incl. the SiGe
-      **HBT**; MOS = PSP-103/OSDI → A1). CI-locked by `tests/test_analog_a0_spike.py`.
-- [x] **D-011 ratified** Provisional → Accepted (2026-06-21) + spec §7 amended — analog
-      assist is now accepted scope (A0–A5 phasing in `docs/mixed-signal-analog-rf.md`).
-- [x] **A1 scaffolded:** `src/mandalathread/analog/` — typed `models` (`AnalogSpec`/`AnalogResult`
-      + `worst_case`), `ingest` (ngspice→typed, promotes the A0 parser), `flow.SpiceRunner`,
-      and `sizing.SizingRecipe` (+ per-PDK caveat hook). CI-locked by
-      `tests/test_analog_{models,ingest,flow,sizing}.py`.
-- [x] **A1 closed sizing loop** (`analog/loop.py` `size_analog`): apply→re-sim→regression-guard
-      →repeat to spec/budget, with a `judge` hook; proven live in `spikes/analog-a1-ota/` (a
-      behavioral OTA driven 29.5→40.1 dB across 4 real ngspice sims). CI-locked by
-      `tests/test_analog_loop.py` (ngspice-free).
-- [x] **A1 corner/MC fan-out** (`analog/corners.py`): `make_corner_run_fn` fans a design
-      across corners/samples → direction-aware `worst_case_result`, so `size_analog` sizes the
-      worst corner to spec. Proven live (`size_ota_corners.py`: ss/tt/ff, worst-case gain
-      26→40.5 dB, w_input 3.4→5.1). CI-locked by `tests/test_analog_corners.py`.
-- [x] **A1 real-device close** (`spikes/analog-a1-hbt/`): an IHP SiGe **HBT** CE amp (real
-      `npn13G2`, VBIC — no OpenVAF) sized by emitter fingers `nx` to ≥28 dB across
-      hbt_wcs/typ/bcs; worst-corner gain 17.5→28.35 dB in 4 steps. Added the `boost_device_size`
-      recipe. (Chose the HBT because it's IHP's flagship *and* VBIC-built-in; a MOS Miller OTA
-      needs PSP-103/OSDI.)
-- [x] **A1 real-MOS close** (`spikes/analog-a1-mos-ota/`): OpenVAF provisioned → PSP-103 MOS
-      compiled to OSDI → a real `sg13_lv_nmos`/`pmos` **5T OTA** sized by channel length `l_dev`
-      to ≥28 dB across mos_ss/tt/ff (worst-corner gain 25.3→28.3 dB). Added `lengthen_for_gain`
-      recipe; `SpiceRunner` now runs from the netlist dir so a `.spiceinit` OSDI-load is picked
-      up. (Single-stage 5T; two-stage *Miller* comp is a netlist elaboration, not a harness change.)
-- [x] **A1 two-stage Miller OTA** (`spikes/analog-a1-miller-ota/`): a real PSP-103 two-stage
-      Miller OTA whose phase margin the loop compensates by growing `c_c` to PM ≥ 60° across
-      mos_ss/tt/ff (worst-corner PM 29→63°, gain held ≥40 dB) — open-loop AC via a DC-feedback
-      testbench. Added `compensate_phase_margin` recipe + a non-gain (stability) spec; the recipe
-      detector is now metric-generic.
-- [x] **A1 Pareto optimize** (`analog/optimize.py`): sweep device params, keep spec-clean
-      points, report the non-dominated frontier + best-per-objective (mirrors `mandalathread.optimize`).
-      Proven live (`optimize_miller.py`: the UGBW-vs-PM trade curve, Cc 2→16 pF → 19.4→2.7 MHz
-      vs 47→68°). **A1 is complete** — the analog module set now mirrors the digital flow
-      (`models`/`ingest`/`flow`/`sizing`/`loop`/`corners`/`optimize`).
-- [x] **A3 mixed-signal LVS** (`analog/lvs.py`): `NetgenLvsRunner` + `parse_netgen` run Netgen
-      LVS over a digital + analog-macro netlist → typed `LvsResult` (match-uniquely oracle).
-      Proven live (`spikes/analog-a3-lvs/`: a digital buffer + 5T OTA macro — clean match vs an
-      injected mirror-miswire mismatch). CI-locked Netgen-free by `tests/test_analog_lvs.py`.
-- [x] **A5 RF/EM assist** (`analog/rf.py`, research-only, D-011): `EmRunner` drives one openEMS
-      FDTD solve → Touchstone → typed `RFResult`, RF FoMs (IL/RL, L/Q/SRF) signed off via the
-      `AnalogSpec` oracle. Proven live (`spikes/analog-a5-em/`: a SiO₂ microstrip, S11 −33.9 dB /
-      S21 −0.024 dB @ 10 GHz → clean); CI-locked scikit-rf/openEMS-free by `tests/test_analog_rf.py`.
-      Broader-RF-track in/out = maintainer's call (`docs/arc4-a4-a5-research-scope.md`).
-- [x] **A4 analog auto-layout** (research-only, D-011): **NO-GO on a readiness finding (ADR
-      D-019, 2026-06-21).** Probed ALIGN + MAGICAL — both ship mock PDKs only, neither targets
-      sky130/GF180/IHP, so the mandatory DRC/LVS/re-sim gate on a real PDK is unreachable (blocker
-      is the PDK abstraction, not the circuit). Human/assisted layout stays the trusted default.
-      Finding in `spikes/analog-a4-layout/`. **→ the analog A-track is now fully resolved.**
-
-**Acceptance.** A written decision (ADR) with evidence; *if accepted*, one analog run's
-metrics ingested into a typed model.
-
-**Dependencies & blockers.** Research-heavy; needs the IHP analog toolchain and a spec
-decision. **Largest, least-defined arc** — don't start it before Arc 2 proves digital IHP.
-
-**Ralph-loop framing.** Loop the *research spike + ADR draft* only (read-only / docs); the
-implementation is a fresh roadmap, not a loop item.
-`--completion-promise "D-011 drafted with evidence and a clear in/out recommendation"`.
-
-**Effort.** Large / open-ended.
-
-</details>
+Sizing over corners, mixed-signal LVS and an RF pipeline were built in June 2026 (issue #73, pull
+requests #61 to #78). Automatic layout was closed as not feasible with open PDKs (D-019). The code,
+its demos and its documents moved to the `mandalathread-analog` repository in December 2026.
 
 ---
 
@@ -358,8 +255,7 @@ These are independent, but a sensible order if doing several:
    digital IHP is now proven, which unblocks Arc 4. Physical-shuttle close tracked as #59.
 4. **Arc 3 (in-process Steps)** — independent architectural depth; do when in-env time is
    available.
-5. ~~**Arc 4 (analog/IHP)**~~ — ✅ **strong-fit done 2026-06-21** (D-011 ratified; A1 sizing +
-   A3 LVS, live on real IHP models). Only the research-only A4/A5 (auto-layout, RF/EM) remain.
+5. ~~**Arc 4 (analog/IHP)**~~ — ✅ done 2026-06-21, moved out in December 2026 (D-021).
 
 Record any architectural choices as ADRs in [`decisions.md`](decisions.md) and keep this
 file's **Arc status** table current as work lands — it's the entry point a future loop reads.

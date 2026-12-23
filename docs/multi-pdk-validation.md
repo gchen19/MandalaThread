@@ -93,7 +93,7 @@ Followed (b)+(c) for the `ihp-sg13g2` profile after GF180 proved the path, via
 `designs/ihp_demo/` (`ihp_counter`). IHP ships a single combined gate-level cell-model file
 (encoded in `pdk.py`) and a LibreLane-native PDK config (`libs.tech/librelane`) that
 defaults the SCL to `sg13g2_stdcell`, so the same `mandalathread harden` invocation worked with
-no extra flags. It is the analog/RF process (D-009, D-011) but the **digital** LibreLane flow
+no extra flags. It is the analog/RF process (D-009) but the **digital** LibreLane flow
 is what gets validated here. `ihp_demo` hardened clean (DRC/LVS/antenna 0, signoff clean; 194
 inst, 71% util); golden captured, `ihp-sg13g2` flipped `validated=True`,
 `test_pdk_validation.py` parametrized over both PDKs.
