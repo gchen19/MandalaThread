@@ -1,4 +1,9 @@
-# MandalaThread
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo.svg" alt="MandalaThread" width="480">
+  </picture>
+</h1>
 
 **The run doctor for LibreLane.** When a chip hardening run fails, MandalaThread reads the
 run directory and tells you which step or check failed, why, and which change can fix it on
