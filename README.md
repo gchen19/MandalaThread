@@ -40,7 +40,7 @@ One step after your hardening step. It never changes the result of the job.
       - name: Explain the failure
         if: ${{ failure() && steps.gds.outcome == 'failure' }}
         continue-on-error: true
-        uses: gchen19/MandalaThread@<commit-sha>
+        uses: gchen19/MandalaThread@abc0ed7258761ce750c2fff60b60b99525918833  # 0.3.0
 ```
 
 Whole files to copy from: [Tiny Tapeout](https://github.com/gchen19/MandalaThread/blob/main/ci/examples/tinytapeout.yml),
@@ -135,7 +135,7 @@ reports a run that passed only that way. A missing result is "incomplete", never
 | Diagnosis | 18 hardens of our own (sky130A, LibreLane 3.0.4) and 41 failed public Tiny Tapeout runs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l; LibreLane 3.0.x, 3.1.0.dev3 and 3.1.0rc1) |
 | Check table | Compared with the LibreLane 3.0.4, 3.0.19 and 3.1.0rc2 source |
 | Running the flow | LibreLane 3.0.4 through Nix on sky130A, gf180mcuD and ihp-sg13g2; through its container on sky130A |
-| GitHub action | Its script, on all of those runs in a simulated runner; the action in a real job on one captured Tiny Tapeout failure |
+| GitHub action | Its script, on all of those runs in a simulated runner; the action in a real Tiny Tapeout project that failed in two ways (sky130A) |
 | OpenROAD handoff | OpenROAD-MCP 1.1.0 with the OpenROAD of LibreLane 3.0.4 |
 | wafer.space | The template's layout and settings only; no failed wafer.space run has been seen yet |
 
