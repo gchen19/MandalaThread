@@ -22,6 +22,7 @@ import os
 import shlex
 import signal
 import subprocess
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -34,6 +35,8 @@ from .patterns import signoff_verdict
 
 #: how much captured output a RunResult keeps, per stream
 LOG_TAIL_CHARS = 4000
+#: how long the tools may outlive LibreLane itself before they are killed
+REST_OF_GROUP_S = 3.0
 
 
 @dataclass
@@ -241,13 +244,19 @@ def _run_captured(cmd: list[str], *, cwd: Optional[str],
 
 
 def _stop_group(proc: subprocess.Popen) -> None:
+    """Stop ``proc`` and all of its process group. Returns when none is left, or when
+    even SIGKILL did not help in time."""
     for sig, wait_s in ((signal.SIGTERM, 10), (signal.SIGKILL, 10)):
         try:
             os.killpg(proc.pid, sig)
+            try:
+                proc.wait(timeout=wait_s)
+            except subprocess.TimeoutExpired:
+                continue
+            # The parent is gone. What it started may need a moment more, or ignore SIGTERM.
+            deadline = time.monotonic() + REST_OF_GROUP_S
+            while time.monotonic() < deadline:
+                os.killpg(proc.pid, 0)
+                time.sleep(0.02)
         except (ProcessLookupError, PermissionError):
             return
-        try:
-            proc.wait(timeout=wait_s)
-            return
-        except subprocess.TimeoutExpired:
-            continue

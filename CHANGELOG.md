@@ -72,6 +72,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ### Fixed
 - A check that fails at the end of the flow is no longer reported as an abort.
+- A time limit now stops every tool that LibreLane started, also one that ignores the first signal.
 - `diagnose`, `classify`, the report card and the loop agree on antenna violations: a run that has
   some is not clean, although LibreLane does not fail for them.
 - A run that passes setup or hold only because the config narrowed the corners is not clean.
