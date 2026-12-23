@@ -56,7 +56,6 @@ the workflow `release.yml` and the environment `pypi`. There is no password or t
 
 ## Before the first release
 
-- In the README, change the install command to `pip install "mandalathread[mcp]"`.
 - Try the action in a Tiny Tapeout project that fails, and put its commit in the examples.
 
 ## What is *not* part of a MandalaThread release

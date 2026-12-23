@@ -53,7 +53,7 @@ started, it checks `info.yaml` and the source list instead, which is where many 
 ## Install
 
 ```bash
-pip install "mandalathread[mcp] @ git+https://github.com/gchen19/MandalaThread"
+pip install "mandalathread[mcp]"
 ```
 
 Leave out `[mcp]` if you do not need the MCP server. Python 3.10 or newer, Linux or macOS.
@@ -75,7 +75,8 @@ Leave out `[mcp]` if you do not need the MCP server. Python 3.10 or newer, Linux
 
 [![Block diagram of a RISC-V core, drawn by `mandalathread inspect`](https://raw.githubusercontent.com/gchen19/MandalaThread/main/docs/examples/rv32_core.svg)](https://github.com/gchen19/MandalaThread/blob/main/docs/examples/README.md)
 
-`inspect` reads the RTL with Yosys if it is installed, or else the netlist in the run
+`inspect` reads the RTL with Yosys if it is installed. Without Yosys, give it the run directory
+itself (`runs/<tag>`) and it reads the netlist there
 ([examples](https://github.com/gchen19/MandalaThread/blob/main/docs/examples/README.md)). LibreLane flattens the design, so for many cells of a
 timing path the block is only a guess or unknown; `path` says which.
 

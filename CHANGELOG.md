@@ -7,6 +7,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-22
+
+The first release on PyPI, and the first under the name MandalaThread. The project is now a run
+doctor for LibreLane: it explains why a hardening run failed and what can fix it.
+
 ### Added
 - A release workflow: a version tag publishes to PyPI and makes a GitHub release.
 - **`mandalathread diagnose <dir>`** explains a LibreLane run from its files alone: the step that
@@ -15,8 +20,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
   `info.yaml` or the config; it never writes to the project. Text, JSON and Markdown output.
 - **A GitHub Action** (`action.yml`) that runs the doctor after a failed hardening step.
 - **`mandalathread preflight <repo>`** checks a Tiny Tapeout project before hardening.
-- **`mandalathread inspect` and `path`** draw a design's blocks, clocks and resets, and the worst
-  failing timing path, as HTML, SVG, Mermaid or DOT.
+- **`mandalathread inspect`** draws a design's blocks, clocks and resets as HTML, SVG, Mermaid or
+  DOT, and **`mandalathread path`** shows the worst failing timing path as text or HTML.
 - **`mandalathread handoff <run>`** prepares a run for OpenROAD-MCP.
 - PDK profile for `ihp-sg13cmos5l`.
 - CI runs on GitHub-hosted runners only: tests on Python 3.10, 3.12 and 3.14, the action on a
@@ -37,25 +42,32 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
   errors used to pass unnoticed.
 - `FP_CORE_UTIL` is no longer proposed when the die size is fixed; LibreLane ignores it there.
 - Fix names changed: `congestion_lower_util` is `lower_core_util`, `setup_slack_resizer` is
-  `setup_repair_after_routing`, `setup_relax_clock` is `relax_clock`. Removed:
-  `setup_path_aware_resizer` (it made slack worse when measured) and `macro_halo_relief`.
+  `setup_repair_after_routing`, `setup_relax_clock` is `relax_clock`, and
+  `antenna_diode_insertion` is `antenna_heuristic_diodes`, tried after the new
+  `antenna_repair_effort`. Removed: `setup_path_aware_resizer` (it made slack worse when measured),
+  `macro_halo_relief`, and `congestion_hotspot_relief`, `placement_overflow_relax_util` and
+  `route_congestion_relax_util` (now `lower_core_util`, `lower_density` or a fix for the target,
+  depending on the run).
 - `diagnose` prints text by default; use `--format json` in scripts.
-- Commands accept a run, design or project directory and use the newest run in it, whatever its
-  name. `--latest` is accepted and no longer needed.
+- Commands that read one run accept a run, design or project directory and use the newest run in
+  it, whatever its name. `--latest` is accepted and no longer needed. `diff` still needs two run
+  directories.
 - `harden` and `iterate` name the run directory themselves, so an older run is never read in place
   of one that failed to start. They read metrics from runs that failed a check at the end.
-- **The MCP server has 14 new tools** (see the README) in place of the old ones. Hardening runs as
-  a background job that survives a restart of the server and can be cancelled. Removed:
-  `mutate_config` (use `overrides` on `start_harden`), `classify_run`, `get_metrics`,
-  `get_violations`, `propose_judgment` (now `diagnose_run`, `run_metrics`, `run_violations`),
-  `optimize_flow`, `parse_verification` (command line only), `tt_gate_status` and
-  `tt_gate_trigger` (use `gh`), and with them `MANDALATHREAD_GATE_REPOS` and
-  `MANDALATHREAD_ROOT=*`. It needs `mcp` 1.19 or newer, below 2.
-- **`lint`, `cdc`, `lec`, `verify`, Netgen LVS and S-parameter import say "not checked" instead of
-  passing** when a tool failed, a file was empty or a proof was not possible. `lec` and `cdc` were
-  rewritten: a netlist with two drivers on a net was "proved" equivalent, for example. They exit
-  with 2 when there is no verdict. `lec` takes `--netlist` and `--liberty` options, and
-  `lint --verilog` and `cdc --verilog` take several files.
+- **The MCP server has 14 tools** (see the README), and only `compare_runs` keeps its old name.
+  Hardening runs as a background job that survives a restart of the server and can be cancelled.
+  Removed: `harden` and `iterate_flow` (now `start_harden`, `start_iterate`), `mutate_config` (use
+  `overrides` on `start_harden`), `classify_run`, `get_metrics`, `get_violations`,
+  `propose_judgment` (now `diagnose_run`, `run_metrics`, `run_violations`), `report` (now the
+  resource `mandalathread://report/{path}`), `version`, `pdk_profiles`, `optimize_flow`,
+  `parse_verification`, `parse_failures_tool`, `parse_coverage_tool` (command line only), the prompt
+  `explain_failure`, and `tt_gate_status` and `tt_gate_trigger` (use `gh`), and with them
+  `MANDALATHREAD_GATE_REPOS` and `MANDALATHREAD_ROOT=*`. It needs `mcp` 1.19 or newer, below 2.
+- **`lint`, `cdc`, `lec` and `verify` say "not checked" instead of passing** when a tool failed, a
+  file was empty or a proof was not possible. `lec` and `cdc` were rewritten: a netlist with two
+  drivers on a net was "proved" equivalent, for example. They exit with 2 when there is no verdict.
+  `lec` takes `--netlist` and `--liberty` options, and `lint --verilog` and `cdc --verilog` take
+  several files.
 - `tt-submit` starts from the official Tiny Tapeout template instead of an embedded copy with an
   old shuttle tag, and refuses a project that the official checks would reject.
 - Tile checks use the real tile sizes of each PDK. They assumed 160 x 100 um for all.
@@ -63,8 +75,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
   `gchen19/MandalaThread`. The Python package is `mandalathread`
   (`src/mandalathread/`, `import mandalathread`), the console scripts are `mandalathread` and
   `mandalathread-mcp`, the MCP server id and `mandalathread://` resource scheme follow, and the
-  environment variables are `MANDALATHREAD_ROOT` and
-  `MANDALATHREAD_LIBRELANE_SRC`. Per-design state moves from `.tapewright/` to
+  environment variable is `MANDALATHREAD_ROOT`. Per-design state moves from `.tapewright/` to
   `.mandalathread/`, generated configs are `config.mandalathread.*.json`, LibreLane step ids are
   `MandalaThread.*`, and custom metrics use the `mandalathread__` prefix; existing local
   `.tapewright/` history and older runs' `tapewright__*` metrics are not read under the new
