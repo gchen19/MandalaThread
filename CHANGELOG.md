@@ -107,6 +107,7 @@ doctor for LibreLane: it explains why a hardening run failed and what can fix it
   slack at an enforced corner, not the one from the corner with the most failing paths.
 - Antenna violations were counted twice.
 - The regression guard also watches hold slack.
+- `inspect` on a design directory works without Yosys if a run there holds a netlist.
 - `mandalathread version` printed 0.1.0 for 0.2.0.
 - Pin `mcp<2` in the `mcp` extra: mcp 2.0 removed `mcp.server.fastmcp`, so a fresh
   `pip install -e ".[mcp]"` produced a `mandalathread-mcp` that could not start.
