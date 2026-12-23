@@ -1,68 +1,56 @@
 name: harden
 
-# Full LibreLane hardening flow. Manual-trigger only: it runs the real OpenROAD
-# flow (~3 min) on the self-hosted TapeWright runner, which has LibreLane 3.0.4
-# and the SKY130A PDK installed locally. GitHub-hosted runners cannot run this.
+# The full LibreLane flow on one design, in LibreLane's own container. A small design takes a
+# few minutes, most of it for the image and the PDK. Runs on main and by hand.
 on:
+  push:
+    branches: [main]
+    paths: ["src/**", "designs/uart/**", ".github/workflows/harden.yml"]
   workflow_dispatch:
     inputs:
       design:
         description: "Design config to harden"
-        default: designs/tt_um_tapewright_pwm/config.yaml
+        default: designs/uart/config.yaml
         type: string
 
 concurrency:
-  group: harden
+  group: harden-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
+env:
+  LIBRELANE_VERSION: 3.0.4
+  # Through the environment, never pasted into a script: an input is text that whoever
+  # starts the workflow controls.
+  DESIGN: ${{ inputs.design || 'designs/uart/config.yaml' }}
+
 jobs:
   harden:
-    name: harden ${{ inputs.design }}
-    runs-on: [self-hosted, tapewright]
-    timeout-minutes: 30
+    name: harden ${{ inputs.design || 'designs/uart/config.yaml' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - name: Locate toolchain (runner home unless the runner sets these)
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install MandalaThread, and LibreLane as a command that runs in its container
         run: |
-          echo "LIBRELANE_REPO=${LIBRELANE_REPO:-$HOME/librelane}" >> "$GITHUB_ENV"
-          echo "PDK_ROOT=${PDK_ROOT:-$HOME/.ciel}" >> "$GITHUB_ENV"
-      - name: Create venv + install
-        run: |
-          python3.12 -m venv .venv
-          . .venv/bin/activate
-          python -m pip install --upgrade pip
-          pip install -e ".[dev,mcp]"
+          pip install -e .
+          python -m venv "$RUNNER_TEMP/librelane"
+          "$RUNNER_TEMP/librelane/bin/pip" install "librelane==$LIBRELANE_VERSION"
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec "%s" -m librelane --docker-no-tty --dockerized "$@"\n' \
+            "$RUNNER_TEMP/librelane/bin/python" > "$RUNNER_TEMP/bin/librelane"
+          chmod +x "$RUNNER_TEMP/bin/librelane"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Harden
-        env:
-          # Through the environment, never pasted into the script: an input is text
-          # that whoever starts the workflow controls.
-          DESIGN: ${{ inputs.design }}
-        run: |
-          # The harden flow runs the real OpenROAD toolchain via nix-shell, so nix
-          # must be reachable. Source the daemon profile if it exists; fail with a
-          # clear message (not a cryptic "No such file") when nix is unavailable.
-          nix_profile=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
-          if ! command -v nix-shell >/dev/null 2>&1 && [ -f "$nix_profile" ]; then
-            . "$nix_profile"
-          fi
-          if ! command -v nix-shell >/dev/null 2>&1; then
-            echo "::error::nix-shell not reachable on this runner; the harden flow needs nix (see ops notes on host-nix availability)."
-            exit 1
-          fi
-          . .venv/bin/activate
-          mandalathread harden "$DESIGN" \
-            --librelane-repo "$LIBRELANE_REPO" \
-            --pdk-root "$PDK_ROOT"
+        run: mandalathread harden "$DESIGN" --pdk-root "$HOME/.ciel"
       - name: Explain the result
         if: always()
-        env:
-          DESIGN: ${{ inputs.design }}
-        run: |
-          . .venv/bin/activate
-          mandalathread diagnose "$(dirname "$DESIGN")" --github || true
+        run: mandalathread diagnose "$(dirname "$DESIGN")" --github || true
       - name: Upload run reports
         if: always()
         uses: actions/upload-artifact@v5

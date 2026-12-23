@@ -2,12 +2,10 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
-# All CI/CD is directed to the self-hosted TapeWright runner (labels: self-hosted, tapewright),
-# which has the LibreLane 3.0.4 / OpenROAD toolchain and SKY130A PDK installed locally.
-# The runner reuses its workspace between jobs, so serialize per-ref.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -15,64 +13,41 @@ concurrency:
 permissions:
   contents: read
 
-# These jobs run the code of the pull request on our own machine, so a pull request from a
-# fork never gets there.
+# GitHub-hosted runners only: a pull request runs its own code, and each job gets a fresh
+# machine for it. The full LibreLane flow is in harden.yml.
 jobs:
   test:
-    name: harness unit tests
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, tapewright]
+    name: tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.14"]
     steps:
       - uses: actions/checkout@v5
-      - name: Create venv + install (system Python 3.12)
+      - uses: actions/checkout@v5
+        with:  # its source only: a test compares our table of checks with it
+          repository: librelane/librelane
+          ref: 3.0.4
+          path: librelane-src
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the tools that some tests run
         run: |
-          python3.12 -m venv .venv
-          . .venv/bin/activate
-          python -m pip install --upgrade pip
-          pip install -e ".[dev,mcp]"
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends yosys verilator iverilog librsvg2-bin
+      - run: pip install -e ".[dev,mcp]" ruff
+      - run: ruff check src ci tests
       - name: Run tests
-        run: |
-          . .venv/bin/activate
-          pytest -q
-
-  toolchain:
-    name: librelane + pdk smoke
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, tapewright]
-    steps:
-      - uses: actions/checkout@v5
-      - name: Locate toolchain (runner home unless the runner sets these)
-        run: |
-          echo "LIBRELANE_REPO=${LIBRELANE_REPO:-$HOME/librelane}" >> "$GITHUB_ENV"
-          echo "PDK_ROOT=${PDK_ROOT:-$HOME/.ciel}" >> "$GITHUB_ENV"
-      - name: LibreLane repo + SKY130A PDK present
-        run: |
-          # Hard assertions: the toolchain must be installed where the harden flow
-          # expects it. These are plain filesystem checks and need no nix.
-          test -d "$LIBRELANE_REPO/.git" && echo "LibreLane repo present at $LIBRELANE_REPO"
-          test -d "$PDK_ROOT/ciel/sky130/versions" && echo "SKY130A PDK present under $PDK_ROOT"
-
-          # Best-effort live version probe. nix is NOT durably available to this
-          # systemd-managed runner (it's only visible inside the Claude Code Bash
-          # sandbox), so gate the probe on nix-shell actually being reachable and
-          # never fail CI on it. Source the daemon profile only if it exists.
-          nix_profile=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
-          if ! command -v nix-shell >/dev/null 2>&1 && [ -f "$nix_profile" ]; then
-            . "$nix_profile"
-          fi
-          if command -v nix-shell >/dev/null 2>&1; then
-            ( cd "$LIBRELANE_REPO" && nix-shell --run 'librelane --version' ) \
-              && echo "librelane --version OK (nix)" \
-              || echo "::warning::nix-shell present but 'librelane --version' failed"
-          else
-            echo "::notice::nix-shell unavailable to the runner; skipped live librelane --version probe"
-          fi
+        env:
+          MANDALATHREAD_LIBRELANE_SRC: ${{ github.workspace }}/librelane-src
+        run: pytest -q -rs
 
   doctor:
     name: LibreLane doctor action
     # The action itself, in a real job, on a captured run that failed in placement.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, tapewright]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - name: Lay out a failed Tiny Tapeout run
