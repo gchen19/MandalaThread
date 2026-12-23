@@ -18,6 +18,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
   failing timing path, as HTML, SVG, Mermaid or DOT.
 - **`mandalathread handoff <run>`** prepares a run for OpenROAD-MCP.
 - PDK profile for `ihp-sg13cmos5l`.
+- CI runs on GitHub-hosted runners only: tests on Python 3.10, 3.12 and 3.14, the action on a
+  captured failure, and a full harden in LibreLane's container.
 
 ### Changed
 - **One model of a run.** `diagnose`, `classify`, `iterate`, the report card and the regression

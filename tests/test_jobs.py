@@ -178,6 +178,10 @@ def test_a_reused_pid_is_not_ours(design, monkeypatch):
     j = jobs.start(jobs.HARDEN, design / "config.json")
     wait(j)
     d = jobs._job_dir(j)
+    # The worker writes its result just before it exits, and until then it is ours to cancel.
+    deadline = time.monotonic() + 10
+    while jobs._marked(j) and time.monotonic() < deadline:
+        time.sleep(0.02)
     (d / "result.json").unlink()
     other = subprocess.Popen(["sleep", "300"])
     try:
