@@ -147,6 +147,13 @@ def run_gates(state: rs.RunState, evidence: ev_mod.Evidence,
     return results
 
 
+def run_verdict(state: rs.RunState, results: list[gt.GateResult]) -> str:
+    """The signoff verdict. A run that LibreLane failed is never clean, even if no check
+    that we know of says why."""
+    verdict = gt.verdict(results)
+    return gt.INCOMPLETE if state.failed and verdict == gt.CLEAN else verdict
+
+
 def _plain_check_name(check: str) -> str:
     name = check.split(".", 1)[-1]
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).lower()
@@ -171,7 +178,7 @@ def diagnose(run_dir: str | Path, target: str = "auto",
     results = run_gates(state, evidence, metrics)
     ctx = build_context(state, evidence, results, tgt)
     d = Diagnosis(
-        str(run_dir), state.status, gt.verdict(results), "",
+        str(run_dir), state.status, run_verdict(state, results), "",
         target=tgt.key, tiles=tgt.tiles, pdk=state.pdk,
         librelane_version=state.librelane_version,
         failed_checks=[r for r in results if r.status in gt.BAD],
@@ -344,7 +351,7 @@ def to_text(d: Diagnosis) -> str:
                         d.target != tg.GENERIC and tg.Target(d.target).title,
                         d.tiles and f"{d.tiles} tiles") if x]
     if meta:
-        out.append("  " + ", ".join(meta))
+        out.append("  " + _plain(", ".join(str(x) for x in meta)))
     if len(d.errors) > 1:
         out += ["", "Errors:"] + [f"  {_plain(e.text)}" for e in d.errors[:8]]
     if d.log_tail:
@@ -363,7 +370,7 @@ def to_text(d: Diagnosis) -> str:
     if d.failed and not d.fixes and d.is_run and d.status != rs.NOT_STARTED:
         out += ["", "No known fix matches this failure."]
     if d.log_path:
-        out += ["", f"Full log: {Path(d.run_dir) / d.log_path}"]
+        out += ["", _plain(f"Full log: {Path(d.run_dir) / d.log_path}")]
     return "\n".join(out) + "\n"
 
 
@@ -380,7 +387,8 @@ def _code(s: str) -> str:
 def _md(s: str) -> str:
     """Plain text for Markdown: no markup, links, HTML or mentions from log text."""
     s = _plain(s)
-    s = re.sub(r"([\\`*_{}\[\]<>|#~])", r"\\\1", s)
+    s = re.sub(r"([\\`*{}\[\]<>|#~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9]))", r"\\\1", s)
+    s = re.sub(r"(?i)(?<=www)(?=\.)|(?<=:)(?=//)", "\u200b", s)  # GitHub links bare addresses
     return s.replace("@", "@\u200b")
 
 

@@ -28,6 +28,20 @@ OLD_NAMES = {
 }
 
 
+MAX_SOURCE_BYTES = 256_000  # of a file people edit by hand
+MAX_LINE = 2_000
+
+
+def read_source(path: Path) -> str:
+    """The text of a config file or info.yaml. Raises OSError if it is far too large to be
+    one: the patterns here would take minutes on it."""
+    with open(path, "rb") as f:
+        data = f.read(MAX_SOURCE_BYTES + 1)
+    if len(data) > MAX_SOURCE_BYTES:
+        raise OSError(f"{path} is too large")
+    return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _json_line(line: str, key: str, value: Any) -> Optional[str]:
     m = re.match(rf'^(\s*"{re.escape(key)}"\s*:\s*)(.+?)(\s*,?\s*)$', line)
     if not m:
@@ -50,13 +64,13 @@ def _yaml_line(line: str, key: str, value: Any) -> Optional[str]:
 def current_value(path: Path, key: str) -> Any:
     """What ``path`` sets ``key`` to, or None if it does not, or not on one line."""
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        text = read_source(path)
     except (OSError, UnicodeDecodeError):
         return None
-    m = re.search(rf'^\s*"?{re.escape(key)}"?\s*:[ \t]*(.+?)\s*$', text, re.M)
-    if not m:
+    m = re.search(rf'^[ \t]*"?{re.escape(key)}"?[ \t]*:[ \t]*(\S.*)$', text, re.M)
+    value = m.group(1).strip() if m else ""
+    if not value or len(value) > MAX_LINE:
         return None
-    value = m.group(1)
     if Path(path).suffix == ".json":
         value = value.rstrip(",").rstrip()
     else:
@@ -83,7 +97,7 @@ def _edit(text: str, changes: dict[str, Any], is_json: bool,
           nested: bool) -> Optional[str]:
     lines = text.split("\n")
     for key, value in changes.items():
-        if any(re.search(rf'^\s*"?{re.escape(old)}"?\s*:', text, re.M)
+        if any(re.search(rf'^[ \t]*"?{re.escape(old)}"?[ \t]*:', text, re.M)
                for old in OLD_NAMES.get(key, ())):
             return None  # the old name would win over the line we add
         hits = [i for i, ln in enumerate(lines)
@@ -95,6 +109,8 @@ def _edit(text: str, changes: dict[str, Any], is_json: bool,
         if not hits and nested:
             return None
         if hits:
+            if len(lines[hits[0]]) > MAX_LINE:
+                return None
             new = (_json_line if is_json else _yaml_line)(lines[hits[0]], key, value)
             if new is None:
                 return None
@@ -118,7 +134,7 @@ def suggest_diff(path: Path, changes: dict[str, Any], label: Optional[str] = Non
     if not changes:
         return None
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        text = read_source(path)
     except (OSError, UnicodeDecodeError):
         return None
     is_json = Path(path).suffix == ".json"

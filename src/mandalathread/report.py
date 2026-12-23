@@ -15,11 +15,13 @@ the output snapshots cleanly under test.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
+from urllib.parse import quote
 
 from . import ingest, targets
+from .diagnose import _code, _fence, _md
+from .files import replace_file
 from .models import OutcomeClass, RunMetrics
 from .patterns import classify, match_recipes
 from .tiles import fits_tt_tile, tile_utilisation
@@ -43,7 +45,12 @@ _PASS = {True: "✅ pass", False: "❌ fail", None: "▫️ n/a"}
 # small formatting helpers (all None-safe and locale-free for stable snapshots)
 # ---------------------------------------------------------------------------
 def _dash(value: object) -> str:
-    return "—" if value is None else str(value)
+    return "—" if value is None else _md(str(value))
+
+
+def _cell(value: object) -> str:
+    """Inline code for a table cell, where a bar would end the cell."""
+    return _code(str(value)).replace("|", "\\|")
 
 
 def _ns(value: Optional[float], *, signed: bool = False) -> str:
@@ -74,15 +81,14 @@ def _count(value: Optional[int]) -> str:
 
 
 def find_render(run_dir: str | Path) -> Optional[Path]:
-    """Locate the flow's layout PNG: prefer ``final/render/``, else a render step."""
+    """Locate the flow's layout PNG: prefer ``final/render/``, else a render step. A link
+    that leads out of the run does not count: a bundle would publish what it points to."""
     run_dir = Path(run_dir)
-    final = sorted((run_dir / "final" / "render").glob("*.png"))
-    if final:
-        return final[0]
-    for step in sorted(run_dir.glob("*-klayout-render")):
-        pngs = sorted(step.glob("*.png"))
-        if pngs:
-            return pngs[0]
+    root = run_dir.resolve()
+    for place in (run_dir / "final" / "render", *sorted(run_dir.glob("*-klayout-render"))):
+        for png in sorted(place.glob("*.png")):
+            if png.resolve().is_relative_to(root):
+                return png
     return None
 
 
@@ -140,7 +146,7 @@ def _metrics_table(rm: RunMetrics) -> str:
 def _proposes(changes: dict) -> str:
     if not changes:
         return "—"
-    return ", ".join(f"`{k}={v}`" for k, v in changes.items())
+    return ", ".join(_cell(f"{k}={v}") for k, v in changes.items())
 
 
 def _congestion_section(rm: RunMetrics) -> str:
@@ -177,7 +183,7 @@ def _congestion_section(rm: RunMetrics) -> str:
         ]
         for h in hotspots[:6]:
             parts.append(
-                f"| `{h.region}` | {_count(h.overflow)} | {_pct(h.usage_pct)} "
+                f"| {_cell(h.region)} | {_count(h.overflow)} | {_pct(h.usage_pct)} "
                 f"| {h.max_h} / {h.max_v} |"
             )
     if clusters:
@@ -192,7 +198,7 @@ def _congestion_section(rm: RunMetrics) -> str:
         ]
         for c in clusters[:6]:
             parts.append(
-                f"| `{c.rule}` | {c.region} | {_count(c.count)} | {_dash(c.source)} |"
+                f"| {_cell(c.rule)} | {_dash(c.region)} | {_count(c.count)} | {_dash(c.source)} |"
             )
     return "\n".join(parts)
 
@@ -221,22 +227,20 @@ def render_verify_section(
                 else (f"t={f.time}{f.time_unit or ''}" if f.time is not None else "—")
             )
             rows.append(
-                f"| `{f.test or '—'}` | {when} | `{f.signal or '—'}` | "
+                f"| {_cell(f.test or '—')} | {when} | {_cell(f.signal or '—')} | "
                 f"{_dash(f.expected)} | {_dash(f.got)} |"
             )
         parts += ["### Functional failures", "", *rows, ""]
     if window is not None and window.times:
-        unit = f" ({window.timescale})" if window.timescale else ""
+        unit = f" ({_md(window.timescale)})" if window.timescale else ""
         parts += [
             f"### Waveform around failure{unit}",
             "",
-            "```",
-            window.to_text(),
-            "```",
+            *_fence(window.to_text().splitlines()),
             "",
         ]
     if coverage is not None and coverage.points_total:
-        parts += ["### Functional coverage", "", format_coverage(coverage), ""]
+        parts += ["### Functional coverage", "", _md(format_coverage(coverage)), ""]
     if not parts:
         return ""
     return "\n".join(["## Functional verification", "", *parts]).rstrip()
@@ -259,7 +263,7 @@ def _lint_section(rm: RunMetrics) -> str:
     for w in warnings:
         flag = "⚠ " if w.rule in ESCALATING_RULES else ""
         rows.append(
-            f"| {flag}{w.severity} | `{w.rule}` | `{w.location}` | {w.message} |"
+            f"| {flag}{_md(w.severity)} | {_cell(w.rule)} | {_cell(w.location)} | {_dash(w.message)} |"
         )
     return "\n".join(["## Synth / lint warnings", "", *rows])
 
@@ -279,10 +283,10 @@ def _timing_section(rm: RunMetrics) -> str:
     rows = ["| # | Startpoint | Endpoint | Slack | Kind | Worst-path cells |",
             "|---|---|---|---|---|---|"]
     for i, p in enumerate(paths[:_TIMING_TOP_N], start=1):
-        cells = ", ".join(f"`{c}`" for c in p.stages) if p.stages else "—"
+        cells = ", ".join(_cell(c) for c in p.stages) if p.stages else "—"
         rows.append(
-            f"| {i} | `{p.startpoint}` | `{p.endpoint}` | {_ns(p.slack_ns, signed=True)} "
-            f"| {p.path_type} | {cells} |"
+            f"| {i} | {_cell(p.startpoint)} | {_cell(p.endpoint)} | {_ns(p.slack_ns, signed=True)} "
+            f"| {_md(p.path_type)} | {cells} |"
         )
     extra = len(paths) - _TIMING_TOP_N
     title = "## Failing timing paths"
@@ -309,7 +313,7 @@ def _read_section(rm: RunMetrics) -> str:
     for r in recipes:
         action = "auto" if r.auto else "escalate"
         lines.append(
-            f"| `{r.name}` | {action} | {_proposes(r.changes)} | {r.title} {r.why} |"
+            f"| `{r.name}` | {action} | {_proposes(r.changes)} | {_md(r.title)} {_md(r.why)} |"
         )
     return "\n".join(lines)
 
@@ -323,9 +327,10 @@ def render_card(
     prov = rm.provenance
     die, util = rm.area.die_area_um2, rm.area.utilization_pct
 
+    title = _md(title)
     if render_rel is not None:
         caption = f"*{title} — die {_um2(die)}, {_pct(util)} utilisation*"
-        layout = f"![{title} layout]({render_rel})\n\n{caption}"
+        layout = f"![{title} layout]({quote(render_rel)})\n\n{caption}"
     else:
         layout = "_No layout render found for this run._"
 
@@ -333,7 +338,7 @@ def render_card(
     for key in ("CLOCK_PERIOD", "FP_CORE_UTIL"):
         val = _cfg(rm, key)
         if val is not None:
-            cfg_bits.append(f"`{key}={val}`")
+            cfg_bits.append(_code(f"{key}={val}"))
     cfg_line = ", ".join(cfg_bits) if cfg_bits else "—"
 
     timing_section = _timing_section(rm)
@@ -348,7 +353,7 @@ def render_card(
         [
             f"# {emoji} {headline} — {title}",
             "",
-            f"`{_run_id(run_dir)}` · {_dash(prov.pdk)} · "
+            f"{_code(_run_id(run_dir))} · {_dash(prov.pdk)} · "
             f"LibreLane {_dash(prov.librelane_version)}",
             "",
             "## Signoff scorecard",
@@ -433,7 +438,7 @@ def write_report(
         out_dir.mkdir(parents=True, exist_ok=True)
         render_rel: Optional[str] = None
         if render is not None:
-            shutil.copyfile(render, out_dir / "render.png")
+            replace_file(out_dir / "render.png", render.read_bytes())
             render_rel = "render.png"
         target = out_dir / "report.md"
     else:
@@ -443,8 +448,7 @@ def write_report(
             else render.relative_to(run_dir).as_posix()
         )
 
-    target.write_text(render_card(rm, run_dir, render_rel, title))
-    return target
+    return replace_file(target, render_card(rm, run_dir, render_rel, title))
 
 
 # ---------------------------------------------------------------------------
@@ -563,7 +567,7 @@ def _runtime_section(result: "IterateResult") -> str:
     for step, secs in slowest:
         mem = peaks.get(step)
         mem_s = "—" if mem is None else f"{mem:,.0f} MiB"
-        rows.append(f"| `{step}` | {secs:.3f} s | {mem_s} |")
+        rows.append(f"| {_cell(step)} | {secs:.3f} s | {mem_s} |")
     head = "## Slowest steps (final run)"
     note = (
         f"\n\n_Total wall-time across {len(prov.per_step_runtime)} timed step(s): "
@@ -653,9 +657,5 @@ def write_trajectory(
     """Write a trajectory card to ``out_path``; return it. Links are relativised."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(
-        render_trajectory(
-            result, title or out_path.stem, note=note, base_dir=out_path.parent
-        )
-    )
-    return out_path
+    return replace_file(out_path, render_trajectory(
+        result, title or out_path.stem, note=note, base_dir=out_path.parent))

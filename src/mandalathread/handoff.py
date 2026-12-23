@@ -419,7 +419,7 @@ def openroad_handoff(run_dir: str | Path, pdk_root: Optional[str | Path] = None,
     session = "run-" + hashlib.sha256(str(script).encode()).hexdigest()[:8]
     result |= {"ready": True, "script": str(script), "calls": _calls(session, script),
                "server": _server_setup(), "librelane": _librelane(state, paths)}
-    if spef is not None and at.name == getattr(state.last_finished_step, "name", None):
+    if spef is not None and state.has_final and at.name == getattr(state.last_finished_step, "name", None):
         expected = corner_slack(rs.load_json(run / "final" / "metrics.json"), corner)
         if expected:
             result["expected"] = expected

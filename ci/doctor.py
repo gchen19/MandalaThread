@@ -61,8 +61,9 @@ def _inside(path: str, root: str) -> bool:
 
 def confine_reads(roots: list[Path]) -> None:
     """From now on, refuse to open or list anything that lies in ``roots`` by name but
-    is really elsewhere (a symlink), and anything that is not a plain file (a pipe
-    would block). A refusal looks like an unreadable file to the readers."""
+    is really elsewhere (a symlink), anything in a ``.git`` directory (it can hold the
+    job's token), and anything that is not a plain file (a pipe would block). A refusal
+    looks like an unreadable file to the readers. Calls add up: each one is a further limit."""
     given = [os.path.abspath(r) for r in roots]
     real = [os.path.realpath(r) for r in roots]
 
@@ -74,8 +75,8 @@ def confine_reads(roots: list[Path]) -> None:
         path = os.path.abspath(os.fsdecode(args[0]))
         if not any(_inside(path, r) for r in given + real):
             return
-        target = os.path.realpath(path)
-        if not any(_inside(target, r) for r in real):
+        target = os.path.realpath(os.fsdecode(args[0]))
+        if not any(_inside(target, r) for r in real) or ".git" in target.split(os.sep):
             refused.add(path)
             raise PermissionError(errno.EACCES, "link out of the project", path)
         if event == "open":
@@ -184,6 +185,8 @@ def examine(repo: Path, wanted: str, target: str, want_preflight: bool,
     run = find_run(repo, wanted)
     hint = run if run is not None or not wanted else repo / wanted
     root = project_of(repo, hint)
+    if not _inside(os.path.abspath(root), os.path.abspath(repo)):
+        confine_reads([root, repo / wanted])
     d = dg.diagnose(run, target=target, repo_root=root) if run is not None else None
     pre = None
     if want_preflight and target != "generic":
@@ -330,6 +333,9 @@ def run() -> None:
     confine_reads([workspace] + [
         p for p in (repo, repo / wanted)
         if not _inside(os.path.abspath(p), os.path.abspath(workspace))])
+    # And in the workspace only the project: it can lie next to a private checkout.
+    named = [] if _inside(os.path.abspath(repo / wanted), os.path.abspath(repo)) else [repo / wanted]
+    confine_reads([repo, *named])
     report = examine(repo, wanted, target, want_preflight, workspace)
     if hasattr(signal, "SIGALRM"):
         signal.alarm(0)  # nothing may interrupt the output half-way

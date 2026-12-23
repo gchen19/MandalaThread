@@ -59,6 +59,13 @@ class LintWarning:
         return ":".join(parts)
 
 
+MAX_LINE = 2_000  # what the patterns look at; a longer line would take them very long
+
+
+def _lines(text: str) -> list[str]:
+    return [line[:MAX_LINE] for line in text.splitlines()]
+
+
 def _not_checked(message: str) -> LintWarning:
     return LintWarning("error", RULE_NOT_CHECKED, message=message)
 
@@ -94,7 +101,7 @@ _Y_IMPLICIT = re.compile(
 
 def parse_yosys_log(text: str) -> list[LintWarning]:
     out: list[LintWarning] = []
-    for line in text.splitlines():
+    for line in _lines(text):
         for rule, rx in ((RULE_INFERRED_LATCH, _Y_LATCH), (RULE_UNDRIVEN_NET, _Y_UNDRIVEN),
                          (RULE_MULTI_DRIVEN, _Y_MULTI), (RULE_IMPLICIT_NET, _Y_IMPLICIT)):
             m = rx.search(line)
@@ -129,7 +136,7 @@ _VERILATOR_RULES = {
 
 def parse_verilator_log(text: str) -> list[LintWarning]:
     out: list[LintWarning] = []
-    lines = text.splitlines()
+    lines = _lines(text)
     for i, line in enumerate(lines):
         m = _VERILATOR.match(line)
         rule = _VERILATOR_RULES.get(m.group("code")) if m else None
@@ -157,7 +164,7 @@ _ICARUS_ERROR = re.compile(
 
 def parse_iverilog_log(text: str) -> list[LintWarning]:
     out: list[LintWarning] = []
-    for line in text.splitlines():
+    for line in _lines(text):
         m = _ICARUS_IMPLICIT.match(line)
         if m:
             out.append(LintWarning("warning", RULE_IMPLICIT_NET, m.group("file"),
@@ -205,6 +212,9 @@ def parse_log(text: str) -> list[LintWarning]:
         if "End of script." not in text and passes[-1:] != ["JSON backend."]:
             out.append(_not_checked("the log does not show that Yosys reached the end of "
                                     "its script"))
+    elif re.search(r"^%Error: (?:Verilator aborted|Command Failed)", text, re.M) and (
+            "%Error: Exiting due to" not in text):  # its own words after ordinary findings
+        out.append(_not_checked("Verilator stopped before it finished"))
     elif not out and not re.search(r"^%Warning|Verilat|: warning: ", text, re.M):
         out.append(_not_checked("this is not a Yosys, Verilator or Icarus log"))
     return out
@@ -255,7 +265,7 @@ def run_yosys_lint(verilog, *, top: Optional[str] = None, yosys: str = "yosys"
     files = _yosys.as_paths(verilog)
     try:
         log = _yosys.run([
-            "read_verilog -sv " + " ".join(_yosys.quote(f) for f in files),
+            "read_verilog -sv -nodpi " + " ".join(_yosys.quote(f) for f in files),
             "hierarchy -check" + (f" -top {_yosys.module_name(top)}" if top else ""),
             "proc; opt; check"], yosys)
     except _yosys.YosysError as e:

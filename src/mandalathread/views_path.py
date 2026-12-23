@@ -35,10 +35,11 @@ _PIN_ROW = re.compile(rf"^(?P<num>(?:\s+{_F})*)\s+[\^v]\s+(?P<pin>\S+)\s+\((?P<c
 _NET_ROW = re.compile(r"^\s+(\S+) \(net(?:, .*)?\)\s*$")
 _ROW = re.compile(  # an ideal clock edge has a slew in front of the delay
     rf"^\s*(?:(?:{_F}\s+)?(?P<delay>{_F}))?\s+(?P<time>{_F})\s+(?:[\^v]\s+)?"
-    r"(?P<what>[a-z].*?)\s*$")
+    r"(?P<what>[a-z].*)$")
 _CORNER = re.compile(r"^=+ (\S+) Corner =+\s*$", re.M)
-_CELL = re.compile(r"^\s*([\w$]+)\s+(\\\S+|[\w$]+)\s*\(\s*(\.[^;]*)\)\s*;", re.M)
-_PIN = re.compile(r"\.(\w+)\s*\(\s*([^()]*?)\s*\)")
+#: one instance, on the text between two semicolons
+_CELL = re.compile(r"^[ \t]*([\w$]+)\s+(\\\S+|[\w$]+)\s*\(\s*(\.[^;]*)\)\Z", re.M)
+_PIN = re.compile(r"\.(\w+)\s*\(([^()]*)\)")
 _OUTPUT_PIN = re.compile(r"X|Y|Z|ZN|Q|QN|Q_N|CO|CON|COUT|COUT_N|SUM|GCLK|HI|LO|L_HI|L_LO")
 MAX_CONE = 3000
 
@@ -116,7 +117,7 @@ def _read_table(block: str, path: TimingPath) -> PathTable:
             if started and not out.stages[-1].net:
                 out.stages[-1].net = m.group(1)
             continue
-        m = _ROW.match(line)
+        m = _ROW.match((" " if line[:1].isspace() else "") + line.strip())
         if not m:
             continue
         what, delay, time = m.group("what"), m.group("delay"), float(m.group("time"))
@@ -225,11 +226,14 @@ class Owners:
     def _read_verilog(self, path: Path) -> dict[str, tuple[str, list[str], list[str]]]:
         out = {}
         text = path.read_text(encoding="utf-8", errors="replace")
-        for m in _CELL.finditer(text):
-            if m.group(1) in ("module", "assign"):
+        for statement in text.split(";")[:-1]:
+            statement = statement.rstrip()
+            m = _CELL.search(statement) if statement.endswith(")") else None
+            if not m or m.group(1) in ("module", "assign"):
                 continue
             inputs, outputs = [], []
             for pin, net in _PIN.findall(m.group(3)):
+                net = net.strip()
                 if net and "'" not in net:
                     # sky130's mux select is called S, its adder's sum too.
                     is_out = bool(_OUTPUT_PIN.fullmatch(pin)) or (

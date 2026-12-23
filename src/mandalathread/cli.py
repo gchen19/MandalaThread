@@ -13,7 +13,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from . import __version__, ingest
+from . import __version__, ingest, runstate
 from .config import load_config
 from .patterns import classify, match_recipes, pdk_recipe_warnings, summarize
 
@@ -48,7 +48,7 @@ def cmd_version(args: argparse.Namespace) -> int:
 def cmd_metrics(args: argparse.Namespace) -> int:
     run_dir = ingest.find_latest_run(args.run_dir)
     rm = ingest.run_metrics(run_dir)
-    if not (run_dir / "final" / "metrics.json").exists():
+    if not runstate.inspect_run(run_dir).has_final:
         print(f"{run_dir} stopped early: these are the numbers of its last finished step.",
               file=sys.stderr)
     _print(rm.to_dict() if args.full else summarize(rm))
@@ -258,7 +258,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     """
     import os
 
-    from . import diagnose, runstate
+    from . import diagnose
 
     runs = runstate.find_runs(args.run_dir)
     run_dir = runs[-1] if runs else Path(args.run_dir)

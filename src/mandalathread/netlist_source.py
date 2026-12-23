@@ -213,7 +213,7 @@ def _elaborate(src: Sources, notes: Optional[list[str]]) -> dict[str, Any]:
                 values.append(m.groups())
             else:
                 notes.append(f"Parameter {x!r} was skipped: its value cannot be passed safely.")
-        cmds = [f"read_verilog -sv -lib {flags} {_alias(m, tmp, made)}"
+        cmds = [f"read_verilog -sv -nodpi -lib {flags} {_alias(m, tmp, made)}"
                 for m in src.models if m.is_file()]
         if src.slang:
             params = "".join(f" -G {k}={v}" for k, v in values)
@@ -222,7 +222,7 @@ def _elaborate(src: Sources, notes: Optional[list[str]]) -> dict[str, Any]:
                      f"hierarchy -check -top {src.top}"]
         else:
             params = "".join(f" -chparam {k} {v}" for k, v in values)
-            cmds += [f"read_verilog -sv {flags} {files}",
+            cmds += [f"read_verilog -sv -nodpi {flags} {files}",
                      f"hierarchy -check -top {src.top}{params}"]
         out = tmp / "netlist.json"
         # opt_dff finds a synchronous reset only if unused wires are gone.

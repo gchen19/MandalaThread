@@ -109,10 +109,17 @@ class RunState:
         done = [s for s in self.steps if s.finished]
         return done[-1] if done else None
 
+    @property
+    def has_final(self) -> bool:
+        """Whether ``final/`` holds the results of this run. In a run that was resumed and
+        then stopped, it is left over from the time before."""
+        return (self.status != ABORTED
+                and (self.run_dir / "final" / "metrics.json").exists())
+
     def metrics(self) -> dict[str, Any]:
         """The most complete metrics there are: ``final/`` or, for a run that
         stopped early, the state the last finished step handed on."""
-        final = load_json(self.run_dir / "final" / "metrics.json")
+        final = load_json(self.run_dir / "final" / "metrics.json") if self.has_final else {}
         if final:
             return final
         for step in reversed(self.steps):
@@ -235,7 +242,9 @@ def inspect_run(run_dir: str | Path) -> RunState:
                   and last[_STEP_DIR.sub("", s.name)] is s]
     state = RunState(run_dir, PASSED, steps=steps, resolved=resolved)
 
-    if has_final:
+    # Only a checker can fail and let the flow go on. After any other unfinished step
+    # LibreLane saved nothing, so final/ is older than that step.
+    if has_final and (not unfinished or unfinished[-1].is_checker or flow_completed(run_dir)):
         completed = flow_completed(run_dir)
         if completed:
             return state
@@ -244,7 +253,7 @@ def inspect_run(run_dir: str | Path) -> RunState:
             state.status = FAILED_CHECKS
         return state
 
-    # No final/: the last unfinished step stopped the flow. Earlier unfinished
+    # No final/ of its own: the last unfinished step stopped the flow. Earlier unfinished
     # checkers had already deferred their errors by then.
     state.status = ABORTED
     if unfinished:

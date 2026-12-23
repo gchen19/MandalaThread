@@ -681,7 +681,7 @@ def netlist_from_verilog(verilog, top: str, *, yosys: str = "yosys",
     with tempfile.TemporaryDirectory(prefix="mandalathread-") as tmp:
         out = Path(tmp) / "netlist.json"
         _yosys.run([
-            "read_verilog -sv " + " ".join(_yosys.quote(f) for f in files),
+            "read_verilog -sv -nodpi " + " ".join(_yosys.quote(f) for f in files),
             f"hierarchy -check -top {_yosys.module_name(top)}",
             # memory_collect without memory_dff keeps the read side visible as
             # logic, so a dual-clock memory shows up as a crossing.

@@ -133,7 +133,7 @@ def _prepare(files, top: str, name: str, tmp: Path, sv: bool, liberty: list[Path
     return [
         "design -reset",
         *(f"read_liberty -ignore_miss_func {q(lib)}" for lib in liberty),
-        ("read_verilog -sv " if sv else "read_verilog ") + " ".join(q(f) for f in files),
+        ("read_verilog -nodpi -sv " if sv else "read_verilog -nodpi ") + " ".join(q(f) for f in files),
         # Tap, fill and decap cells have no signal pins and often no model. A cell
         # that touches no wire cannot change an output.
         f"delete {_yosys.module_name(top)}/c:* {top}/w:* %x1 %d",

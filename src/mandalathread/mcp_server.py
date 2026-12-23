@@ -277,7 +277,7 @@ def compare(run_a: Path, run_b: Path) -> dict[str, Any]:
     a, b = rs.inspect_run(run_a), rs.inspect_run(run_b)
     out["settings_changed"] = _settings_changed(a.resolved, b.resolved)
     early = [s.run_dir.name for s in (a, b)
-             if not (s.run_dir / "final" / "metrics.json").exists()]
+             if not s.has_final]
     if early:
         out["note"] = ("No metrics to compare: " + " and ".join(early)
                        + " stopped before the end.")
@@ -473,7 +473,7 @@ def build_server(workspace: Optional[Workspace] = None):
         run = ws.run(run_dir)
         state = rs.inspect_run(run)
         out: dict[str, Any] = {"run_dir": str(run)}
-        if not (run / "final" / "metrics.json").exists():
+        if not state.has_final:
             last = state.last_finished_step
             out["note"] = ("The run stopped early. These numbers are from "
                            f"{last.name if last else 'no step'}, not from signoff.")
