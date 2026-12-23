@@ -1,4 +1,5 @@
-# SPDX-FileCopyrightText: © 2026 The TapeWright Authors
+# SPDX-FileCopyrightText: © 2024 Tiny Tapeout
+# SPDX-FileCopyrightText: © 2026 The MandalaThread Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # Gate-level-capable cocotb test for tt_um_tapewright_pwm.

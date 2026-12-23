@@ -1,0 +1,33 @@
+name: Bug report
+description: A command, the MCP server or the GitHub action breaks or does something else than documented.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: Include the error and the traceback, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Smallest way to reproduce it
+      description: The command, the MCP tool call with its arguments, or the workflow step.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: "`mandalathread version`, or the commit your workflow uses."
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, Python and LibreLane versions
+      placeholder: "Ubuntu 24.04, Python 3.12, LibreLane 3.0.4"
+    validations:
+      required: true

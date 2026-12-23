@@ -25,8 +25,7 @@ section). Maintainers may step back to emeritus at any time.
 ### Contributors
 
 Anyone who submits a contribution (code, docs, issues, reviews) under the
-[`CONTRIBUTING.md`](CONTRIBUTING.md) process, having agreed to the DCO and
-[`CLA.md`](CLA.md). Sustained, high-quality contribution is the path to
+[`CONTRIBUTING.md`](CONTRIBUTING.md) process. Sustained, high-quality contribution is the path to
 maintainership.
 
 ## How decisions are made

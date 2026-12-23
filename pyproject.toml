@@ -37,7 +37,7 @@ mcp = ["mcp>=1.19,<2"]
 # Developer tooling. numpy backs the DSP golden-model co-sim gate (Arc O-3:
 # tests/test_cosim.py + designs/*/model.py); it is a test/design dependency, not
 # a runtime dependency of the mandalathread core.
-dev = ["pytest>=8", "numpy>=1.24"]
+dev = ["pytest>=8", "numpy>=1.24", "ruff"]
 
 [project.scripts]
 mandalathread = "mandalathread.cli:main"

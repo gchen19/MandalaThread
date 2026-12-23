@@ -6,7 +6,8 @@ design is self-contained and reproducible.
 
 - **Upstream:** https://github.com/olofk/serv
 - **Pinned commit:** `4dd429ab4b73a622995ba44373d680ca327f03f9`
-- **License:** ISC (see full text below)
+- **License:** ISC (see full text below), except `serv_compdec.v`, which is Apache-2.0 (lowRISC
+  contributors, ETH Zurich and University of Bologna; see its header)
 - **Vendored:** the entire `rtl/` tree, copied verbatim into `src/serv/`:
   serv_aligner, serv_alu, serv_bufreg, serv_bufreg2, serv_compdec, serv_csr,
   serv_ctrl, serv_debug, serv_decode, serv_immdec, serv_mem_if, serv_rf_if,

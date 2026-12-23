@@ -17,27 +17,31 @@ permissions:
 # machine for it. The full LibreLane flow is in harden.yml.
 jobs:
   test:
-    name: tests (Python ${{ matrix.python }})
+    name: tests (Python ${{ matrix.python }})  # main's protection requires these names
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.12", "3.14"]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:  # its source only: a test compares our table of checks with it
           repository: librelane/librelane
-          ref: 3.0.4
+          ref: 0f39aab99009d4a81ee3f863f0da9ca2f0b43a99 # 3.0.4
+          persist-credentials: false
           path: librelane-src
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Install the tools that some tests run
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends yosys verilator iverilog librsvg2-bin
-      - run: pip install -e ".[dev,mcp]" ruff
+      - run: pip install -e ".[dev,mcp]"
       - run: ruff check src ci tests
       - name: Run tests
         env:
@@ -48,8 +52,11 @@ jobs:
     name: LibreLane doctor action
     # The action itself, in a real job, on a captured run that failed in placement.
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Lay out a failed Tiny Tapeout run
         run: |
           rm -rf doctor-test && mkdir -p doctor-test/src

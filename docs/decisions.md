@@ -10,7 +10,7 @@ version-sensitive at build time.
 ## D-001 — Primary dev is Linux x86-64; aarch64 (M4 Mac) is a deferred CI target
 **Status:** Accepted · **Affects:** §2, M0
 
-Development happens on the **Linux x86-64 workstation** (Ubuntu 24.04, 24c/60 GB/1.5 TB) —
+Development happens on the **Linux x86-64 workstation** (Ubuntu 24.04) —
 the best-supported LibreLane path, with strong FOSSi binary-cache coverage. The earlier
 Apple-Silicon (M4) framing was about an *eventual CI runner*, not the dev machine, so the ARM
 question is **off the dev critical path**. LibreLane does support aarch64 via Nix/Docker, so an
@@ -177,8 +177,8 @@ strength stays out of scope (spec §7, D-011).
 ---
 
 ## D-011 — Analog / mixed-signal / RF is an opt-in *assist* extension, never auto-layout
-**Status:** Accepted (2026-06-21), **superseded by D-021** (2026-12-22). The full text moved with
-the code to `mandalathread-analog`.
+**Status:** Accepted (2026-06-21), **superseded by D-021** (2026-12-22). The analog code is no
+longer part of this project.
 
 ---
 
@@ -477,8 +477,8 @@ D-014 (off-chip QSPI PSRAM → slow → tick-period caveat), D-016 (the S-3 boot
 ---
 
 ## D-019 — Analog auto-layout (A4): NO-GO on a readiness finding — open tools target no open PDK
-**Status:** Accepted (2026-06-21). The full text moved with the code to `mandalathread-analog`
-(D-021).
+**Status:** Accepted (2026-06-21). The open tools for automatic
+analog layout (ALIGN and MAGICAL) ship only mock PDKs; none targets sky130, GF180MCU or SG13G2.
 
 ---
 
@@ -523,11 +523,25 @@ of the package and had no command or MCP tool. They do not serve the purpose in 
 projects cover most of the same ground: CACE characterises circuits over corners and Monte Carlo,
 and IIC-OSIC-MCP drives simulation, layout and LVS on sky130, GF180MCU and IHP.
 
-**Decision.** They moved, with their history, demos and documents, to `mandalathread-analog`, which
-is experimental. MandalaThread does not depend on it.
+**Decision.** They moved, with their demos and documents, to a separate repository,
+`mandalathread-analog`, which is experimental and not public at present.
+MandalaThread does not depend on it.
 
 **What stays in scope here** is a LibreLane run that contains an analog macro. The doctor reads
 LibreLane's own LVS report to say which net is open or shorted.
+
+---
+
+## D-022 — No CLA and no DCO sign-off
+**Status:** Accepted (2026-12-22) · **Affects:** `CONTRIBUTING.md`, `GOVERNANCE.md`, `CLA.md` (removed)
+
+**Context.** The project asked for a signed CLA and a sign-off on every commit. Nothing checked
+either, most commits had no sign-off, and there has been no outside contributor yet.
+
+**Decision.** Neither is required, as in AnkusDrive. Section 5 of the Apache License 2.0 puts a
+contribution under the project's licence, and section 3 grants the patent licence.
+
+**Consequence.** Relicensing the project later would need the consent of its contributors.
 
 ---
 

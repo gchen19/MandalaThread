@@ -1,6 +1,6 @@
 # MandalaThread — M0 Environment Setup (Runbook)
 
-> **Primary target: this Linux dev machine** (Ubuntu 24.04, x86-64). Linux x86-64 is the
+> **Written for Ubuntu 24.04 on x86-64.** Linux x86-64 is the
 > best-supported LibreLane path and the FOSSi binary cache covers it well, so toolchain
 > bring-up here is low-risk and the **D-001 aarch64 concern does not apply to local dev** —
 > it only resurfaces if/when an Apple-Silicon (M4) Mac is used as a CI runner (see the
@@ -16,9 +16,9 @@
 
 ---
 
-## Prerequisites (this machine — already satisfied)
-- Ubuntu 24.04 x86-64 ✓ · `git` ✓ · `curl` ✓ · `gcc`/`make` ✓ · Python 3.12 ✓
-- ~30 GB free disk (have 1.5 TB ✓) and a good connection (first realization downloads a lot).
+## Prerequisites
+- Ubuntu 24.04 x86-64, `git`, `curl`, `gcc`/`make`, Python 3.10 or newer
+- ~30 GB free disk and a good connection (first realization downloads a lot).
 - `sudo` rights — the Nix installer does a multi-user (daemon) install (Step 1).
 
 ---
@@ -108,8 +108,8 @@ also the baseline the future M4/aarch64 CI gets compared against.
 ```bash
 # On a cold store (re-clone or fresh machine to re-measure):
 nix-shell --run 'true' 2>&1 | tee /tmp/ll-nix-first.log
-echo "cache hits  (substituted): $(grep -cE \"copying path .* from \" /tmp/ll-nix-first.log)"
-echo "cache misses (local build): $(grep -cE \"^building '\" /tmp/ll-nix-first.log)"
+echo "cache hits  (substituted): $(grep -cE "copying path .* from " /tmp/ll-nix-first.log)"
+echo "cache misses (local build): $(grep -cE "^building '" /tmp/ll-nix-first.log)"
 ```
 
 A large local-build count on x86-64 would be surprising — investigate the substituter config.
