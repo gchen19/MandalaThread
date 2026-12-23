@@ -22,7 +22,7 @@
 >
 > **Environment update (2026-06-17): live LibreLane now runs in-session.** Host nix was
 > reinstalled as a **Determinate multi-user daemon** (`nix 3.21.1`, `/nix/store` present,
-> `nix-daemon` active — `ops/nix-reinstall.sh`, memory `tt-gate-local-runner`). `nix-shell`
+> `nix-daemon` active). `nix-shell`
 > works from a normal Claude Code session, so a live `mandalathread harden` (~3 min, pulls the
 > LibreLane env + SKY130A PDK) is **no longer runner-only**. Two residual caveats: (a) a harden
 > is still ~3 min, so budget loop iterations for it; (b) the daemon is global, so the
@@ -32,7 +32,7 @@
 ## How to drive an arc with a Ralph loop
 
 Identical to [`backlog.md`](backlog.md): branch → green-CI PR → **human merge**; never
-self-merge to `main` (memory `autonomous-pr-merge-blocked`); always set a `--completion-promise`;
+self-merge to `main`; always set a `--completion-promise`;
 keep changes conservative, auditable, and built on LibreLane's **structured** surfaces (don't
 scrape free-text logs where a report DB exists); recipes never auto-apply PPA tradeoffs. **Live
 LibreLane now runs in-session** (host nix daemon, 2026-06-17) — a loop may run real `harden`
@@ -113,7 +113,7 @@ DRC/LVS/timing for the first time on diverse RTL. **Now unblocked in-session** (
       to 410×410).
 - [ ] **Confirm the self-hosted runner sees `/nix`** on its first job — **NOT verified here** (this
       arc ran in a Claude Code session, not on the runner). Host nix is a global Determinate daemon
-      (memory `tt-gate-local-runner`), so the runner *should* see `/nix`; left as a note to confirm
+      so the runner *should* see `/nix`; left as a note to confirm
       on the next CI job per the arc's own caveat.
 
 **O-0 results (in-session, 2026-06-20; sky130A, LibreLane 3.0.4):**

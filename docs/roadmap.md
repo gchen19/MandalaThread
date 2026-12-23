@@ -1,6 +1,6 @@
 # MandalaThread Roadmap — Phased Plan
 
-> **Where we are.** M0–M5 are done (`mandalathread-spec.md` §8, `NEXT.md`): the harness
+> **Where we are.** M0–M5 are done (`mandalathread-spec.md` §8): the harness
 > drives LibreLane, the iterate loop closes signoff, and the `tt-gds-action` gate runs
 > **green** for `tt_um_tapewright_pwm` on a local self-hosted runner.
 >

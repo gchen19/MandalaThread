@@ -5,7 +5,7 @@ All notable changes to MandalaThread are documented here. The format is based on
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches
 `1.0.0` (pre-1.0, minor/patch semantics are best-effort).
 
-## [Unreleased]
+## Unreleased
 
 ### Added
 - **`mandalathread diagnose <dir>`** explains a LibreLane run from its files alone: the step that
@@ -55,7 +55,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
   old shuttle tag, and refuses a project that the official checks would reject.
 - Tile checks use the real tile sizes of each PDK. They assumed 160 x 100 um for all.
 - **Renamed the project from TapeWright to MandalaThread.** The repository is now
-  `gchen19/MandalaThread` (the old URL redirects). The Python package is `mandalathread`
+  `gchen19/MandalaThread`. The Python package is `mandalathread`
   (`src/mandalathread/`, `import mandalathread`), the console scripts are `mandalathread` and
   `mandalathread-mcp`, the MCP server id and `mandalathread://` resource scheme follow, and the
   environment variables are `MANDALATHREAD_ROOT` and
@@ -67,8 +67,6 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
   name as history.
 - NOTICE now lists the third-party RTL and firmware vendored into example designs
   (PicoRV32, SERV, FreeRTOS Kernel) and their licences.
-- CI and `ops/nix-reinstall.sh` find the toolchain and the runner service from the
-  runner's own environment instead of a hard-coded home directory and hostname.
 
 ### Fixed
 - A check that fails at the end of the flow is no longer reported as an abort.
@@ -90,7 +88,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 - The `harden` workflow passes its input through the environment instead of pasting it into a
   shell script.
 
-## [0.2.0] — 2026-06-21
+## 0.2.0 — 2026-06-21
 
 Post-roadmap work landed since **0.1.0**: a **peripheral / IP design library** that
 exercises previously-untested I/O and integration paths (bidirectional tristate,
@@ -163,7 +161,7 @@ Icarus Verilog (`SIM=icarus`) in the sandbox; live LibreLane hardening of any ne
   surfaces the flow classification + captured stderr tail on failure instead of hiding it
   behind `flow_error: "unknown"`.
 
-## [0.1.0] — 2026-06-15
+## 0.1.0 — 2026-06-15
 
 Completes the post-bootstrap roadmap (Phases **P1–P4**; see [`docs/roadmap.md`](docs/roadmap.md)).
 This turns the M0–M3 bootstrap into a **trustworthy, observable, judgment-driven** loop that
@@ -239,7 +237,7 @@ are carried as data (`tapewright.pdk`); only sky130 is `validated` (see D-010).
 - `docs/decisions.md`: **O-B resolved** — target PDK for the first physical tapeout
   is SKY130 via Tiny Tapeout `TTSKY26c` (deadline 2026-09-07); recorded as D-009.
 
-## [0.0.1] — 2026-06-13
+## 0.0.1 — 2026-06-13
 
 Initial bootstrap. M0–M3 complete; M4 first Tiny Tapeout tile hardened to clean
 signoff.
@@ -258,8 +256,3 @@ signoff.
 - `tt-gds-action@ttsky26c` submission gate captured under
   `designs/tt_um_tapewright_pwm/tt-submission/`.
 - Harness CI (`.github/workflows/ci.yml`) running the pytest suite.
-
-[Unreleased]: https://github.com/gchen19/MandalaThread/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/gchen19/MandalaThread/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/gchen19/MandalaThread/compare/v0.0.1...v0.1.0
-[0.0.1]: https://github.com/gchen19/MandalaThread/releases/tag/v0.0.1

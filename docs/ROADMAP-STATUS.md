@@ -72,4 +72,4 @@ Parallel **background worktree agents** (not ralph loops — single-session + pr
 here), one per arc, each: read its arc → (clean,mutant) gate with localization → branch → green-CI
 PR → stop. Hot-file merge conflicts (models.py / report.py / patterns.py / soc-roadmap.md) resolved
 by hand at merge. Harden arcs serialized on the single nix daemon; `runs/` gitignored so durable
-evidence lives in `tests/fixtures/signoff/`. See memory `parallel-arcs-via-worktree-agents`.
+evidence lives in `tests/fixtures/signoff/`.

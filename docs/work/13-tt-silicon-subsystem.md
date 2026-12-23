@@ -173,8 +173,7 @@ a GL-capable `test/tb.v` + `test/Makefile` + `test/test.py`, the pinned
 
 **Human follow-up (outward-facing).** Pushing the bundle to a repo made from
 `TinyTapeout/ttsky-verilog-template` and running `gds`/`precheck`/`gl_test` on
-**GitHub-hosted CI** is a deliberate human step (memory `autonomous-pr-merge-blocked`
-+ the task's "do NOT push to an external TT repo / trigger external CI without
+**GitHub-hosted CI** is a deliberate human step (the task's "do NOT push to an external TT repo / trigger external CI without
 authorization"). This work order produces the bundle and the local signoff; the
 **GitHub-hosted precheck-green is the human follow-up.**
 

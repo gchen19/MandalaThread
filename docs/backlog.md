@@ -3,7 +3,7 @@
 > **Context.** The phased roadmap [`roadmap.md`](roadmap.md) **P1–P4 is complete and
 > merged** (`mandalathread-spec.md` §8, decisions through D-010). Nothing below is required
 > for any milestone — these are the *optional* directions and capability arcs from
-> `NEXT.md`, written up so a future session (or a Ralph loop) can pick one up, scope it,
+> the project's notes, written up so a future session (or a Ralph loop) can pick one up, scope it,
 > and execute without re-deriving the plan.
 >
 > This file is the companion to `roadmap.md`: same house style (goal → scope → acceptance),
@@ -26,9 +26,8 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 - **Workflow:** branch → green-CI PR → **human merge**. Do **not** self-merge to `main`
   unless the user explicitly says so. Stacked PRs: retarget the child's base *before*
   deleting the parent's branch, or merging the parent auto-closes the child un-reopenably.
-  (memory `autonomous-pr-merge-blocked`)
 - **Live LibreLane now runs in-session** (host nix is a Determinate multi-user daemon as of
-  2026-06-17; memory `tt-gate-local-runner`). A loop may run real `harden`/`iterate` directly
+  2026-06-17). A loop may run real `harden`/`iterate` directly
   (~3 min/run) — only **declare a blocker if nix is *verified* down**, never fake a run. The
   self-hosted runner should now see `/nix` too; verify on its first job.
 - **Always set a `--completion-promise`** so the arc actually terminates. Each arc below
@@ -129,7 +128,7 @@ prints on non-sky130 runs. Valuable for credibility; not required for any milest
 `classify` shows no PDK warning for a GF180 run; a regression locks it in.
 
 **Dependencies & blockers.** **Live LibreLane** runs in-session now (host nix daemon,
-2026-06-17; memory `tt-gate-local-runner`), so the sky130 path is unblocked here; what still
+2026-06-17), so the sky130 path is unblocked here; what still
 gates Arc 2 is the **GF180/IHP PDKs being installed** (sky130A is the only PDK present via
 ciel). The code/test/flag changes are loopable; the *live GF180 run* gates the flag flip.
 
