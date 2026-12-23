@@ -13,6 +13,7 @@ venv/
 
 # LibreLane / flow run artifacts (never commit run dirs or GDS)
 runs/
+!tests/fixtures/runs/
 config.mandalathread.*.json
 config.tapewright.*.json
 *.gds

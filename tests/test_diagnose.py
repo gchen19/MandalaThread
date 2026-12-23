@@ -135,7 +135,7 @@ def test_tiny_tapeout_gets_a_tile_size_and_a_diff(run, tmp_path):
     f = fix(d, "tt_more_tiles")
     assert f.changes == {"tiles": "1x2"} and f.kind == rules.INFO_YAML
     # We hardened this very design at 1x2 and measured 62.4 % at placement.
-    assert "about 60 %" in f.why or "about 62 %" in f.why
+    assert "about 61 %" in f.why
     assert '-  tiles: "1x1"          # Valid values' in d.diffs["tt_more_tiles"]
     assert '+  tiles: "1x2"          # Valid values' in d.diffs["tt_more_tiles"]
     for f in d.fixes:
@@ -160,7 +160,7 @@ def test_relative_die_may_lower_core_util(run):
     r = run("placement_abort")
     edit_json(r / "resolved.json", FP_SIZING="relative", FP_CORE_UTIL=90, DIE_AREA=None)
     f = fix(dg.diagnose(r), "lower_core_util")
-    assert f.auto and f.changes == {"FP_CORE_UTIL": 55}  # 90 * 80 / 129.7
+    assert f.auto and f.changes == {"FP_CORE_UTIL": 56}  # 90 * 16493 / (20652 / 0.8 + 574)
 
 
 def test_clock_period_checked_against_info_yaml(run, tmp_path):
@@ -354,3 +354,114 @@ def test_cli_github_keeps_stdout_parseable(run, tmp_path, monkeypatch, capsys):
 def test_cli_takes_a_project_directory(run, tmp_path, capsys):
     run("clean")
     assert main(["diagnose", str(tmp_path)]) == 0
+
+
+# --- found in review on real runs --------------------------------------------
+
+def _edit_log(run, step_suffix, old, new):
+    step = next(p for p in run.iterdir() if p.name.endswith(step_suffix))
+    log = next(step.glob("*.log"))
+    log.write_text(log.read_text().replace(old, new))
+
+
+def test_no_diff_when_the_file_does_not_say_what_the_run_used(tmp_path):
+    run = unpack("setup_deferred", tmp_path / "runs" / "x")
+    (tmp_path / "config.yaml").write_text("CLOCK_PERIOD: 20\n")  # the run used 8
+    d = dg.diagnose(run)
+    assert "relax_clock" in [f.name for f in d.fixes] and "relax_clock" not in d.diffs
+    assert any("sets CLOCK_PERIOD to 20, but this run used 8" in a for a in d.advice)
+    (tmp_path / "config.yaml").write_text("CLOCK_PERIOD: 8.0  # ns\n")
+    assert "-CLOCK_PERIOD: 8.0" in dg.diagnose(run).diffs["relax_clock"]
+
+
+def test_macros_do_not_count_as_cells_to_be_placed(tmp_path):
+    run = unpack("placement_abort", tmp_path / "runs" / "wokwi")
+    tinytapeout(run, tmp_path)
+    # 12000 of 16493 um2 is macro and 5000 um2 of cells want the rest: 111 %
+    _edit_log(run, "-openroad-globalplacementskipio", "574.301", "12000.000")
+    _edit_log(run, "-openroad-globalplacementskipio", "20652.072", "5000.000")
+    _edit_log(run, "-openroad-globalplacementskipio", "129.732", "111.276")
+    f = dg.diagnose(run, target="tinytapeout").fixes[0]
+    assert f.changes == {"tiles": "1x2"} and "macros leave free" in f.why
+    assert "about 22 %" in f.why  # 5000 / (155.48 * 220.32 - 12000)
+
+
+@pytest.mark.parametrize("pdk", ["ihp-sg13g2", "ihp-sg13cmos5l"])
+def test_only_tiles_with_a_def_template_are_suggested(pdk, tmp_path):
+    from mandalathread import targets as tg
+
+    resolved = {"PDK": pdk, "FP_DEF_TEMPLATE": "x/tt_block_1x1_pg.def"}
+    t = tg.detect(None, resolved)
+    assert "3x1" not in t.tile_table and "3x2" in t.tile_table
+    defs = tmp_path / "tt" / "tech" / pdk / "def"
+    defs.mkdir(parents=True)
+    (defs / "tt_block_3x1_pg.def").touch()  # a later release of the tools has one
+    assert list(tg.detect(None, resolved, repo_root=tmp_path).tile_table) == ["3x1"]
+
+
+def test_an_optional_step_gets_its_free_fix_first():
+    from mandalathread.evidence import Evidence, ToolError
+    from mandalathread.rules import Context, propose
+
+    ctx = Context(resolved={"GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 50, "PDK": "sky130A"},
+                  evidence=Evidence(errors=[ToolError("failed", code="DPL-0036")]),
+                  step_id="OpenROAD.RepairDesignPostGRT")
+    assert [f.name for f in propose(ctx)][:2] == [
+        "smaller_slew_margin", "disable_experimental_step"]
+
+
+@pytest.mark.parametrize("config,first,auto", [
+    ({}, "raise_hold_margin", True),
+    ({"PL_RESIZER_HOLD_SLACK_MARGIN": 0.01}, "hold_repair_after_routing", False),
+    ({"RUN_POST_CTS_RESIZER_TIMING": False}, "hold_repair_after_routing", False),
+])
+def test_hold_fix_respects_the_config(config, first, auto):
+    from mandalathread.rules import context_from_metrics, propose
+
+    fixes = propose(context_from_metrics(
+        {"timing__hold_vio__count": 3, "timing__hold__ws": -0.05}, config))
+    assert fixes[0].name == first and any(f.auto for f in fixes) == auto
+
+
+def test_antenna_violations_have_one_verdict_everywhere(tmp_path):
+    from mandalathread import ingest, patterns
+
+    run = unpack("clean", tmp_path)
+    edit_metrics(run, route__antenna_violation__count=4)
+    d = dg.diagnose(run)
+    assert (d.verdict, d.failed) == ("violations", True)
+    assert d.headline == "The flow finished, but it left 4 antenna violations."
+    rm = ingest.ingest_run(run)
+    assert patterns.signoff_verdict(rm) == "violations"
+    assert patterns.failed_checks(rm) == ["4 antenna violations"]
+
+
+def test_unenforced_slew_violations_are_mentioned(tmp_path):
+    run = unpack("clean", tmp_path)
+    m = {f"timing__{k}__count__corner:{c}": 0 for k in ("setup_vio", "hold_vio")
+         for c in ("nom_tt_025C_1v80", "max_ss_100C_1v60", "min_ss_100C_1v60",
+                   "nom_ss_100C_1v60")}
+    edit_metrics(run, **m, **{"design__max_slew_violation__count": 606,
+                              "design__max_slew_violation__count__corner:max_ss_100C_1v60": 606})
+    d = dg.diagnose(run)
+    assert d.verdict == "clean" and d.headline == \
+        "The flow finished and every enforced check passed."
+    assert any(w.startswith("606 max slew violations at max_ss_100C_1v60") for w in d.warnings)
+
+
+@pytest.mark.parametrize("damage", ["stats", "number", "pdk", "count"])
+def test_damaged_files_never_raise(damage, tmp_path):
+    run = unpack("clean" if damage == "count" else "placement_abort", tmp_path)
+    step = next(p for p in run.iterdir() if p.name.endswith("-globalplacementskipio"))
+    if damage == "stats":
+        (step / "x.process_stats.json").write_text("[" * 100_000)
+    elif damage == "number":
+        log = next(step.glob("*.log"))
+        log.write_text(log.read_text() + "\n[INFO GPL-0019] Utilization:  ...\n")
+    elif damage == "pdk":
+        edit_json(run / "resolved.json", PDK=["x"])
+    else:
+        text = (run / "final" / "metrics.json").read_text()
+        (run / "final" / "metrics.json").write_text(
+            text.rstrip().rstrip("}") + ', "design__instance__count": -Infinity}')
+    assert dg.diagnose(run, target="tinytapeout").headline

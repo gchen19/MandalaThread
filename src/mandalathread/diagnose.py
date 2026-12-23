@@ -32,7 +32,7 @@ from . import evidence as ev_mod
 from . import gates as gt
 from . import runstate as rs
 from . import targets as tg
-from .edits import suggest_diff
+from .edits import current_value, same_value, suggest_diff
 from .rules import CONFIG, INFO_YAML, Fix, build_context, propose
 
 #: bump when a key of :meth:`Diagnosis.to_dict` changes meaning
@@ -174,7 +174,7 @@ def diagnose(run_dir: str | Path, target: str = "auto",
         str(run_dir), state.status, gt.verdict(results), "",
         target=tgt.key, tiles=tgt.tiles, pdk=state.pdk,
         librelane_version=state.librelane_version,
-        failed_checks=[r for r in results if r.status in (gt.FAIL, gt.WAIVED)],
+        failed_checks=[r for r in results if r.status in gt.BAD],
         errors=evidence.errors, earlier_errors=evidence.earlier,
         peak_memory=evidence.peak_memory, log_path=evidence.log_path,
         placement_util_pct=evidence.placement_util_pct,
@@ -211,7 +211,7 @@ def diagnose(run_dir: str | Path, target: str = "auto",
             "of memory and hitting the CI job's time limit."
             + (f" It had used {evidence.peak_memory} at its peak."
                if evidence.peak_memory else ""))
-    _attach_diffs(d, tgt)
+    _attach_diffs(d, tgt, state.resolved)
     return d
 
 
@@ -220,19 +220,24 @@ def _warnings(results: list[gt.GateResult], metrics: dict[str, Any],
     out = []
     for r in results:
         if r.status == gt.WAIVED:
-            out.append(f"{r.text}: turned into a warning by {r.control}, but still there.")
+            out.append(f"{r.text}: {r.control} stops this from failing the run, but it is "
+                       "still there.")
         elif r.status == gt.WARN and r.other_corners:
-            # Slew and cap are unenforced everywhere by default, on every design.
             if r.check in ("Checker.SetupViolations", "Checker.HoldViolations"):
                 out.append(f"{r.text} at {', '.join(r.other_corners)}, which this flow "
                            "does not enforce.")
+            else:  # off by default, on every design
+                per = gt.by_corner(metrics, r.metric)
+                worst = max(r.other_corners, key=lambda c: per.get(c, 0))
+                out.append(f"{r.text} at {worst}. LibreLane does not enforce these unless "
+                           f"{r.control} is set.")
         elif r.status == gt.WARN and r.note:
             out.append(f"{r.text}: {r.note}.")
     if state.status != rs.ABORTED:
-        ant = metrics.get("route__antenna_violation__count")
-        if gt.is_number(ant) and ant > 0:
-            out.append(f"{int(ant)} antenna violations. LibreLane does not stop for these.")
-        elif ant is None and state.steps:
+        ant = next(r for r in results if r.check == gt.ANTENNA)
+        if ant.status == gt.UNCHECKED:
+            out.append(f"{ant.text}. LibreLane does not fail for these.")
+        elif ant.value is None and state.steps:
             out.append("No antenna result was reported.")
     return out
 
@@ -263,13 +268,19 @@ def _headline(state: rs.RunState, d: Diagnosis, results: list[gt.GateResult],
     if state.status == rs.FAILED_CHECKS:
         return "The flow ran to the end but LibreLane reported a failure."
     if d.verdict == gt.VIOLATIONS:
-        return ("The flow passed only because checks were turned off: "
-                + "; ".join(r.text for r in d.failed_checks) + ".")
+        waived = [r for r in d.failed_checks if r.status == gt.WAIVED]
+        if not waived:
+            return ("The flow finished, but it left "
+                    + "; ".join(r.text for r in d.failed_checks) + ".")
+        return ("The flow passed only because checks were turned off or narrowed: "
+                + "; ".join(r.text for r in waived) + ".")
     if d.verdict == gt.INCOMPLETE:
         return ("No check failed, but there is no result for "
                 + ", ".join(gt.missing_evidence(results)) + ".")
     loose = [r.label for r in results if r.status == gt.WARN and r.other_corners
              and r.check in ("Checker.SetupViolations", "Checker.HoldViolations")]
+    if not loose and any(r.status == gt.WARN and r.other_corners for r in results):
+        return "The flow finished and every enforced check passed."
     if loose:
         return ("The flow finished and every enforced check passed, but there are "
                 f"{' and '.join(loose)} at corners that this flow does not enforce.")
@@ -280,14 +291,31 @@ def _sentence(s: str) -> str:
     return s if s.endswith((".", "!", "?", "…")) else s + "."
 
 
-def _attach_diffs(d: Diagnosis, tgt: tg.Target) -> None:
+def _attach_diffs(d: Diagnosis, tgt: tg.Target, resolved: dict[str, Any]) -> None:
+    """Show each fix as a diff, unless the file no longer says what the run used: with an
+    override, another config file or an edit since, the diff would contradict the fix."""
     for f in d.fixes:
-        diff = None
-        if f.kind == CONFIG and f.changes and tgt.config_path():
-            diff = suggest_diff(tgt.config_path(), f.changes, tgt.config_file)
-        elif f.kind == INFO_YAML and f.changes and tgt.repo_root:
-            diff = suggest_diff(tgt.repo_root / "info.yaml", f.changes, "info.yaml",
-                                nested=True)
+        if f.kind == CONFIG:
+            path, label, used = tgt.config_path(), tgt.config_file, resolved
+        elif f.kind == INFO_YAML and tgt.repo_root:
+            path, label, used = tgt.repo_root / "info.yaml", "info.yaml", {"tiles": tgt.tiles}
+        else:
+            continue
+        if path is None or not f.changes:
+            continue
+        stale = False
+        for key in f.changes:
+            now, then = current_value(path, key), used.get(key)
+            if now is None or then is None or same_value(now, then):
+                continue
+            stale = True
+            if "::" not in str(now):  # an expression, which the run evaluated
+                note = (f"{label} sets {key} to {now}, but this run used {then}, so there is "
+                        "no diff for it.")
+                if note not in d.advice:
+                    d.advice.append(note)
+        diff = None if stale else suggest_diff(path, f.changes, label,
+                                               nested=f.kind == INFO_YAML)
         if diff:
             d.diffs[f.name] = diff
 

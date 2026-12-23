@@ -16,7 +16,6 @@ Standard library only: this module is on the path of the CI doctor.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from dataclasses import asdict, dataclass, field
@@ -24,7 +23,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .gates import GATE_BY_DESCRIPTION
-from .runstate import RunState, StepDir, step_dirs
+from .runstate import RunState, StepDir, load_json, step_dirs
 
 MAX_LOG_BYTES = 2_000_000  # read at most this much from the end of a log
 MAX_LINE = 400
@@ -100,6 +99,8 @@ class Evidence:
     # Global placement's own numbers, which decide what a placement fix can be.
     placement_util_pct: Optional[float] = None
     placement_core_um2: Optional[float] = None
+    placement_fixed_um2: Optional[float] = None  # macros and tap cells
+    placement_movable_um2: Optional[float] = None
     density_raised: bool = False  # GPL-0302: target density was below the minimum
 
     def codes(self) -> set[str]:
@@ -224,8 +225,8 @@ def step_log(step: Path) -> Optional[Path]:
 def _peak_memory(step: Path) -> Optional[str]:
     for p in step.glob("*.process_stats.json"):
         try:
-            v = json.loads(p.read_text())["peak_resources"]["memory_rss"]
-        except (OSError, ValueError, KeyError, TypeError):
+            v = load_json(p)["peak_resources"]["memory_rss"]
+        except (KeyError, TypeError):
             continue
         return str(v)
     return None
@@ -250,11 +251,17 @@ def _read_placement(ev: Evidence, steps: list[StepDir]) -> None:
         if log is None:
             continue
         text = read_tail(log)
-        util = re.findall(r"GPL-0019\] Utilization:\s+([\d.]+)", text)
-        core = re.findall(r"GPL-0016\] Core area:\s+([\d.]+)", text)
-        if util:
-            ev.placement_util_pct = float(util[-1])
-            ev.placement_core_um2 = float(core[-1]) if core else None
+
+        def last(label: str) -> Optional[float]:
+            hits = re.findall(rf"{label}:\s+(\d+(?:\.\d+)?)\s", text)
+            return float(hits[-1]) if hits else None
+
+        util = last(r"GPL-0019\] Utilization")
+        if util is not None:
+            ev.placement_util_pct = util
+            ev.placement_core_um2 = last(r"GPL-0016\] Core area")
+            ev.placement_fixed_um2 = last(r"GPL-0017\] Fixed instances area")
+            ev.placement_movable_um2 = last(r"GPL-0018\] Movable instances area")
             ev.density_raised = "GPL-0302" in text
             return
 

@@ -37,6 +37,10 @@ NOT_A_RUN = "not_a_run"  # nothing here looks like a run
 _STEP_DIR = re.compile(r"^(\d+)-")
 
 
+def is_step_name(name: str) -> bool:
+    return bool(_STEP_DIR.match(name))
+
+
 def load_json(path: Path) -> dict[str, Any]:
     """A JSON object from ``path``, or ``{}`` if missing, broken or not a dict."""
     try:
@@ -182,7 +186,8 @@ def find_runs(base: str | Path) -> list[Path]:
     for holder in (base, base / "runs", base / "librelane" / "runs"):
         if holder.is_dir():
             for p in holder.iterdir():
-                if p.is_dir() and looks_like_run(p):
+                # one that died before its first step is a run too, and may be the newest
+                if p.is_dir() and inspect_run(p).status != NOT_A_RUN:
                     found[p] = None
     return sorted(found, key=lambda p: (run_mtime(p), p.name))
 
@@ -223,12 +228,18 @@ def inspect_run(run_dir: str | Path) -> RunState:
             else NOT_A_RUN
         return RunState(run_dir, status, resolved=resolved)
 
-    unfinished = [s for s in steps if s.started and not s.finished]
+    # A resumed run keeps the directory of the step that stopped it before and numbers
+    # the new ones after it. Only the last attempt at a step counts.
+    last = {_STEP_DIR.sub("", s.name): s for s in steps}
+    unfinished = [s for s in steps if s.started and not s.finished
+                  and last[_STEP_DIR.sub("", s.name)] is s]
     state = RunState(run_dir, PASSED, steps=steps, resolved=resolved)
 
     if has_final:
-        state.deferred_steps = unfinished
         completed = flow_completed(run_dir)
+        if completed:
+            return state
+        state.deferred_steps = unfinished
         if unfinished or completed is False:
             state.status = FAILED_CHECKS
         return state

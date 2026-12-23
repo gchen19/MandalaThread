@@ -30,6 +30,7 @@ from fnmatch import fnmatch
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterator, Optional
 
+from . import gates
 from . import runstate as rs
 from .jobs import cache_dir
 
@@ -307,6 +308,24 @@ def corner_slack(metrics: dict[str, Any], corner: str) -> dict[str, float]:
     return out
 
 
+def _corner_to_open(state: rs.RunState) -> tuple[str, str]:
+    """The corner to load and, if that is not the default one, why. A run that misses
+    timing is opened where it misses it."""
+    default = str(state.resolved.get("DEFAULT_CORNER") or "")
+    metrics = state.metrics()
+    worst: tuple[float, str, str] = (0.0, default, "")
+    for kind in ("setup", "hold"):
+        var = f"{kind.upper()}_VIOLATION_CORNERS"
+        for corner, slack in gates.by_corner(metrics, f"timing__{kind}__ws").items():
+            if slack < worst[0] and gates.counts_for_signoff(corner, var, state.resolved):
+                worst = (slack, corner, kind)
+    slack, corner, kind = worst
+    if corner == default:
+        return default, ""
+    return corner, (f"This opens corner {corner}, where {kind} misses by {-slack:.3f} ns, and "
+                    f"not the default corner {default or '(not set)'}.")
+
+
 def openroad_handoff(run_dir: str | Path, pdk_root: Optional[str | Path] = None,
                      step: Optional[str] = None,
                      out: Optional[str | Path] = None) -> dict[str, Any]:
@@ -329,9 +348,9 @@ def openroad_handoff(run_dir: str | Path, pdk_root: Optional[str | Path] = None,
     state = rs.inspect_run(run)
     at, views, step_note = _state_at(state, step)
     paths = _Paths(state, views, pdk_root)
-    corner = str(state.resolved.get("DEFAULT_CORNER") or "")
+    corner, why = _corner_to_open(state)
     corner = corner.encode("utf-8", "replace").decode()  # it goes into the script
-    notes = [step_note] if step_note else []
+    notes = [n for n in (step_note, why) if n]
     result: dict[str, Any] = {
         "ready": False, "run_dir": str(run), "design": state.resolved.get("DESIGN_NAME"),
         "pdk": state.pdk, "step": at.name if at else None, "corner": corner or None,

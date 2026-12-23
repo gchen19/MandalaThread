@@ -25,7 +25,7 @@ mandalathread harden designs/tt_um_tapewright_pwm/config.yaml \
 | LVS | **pass** |
 | antenna | **0** |
 | setup WNS | 0.0 ns (met) |
-| die area | 16000 µm² = **1 TT 1×1 tile** (`fits_tt_tile: true`) |
+| die area | 16000 µm², which **fits a 1×1 tile** (161.00 × 111.52 µm) |
 
 This satisfies spec §6 definition-of-done #1 (headless single entrypoint → GDSII),
 #2 (ingest from structured surfaces), #4 (DRC+LVS+antenna clean), #5 (fits a tile),
@@ -57,14 +57,14 @@ mandalathread iterate designs/tt_um_tapewright_pwm/config_speed.yaml \
 
 | Iteration | Clock | Worst slack | Setup violations | Decision |
 |---|---|---|---|---|
-| 0 | 3.6 ns | −0.292 ns | 6 | `relax_clock` → 4.1 ns |
+| 0 | 3.6 ns | −0.292 ns | 2 at each of three slow corners | `relax_clock` → 4.1 ns |
 | 1 | 4.1 ns | met | 0 | accepted, signoff clean |
 
 Run on 2026-12-22 with LibreLane 3.0.4 and sky130A; both iterations took 1 min 45 s. Changing
 the clock changes what the chip does, so without `--judge heuristic` the loop stops and
 leaves that decision to you.
 
-We also tried `RUN_POST_GRT_RESIZER_TIMING` on this design: it took the violations from 6 to 3
+We also tried `RUN_POST_GRT_RESIZER_TIMING` on this design: it took the violations from 2 to 1 per corner
 but gained only 0.01 ns, so the doctor now suggests it only for misses up to 0.1 ns.
 
 ## Tiny Tapeout submission gate

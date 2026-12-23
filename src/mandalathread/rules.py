@@ -31,7 +31,7 @@ from typing import Any, Callable, Optional
 
 from . import targets as tg
 from .evidence import Evidence, ToolError
-from .gates import FAIL, WAIVED, GateResult, by_corner, evaluate, is_number, worst_slack
+from .gates import FAIL, WAIVED, GateResult, by_corner, evaluate, is_number
 from .runstate import RunState
 
 # --- how sure are we? -------------------------------------------------------
@@ -58,6 +58,8 @@ TARGET_UTIL_PCT = 80.0
 MIN_CORE_UTIL = 5
 #: below this many cells the logic was almost certainly optimised away
 SUSPICIOUS_INSTANCE_COUNT = 5
+#: LibreLane's default for PL_RESIZER_HOLD_SLACK_MARGIN
+HOLD_MARGIN_NS = 0.1
 #: cell area AREA 0 saved over DELAY 4 on our 4-tap dot product, sky130, 3.0.4
 #: (18232 against 23810 um2). One design, so it only orders the suggestions.
 AREA0_SAVING = 0.23
@@ -85,14 +87,9 @@ class Fix:
         d["auto"] = self.auto
         return d
 
-    # The iterate loop, report card and judgment layer read these names.
     @property
     def rationale(self) -> str:
         return self.why
-
-    @property
-    def config_vars(self) -> list[str]:
-        return list(self.changes) if self.kind == CONFIG else []
 
     @property
     def config_changes(self) -> dict[str, Any]:
@@ -212,11 +209,11 @@ def propose(ctx: Context) -> list[Fix]:
     """Every fix that applies, best first, without duplicates."""
     out: list[Fix] = []
     if ctx.aborted:
-        for err in ctx.evidence.errors:
-            for rule in _CODE_RULES.get(err.code or "", []):
-                out += rule(ctx, err)
-        for rule in _STEP_RULES:
-            out += rule(ctx)
+        by_code = [f for err in ctx.evidence.errors
+                   for rule in _CODE_RULES.get(err.code or "", []) for f in rule(ctx, err)]
+        by_step = [f for rule in _STEP_RULES for f in rule(ctx)]
+        # In an optional step, a free setting comes before a larger die.
+        out = by_step + by_code if ctx.step_id in _OPTIONAL_STEPS else by_code + by_step
     for gate in ctx.gates:
         if gate.status in (FAIL, WAIVED):
             for rule in _CHECK_RULES.get(gate.check, []):
@@ -232,11 +229,18 @@ def propose(ctx: Context) -> list[Fix]:
     return uniq
 
 
-def known_codes() -> list[str]:
-    return sorted(_CODE_RULES)
-
-
 # --- area: the design does not fit ------------------------------------------
+
+def _core_scale(ctx: Context, goal_pct: float) -> Optional[float]:
+    """How many times larger the core has to be for ``goal_pct`` utilization. Macros keep
+    their size, so with them this is not simply the ratio of the two percentages."""
+    util, core, ev = ctx.util_pct, ctx.core_um2, ctx.evidence
+    if not util:
+        return None
+    if not core or ev.placement_movable_um2 is None:
+        return util / goal_pct
+    return (100 * ev.placement_movable_um2 / goal_pct + (ev.placement_fixed_um2 or 0)) / core
+
 
 def _need_area_fixes(ctx: Context) -> list[Fix]:
     """More room, by whatever means this target allows."""
@@ -247,13 +251,17 @@ def _need_area_fixes(ctx: Context) -> list[Fix]:
     if t.key == tg.TINYTAPEOUT:
         advice = None
         if util and core and t.tile_table:
-            advice = tg.suggest_tiles(util / 100 * core, t.tile_table,
-                                      tg.core_margins(ctx.metrics), t.tiles)
+            movable = ctx.evidence.placement_movable_um2
+            advice = tg.suggest_tiles(
+                util / 100 * core if movable is None else movable, t.tile_table,
+                tg.core_margins(ctx.metrics), t.tiles,
+                fixed_um2=0 if movable is None else ctx.evidence.placement_fixed_um2 or 0)
         if advice and advice.tiles:
             out.append(Fix(
                 "tt_more_tiles", f"Use tiles: \"{advice.tiles}\" in info.yaml"
                 + (f" (now {t.tiles})" if t.tiles else "") + ".",
-                f"The cells need {util:.0f} % of the current tile. On {advice.tiles} "
+                f"The cells need {util:.0f} % of {_free_space(ctx, 'the current tile')}. "
+                f"On {advice.tiles} "
                 f"they would fill about {advice.projected_util_pct:.0f} %.",
                 INFO_YAML, {"tiles": advice.tiles}, MEASURED,
                 LL + "scripts/openroad/floorplan.tcl",
@@ -282,20 +290,20 @@ def _need_area_fixes(ctx: Context) -> list[Fix]:
                 and not ctx.cfg("CORE_AREA") and not ctx.cfg("FP_DEF_TEMPLATE")):
             try:
                 x0, y0, x1, y1 = (float(v) for v in die)
-                k = max(1.05, util / tg.COMFORTABLE_UTIL_PCT)
+                k = max(1.05, _core_scale(ctx, tg.COMFORTABLE_UTIL_PCT) or 0)
                 changes = {"DIE_AREA": [x0, y0, x1, float(math.ceil(y0 + (y1 - y0) * k))]}
             except (TypeError, ValueError):
                 changes = {}
         out.append(Fix(
             "larger_die", "Give the design a larger DIE_AREA.",
             "FP_SIZING is absolute, so the die is exactly DIE_AREA and FP_CORE_UTIL is "
-            "ignored." + (f" The cells need {util:.0f} % of it." if util else ""),
+            "ignored." + (f" The cells need {util:.0f} % of {_free_space(ctx, 'it')}." if util else ""),
             CONFIG, changes, MEASURED, LL + "scripts/openroad/floorplan.tcl",
             caution="Check that the new outline still suits the place this block goes."))
     else:
         cur = ctx.num("FP_CORE_UTIL", 50)
         if util and util > TARGET_UTIL_PCT:
-            new = math.floor(cur * TARGET_UTIL_PCT / util)
+            new = math.floor(cur / (_core_scale(ctx, TARGET_UTIL_PCT) or 1))
         else:
             new = int(cur) - 10
         new = max(MIN_CORE_UTIL, min(int(cur) - 5, new))
@@ -314,6 +322,12 @@ def _need_area_fixes(ctx: Context) -> list[Fix]:
         enough = util is not None and util * (1 - AREA0_SAVING) <= TARGET_UTIL_PCT
         out.insert(0, synth) if enough else out.append(synth)
     return out
+
+
+def _free_space(ctx: Context, whole: str) -> str:
+    fixed, core = ctx.evidence.placement_fixed_um2, ctx.core_um2
+    macros = bool(fixed and core and fixed > 0.15 * core)  # tap cells take a few percent
+    return "the space that the macros leave free" if macros else whole
 
 
 def _area_synthesis_fix(ctx: Context) -> Optional[Fix]:
@@ -459,7 +473,17 @@ def _no_lef(ctx: Context, err: ToolError) -> list[Fix]:
         caution="If it is meant to be ordinary logic, its source file is missing instead.")]
 
 
-@for_code("PDN-0179", "PDN-0233")
+@for_code("PDN-0233")
+def _pdn_not_connected(ctx: Context, err: ToolError) -> list[Fix]:
+    return [Fix(
+        "macro_pins_meet_no_strap", "Give the macro's power pins a strap they can connect to.",
+        "The power grid generator found nothing to join to the macro's supply. Compare the "
+        "layer of the power pins in its LEF with PDN_VERTICAL_LAYER and "
+        "PDN_HORIZONTAL_LAYER: straps on the pins' own layer cannot be joined with vias. A "
+        "PDN_CFG script can add what is missing.", INSPECT)]
+
+
+@for_code("PDN-0179")
 def _pdn_channel(ctx: Context, err: ToolError) -> list[Fix]:
     return [Fix(
         "macro_power", "Move the macro so that power straps cross it, or widen the gap "
@@ -535,23 +559,27 @@ def _setup(ctx: Context, gate: GateResult) -> list[Fix]:
 def _hold(ctx: Context, gate: GateResult) -> list[Fix]:
     if not gate.corners and gate.note:
         return []
-    out: list[Fix] = []
     slack = gate.worst_slack_ns or 0.0
-    margin = ctx.num("PL_RESIZER_HOLD_SLACK_MARGIN", 0.1)
+    margin = ctx.num("PL_RESIZER_HOLD_SLACK_MARGIN", HOLD_MARGIN_NS)
     new = round(margin + max(0.05, -slack + 0.05), 2)
-    if new <= 1.0:
+    # An author who went below the default had a reason: more margin adds buffers, and
+    # one public design no longer fitted at the default.
+    lowered = margin < HOLD_MARGIN_NS
+    out: list[Fix] = []
+    if new <= 1.0 and ctx.cfg("RUN_POST_CTS_RESIZER_TIMING", True):
         out.append(Fix(
             "raise_hold_margin",
             f"Raise PL_RESIZER_HOLD_SLACK_MARGIN from {margin:g} to {new:g}.",
             f"Hold misses by {-slack:.3f} ns. A larger margin makes the resizer add "
             "more delay after clock tree synthesis.",
             CONFIG, {"PL_RESIZER_HOLD_SLACK_MARGIN": new}, DOCUMENTED,
-            LL + "steps/openroad.py", auto=True,
+            LL + "steps/openroad.py", auto=not lowered,
             caution="Each hold buffer takes area; a nearly full design may stop fitting."))
     if not ctx.cfg("RUN_POST_GRT_RESIZER_TIMING"):
-        out.append(Fix(
+        out.insert(0 if lowered else len(out), Fix(
             "hold_repair_after_routing", "Set RUN_POST_GRT_RESIZER_TIMING to true.",
-            "It repairs hold again with routing-aware delays.",
+            f"Hold misses by {-slack:.3f} ns. This repairs hold again with routing-aware "
+            "delays.",
             CONFIG, {"RUN_POST_GRT_RESIZER_TIMING": True}, OBSERVED,
             LL + "flows/classic.py",
             caution="LibreLane marks this step experimental: it can run long or crash."))
@@ -676,20 +704,21 @@ def _optional_step(ctx: Context) -> list[Fix]:
     var = _OPTIONAL_STEPS.get(ctx.step_id or "")
     if var is None:
         return []
-    out = [Fix(
-        "disable_experimental_step", f"Set {var} back to false.",
-        "The flow stopped inside an optional step that LibreLane marks experimental and "
-        "leaves off by default.", CONFIG, {var: False}, DOCUMENTED,
-        LL + "flows/classic.py", auto=True,
-        caution="Whatever you turned it on for may show up again.")]
+    out = []
     if var == "RUN_POST_GRT_DESIGN_REPAIR" and "DPL-0036" in ctx.evidence.codes():
         cur = ctx.num("GRT_DESIGN_REPAIR_MAX_SLEW_PCT", 10)
         if cur > 25:
             out.append(Fix(
                 "smaller_slew_margin",
-                f"Or lower GRT_DESIGN_REPAIR_MAX_SLEW_PCT from {cur:g} to 25.",
+                f"Lower GRT_DESIGN_REPAIR_MAX_SLEW_PCT from {cur:g} to 25.",
                 "A large margin makes this step insert more buffers than fit.",
                 CONFIG, {"GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 25}, OBSERVED))
+    out.append(Fix(
+        "disable_experimental_step", f"Set {var} back to false.",
+        "The flow stopped inside an optional step that LibreLane marks experimental and "
+        "leaves off by default.", CONFIG, {var: False}, DOCUMENTED,
+        LL + "flows/classic.py", auto=True,
+        caution="Whatever you turned it on for may show up again."))
     return out
 
 
@@ -704,8 +733,11 @@ def _def_template(ctx: Context) -> list[Fix]:
     analog = any(p.startswith("ua[") for p in pins)
     return [Fix(
         "ports_match_template", "Make the top-level ports match the tile."
-        + (" Set analog_pins in info.yaml, or remove the ua port." if analog else ""),
-        "The top module has ports that the tile does not: " + ", ".join(pins[:8]) + ".",
+        + (" Remove the ua port." if analog else ""),
+        "The top module has ports that the tile does not: " + ", ".join(pins[:8]) + "."
+        + (" The digital flow has no analog pins, whatever analog_pins says. A design that "
+           "needs them is drawn on Tiny Tapeout's analog template and submitted as a GDS "
+           "file." if analog else ""),
         RTL, evidence=DOCUMENTED, source=LL + "steps/odb.py")]
 
 
@@ -731,8 +763,8 @@ def _silent_repair(ctx: Context) -> list[Fix]:
         return []
     return [Fix(
         "smaller_repair_margin", f"Lower DESIGN_REPAIR_MAX_SLEW_PCT from {cur:g} to 20.",
-        "The step ended without an error while still adding buffers. A large slew margin "
-        "asks for many, which costs time and memory.",
+        "The step ended without an error message. A large slew margin asks for many "
+        "buffers, which costs time and memory.",
         CONFIG, {"DESIGN_REPAIR_MAX_SLEW_PCT": 20}, OBSERVED)]
 
 
@@ -743,7 +775,7 @@ def _general(ctx: Context) -> list[Fix]:
     if ctx.aborted:
         return out
     n = ctx.metrics.get("design__instance__count")
-    if is_number(n) and n < SUSPICIOUS_INSTANCE_COUNT:
+    if is_number(n) and 0 <= n < SUSPICIOUS_INSTANCE_COUNT:
         out.append(Fix(
             "near_zero_cells", "Find out why the design is empty.",
             f"Only {int(n)} cells are left. Synthesis removes logic that drives nothing, "
@@ -773,7 +805,3 @@ def _general(ctx: Context) -> list[Fix]:
                 caution="LibreLane warns of overlaps when GPL_CELL_PADDING is 0."
                 if ctx.num("GPL_CELL_PADDING", 0) == 0 else ""))
     return out
-
-
-def setup_slack(ctx: Context) -> Optional[float]:
-    return worst_slack(ctx.metrics, "setup", ctx.resolved)

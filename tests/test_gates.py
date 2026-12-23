@@ -101,6 +101,30 @@ def test_switching_a_timing_check_off_is_a_waiver(kind):
     assert gt.verdict(gt.evaluate(metrics, resolved)) == gt.VIOLATIONS
 
 
+@pytest.mark.parametrize("config,kind,corner", [
+    ({"TIMING_VIOLATION_CORNERS": [""]}, "setup", "nom_tt_025C_1v80"),
+    ({"SETUP_VIOLATION_CORNERS": ["*ff*"]}, "setup", "nom_tt_025C_1v80"),
+    ({"HOLD_VIOLATION_CORNERS": ["*tt*"]}, "hold", "max_ff_n40C_1v95"),
+])
+def test_narrowing_a_timing_check_is_a_waiver(config, kind, corner):
+    metrics, resolved = _run("clean")
+    metrics |= {f"timing__{kind}_vio__count__corner:{corner}": 5,
+                f"timing__{kind}__ws__corner:{corner}": -3.0,
+                "timing__setup_vio__count__corner:max_ff_n40C_1v95": 0,
+                "timing__hold_vio__count__corner:nom_tt_025C_1v80": 0} | (
+                {f"timing__{kind}_vio__count__corner:{corner}": 5})
+    r = _by_check(metrics, resolved | config)[f"Checker.{kind.title()}Violations"]
+    assert r.status == gt.WAIVED and corner in r.corners and r.worst_slack_ns == -3.0
+    assert gt.verdict(gt.evaluate(metrics, resolved | config)) == gt.VIOLATIONS
+
+
+def test_timing_without_a_final_analysis_is_not_evidence():
+    metrics, resolved = _run("clean")
+    results = gt.evaluate(metrics, resolved | {"RUN_MCSTA": False})
+    assert gt.verdict(results) == gt.INCOMPLETE
+    assert "setup violations" in gt.missing_evidence(results)
+
+
 def test_corner_match_supports_exclusion():
     assert gt.corner_match("nom_tt_025C", ["*tt*"])
     assert not gt.corner_match("nom_tt_025C", ["*", "!*tt*"])

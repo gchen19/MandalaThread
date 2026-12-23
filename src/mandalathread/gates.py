@@ -13,7 +13,7 @@ run's metrics and *resolved* config, the way LibreLane does:
 
 Checker names, metrics and switches are copied from LibreLane's
 ``steps/checker.py`` (identical in 3.0.4, 3.0.19 and 3.1.0rc2);
-``tests/test_diagnose.py`` re-checks the table against a LibreLane checkout.
+``tests/test_gates.py`` re-checks the table against a LibreLane checkout.
 
 Standard library only: this module is on the path of the CI doctor.
 """
@@ -28,6 +28,7 @@ FAIL = "fail"
 PASS = "pass"
 WARN = "warn"  # violated only where LibreLane does not enforce it
 WAIVED = "waived"  # violated, but the config turned the error off
+UNCHECKED = "unchecked"  # violated, and LibreLane has no check for it
 NOT_REPORTED = "not_reported"
 
 
@@ -96,7 +97,6 @@ GATES: tuple[Gate, ...] = (
          "max capacitance violations", "MAX_CAP_VIOLATION_CORNERS", timing=True),
 )
 
-GATE_BY_CHECK = {g.check: g for g in GATES}
 GATE_BY_DESCRIPTION = {g.description: g for g in GATES if g.description}
 
 #: at least one of these has to have run before a layout can be called DRC clean
@@ -173,17 +173,26 @@ def enforced_wildcards(var: str, resolved: dict[str, Any]) -> list[str]:
     return [str(w) for w in wild] if isinstance(wild, (list, tuple)) else ["*"]
 
 
-def signoff_wildcards(var: str, resolved: dict[str, Any]) -> tuple[list[str], bool]:
-    """The corners setup or hold is judged at, and whether the config switched the
-    check off. ``[""]`` selects no corner, so LibreLane checks nothing and passes; the
-    run is then judged at ``TIMING_VIOLATION_CORNERS``, as if it had been left on."""
-    wild = enforced_wildcards(var, resolved)
-    if any(w and not w.startswith("!") for w in wild):
-        return wild, False
-    rest = {k: v for k, v in resolved.items() if k != var}
+def _selects_any(wild: list[str]) -> bool:
+    return any(w and not w.startswith("!") for w in wild)
+
+
+def signoff_wildcards(var: str, resolved: dict[str, Any]) -> list[str]:
+    """The corners at which setup or hold counts, whatever ``var`` says.
+
+    That is what LibreLane enforces when ``var`` is left alone: every corner for hold,
+    ``TIMING_VIOLATION_CORNERS`` for setup. A config can narrow ``var``, or switch the
+    check off with ``[""]``; what it then skips here is waived, not met.
+    """
     if var == "HOLD_VIOLATION_CORNERS":
-        return ["*"], True
-    return enforced_wildcards(var, rest), True
+        return ["*"]
+    wild = enforced_wildcards(var, {k: v for k, v in resolved.items() if k != var})
+    return wild if _selects_any(wild) else ["*"]
+
+
+def counts_for_signoff(corner: str, var: str, resolved: dict[str, Any]) -> bool:
+    return (corner_match(corner, enforced_wildcards(var, resolved))
+            or corner_match(corner, signoff_wildcards(var, resolved)))
 
 
 def by_corner(metrics: dict[str, Any], base: str) -> dict[str, float]:
@@ -194,14 +203,13 @@ def by_corner(metrics: dict[str, Any], base: str) -> dict[str, float]:
 
 def worst_slack(metrics: dict[str, Any], kind: str,
                 resolved: Optional[dict[str, Any]] = None) -> Optional[float]:
-    """Worst ``setup``/``hold`` slack in ns over the *enforced* corners.
+    """Worst ``setup``/``hold`` slack in ns over the corners that count.
 
     Falls back to the all-corner number when no per-corner slack was reported.
     """
     var = f"{kind.upper()}_VIOLATION_CORNERS"
-    wild, _ = signoff_wildcards(var, resolved or {})
     vals = [v for c, v in by_corner(metrics, f"timing__{kind}__ws").items()
-            if corner_match(c, wild) and abs(v) < 1e300]
+            if counts_for_signoff(c, var, resolved or {}) and abs(v) < 1e300]
     if vals:
         return min(vals)
     for key in (f"timing__{kind}__ws", f"timing__{kind}__wns"):
@@ -246,16 +254,17 @@ def _timing_gate(g: Gate, metrics: dict[str, Any], resolved: dict[str, Any]) -> 
             metrics, "setup" if "Setup" in g.check else "hold", resolved)
     if not corners:  # only the total is known: no corner to excuse it
         r.value, r.status = total, FAIL if total > 0 else PASS
-        if total > 0 and g.required and signoff_wildcards(g.control or "", resolved)[1]:
+        if total > 0 and g.required and not _selects_any(
+                enforced_wildcards(g.control or "", resolved)):
             r.status = WAIVED
         return r
-    off = False
-    if g.required:  # setup and hold; slew and cap are off by default
-        wild, off = signoff_wildcards(g.control or "", resolved)
-    else:
-        wild = enforced_wildcards(g.control or "", resolved)
+    var = g.control or ""
+    wild = enforced_wildcards(var, resolved)
     bad = {c: v for c, v in corners.items() if v > 0}
     r.corners = sorted(c for c in bad if corner_match(c, wild))
+    enforced = bool(r.corners)
+    if g.required and not enforced:  # slew and cap are off by default, on every design
+        r.corners = sorted(c for c in bad if counts_for_signoff(c, var, resolved))
     r.other_corners = sorted(set(bad) - set(r.corners))
     r.value = max((bad[c] for c in r.corners), default=max(bad.values(), default=0))
     unmatched = [w for w in wild if w and not w.startswith("!")
@@ -266,7 +275,7 @@ def _timing_gate(g: Gate, metrics: dict[str, Any], resolved: dict[str, Any]) -> 
         r.note = (f"{g.control} matches no corner of this run: "
                   + ", ".join(unmatched))
     elif r.corners:
-        r.status = WAIVED if off else FAIL
+        r.status = FAIL if enforced else WAIVED
     else:
         r.status = WARN if r.other_corners else PASS
     return r
@@ -278,6 +287,16 @@ def evaluate(metrics: dict[str, Any], resolved: Optional[dict[str, Any]] = None
     resolved = resolved or {}
     out = [(_timing_gate if g.timing else _count_gate)(g, metrics, resolved)
            for g in GATES]
+    if resolved.get("RUN_MCSTA") is False:
+        # The numbers left in the metrics are estimates from before routing.
+        out = [GateResult(r.check, r.label, r.metric, NOT_REPORTED, control=r.control,
+                          note="RUN_MCSTA is off, so timing was not analysed after routing")
+               if g.timing else r for g, r in zip(GATES, out)]
+    ant = metrics.get("route__antenna_violation__count")
+    out.append(GateResult(ANTENNA, "antenna violations", "route__antenna_violation__count",
+                          NOT_REPORTED if not is_number(ant) else
+                          UNCHECKED if ant > 0 else PASS,
+                          ant if is_number(ant) else None))
     # Two switches that shuttles turn off on purpose, because a second check covers
     # the same ground. Then it is worth a mention, not a violation.
     by = {r.check: r for r in out}
@@ -289,6 +308,11 @@ def evaluate(metrics: dict[str, Any], resolved: Optional[dict[str, Any]] = None
             by[check].status, by[check].note = WARN, f"not enforced; {why}"
     return out
 
+
+#: LibreLane repairs and counts antenna violations but never fails for them
+ANTENNA = "antenna"
+#: a run with one of these is not clean
+BAD = (FAIL, WAIVED, UNCHECKED)
 
 CLEAN = "clean"
 VIOLATIONS = "violations"
@@ -302,7 +326,7 @@ def verdict(results: list[GateResult]) -> str:
     reported and nothing failed or waived. A waived signoff violation counts as a
     violation, because the silicon does not know about the waiver.
     """
-    if any(r.status in (FAIL, WAIVED) for r in results):
+    if any(r.status in BAD for r in results):
         return VIOLATIONS
     seen = {r.check for r in results if r.status != NOT_REPORTED}
     needed = {g.check for g in GATES if g.required}

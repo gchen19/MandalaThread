@@ -130,3 +130,39 @@ def test_a_step_with_only_a_broken_log_link(tmp_path):
 
     (tmp_path / "x.log").symlink_to(tmp_path / "gone")
     assert step_log(tmp_path) is None
+
+
+def test_a_resumed_run_is_judged_by_its_last_attempt(tmp_path):
+    run = unpack("clean", tmp_path)
+    old = run / "03-checker-holdviolations"  # stopped the first attempt
+    old.mkdir()
+    (old / "state_in.json").write_text("{}")
+    assert rs.inspect_run(run).status == rs.PASSED  # flow.log says so
+    (run / "flow.log").unlink()
+    later = run / "990-checker-holdviolations"
+    later.mkdir()
+    assert rs.inspect_run(run).status == rs.PASSED
+    later.rmdir()
+    for p in run.glob("*-checker-holdviolations"):
+        if p != old:
+            p.rename(p.with_name(p.name + "-x"))
+    assert rs.inspect_run(run).status == rs.FAILED_CHECKS
+
+
+def test_the_newest_run_may_never_have_started(tmp_path):
+    ok = unpack("clean", tmp_path / "runs" / "a")
+    os.utime(ok / "flow.log", (1, 1))
+    os.utime(ok / "resolved.json", (1, 1))
+    died = tmp_path / "runs" / "b"
+    died.mkdir()
+    (died / "flow.log").write_text("Starting")
+    assert rs.find_runs(tmp_path) == [ok, died]
+
+
+def test_the_last_timing_analysis_counts_by_number_not_by_name(tmp_path):
+    from mandalathread import ingest
+
+    for step in ("55-openroad-stapostpnr", "115-openroad-stapostpnr"):
+        (tmp_path / step / "nom_tt").mkdir(parents=True)
+        (tmp_path / step / "nom_tt" / "checks.rpt").write_text("")
+    assert ingest.newest_timing(tmp_path)[0].name == "115-openroad-stapostpnr"

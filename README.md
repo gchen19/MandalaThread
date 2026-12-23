@@ -10,7 +10,7 @@ The flow stopped at OpenROAD.GlobalPlacementSkipIO: [GPL-0301] Utilization 129.7
   sky130A, LibreLane 3.0.4, Tiny Tapeout, 1x1 tiles
 
 Fix 1: Use tiles: "1x2" in info.yaml (now 1x1).
-  The cells need 130 % of the current tile. On 1x2 they would fill about 62 %.
+  The cells need 130 % of the current tile. On 1x2 they would fill about 61 %.
   Note: More tiles cost more, and not every shuttle offers every size. The estimate counts
   cell area only, so routing may still need more.
   Evidence: tried on a real design by this project.
@@ -86,10 +86,10 @@ them too:
 | Looking at waveforms from an agent | [wavepeek](https://github.com/kleverhq/wavepeek) |
 | Tracing one signal through a gate-level netlist | [naja-scope](https://github.com/keplertech/naja-scope) |
 | A graphical front end for LibreLane | [LanEx](https://github.com/lanex-eda/lanex) |
-| Viewing the layout | KLayout, or `librelane --last-run --flow OpenInKLayout` |
+| Viewing the layout | `librelane --last-run --flow OpenInKLayout <config>`. Diagnose first: this writes into the run |
 
 MandalaThread has no OpenROAD console on purpose. `mandalathread handoff` writes the load
-script and lists the exact OpenROAD-MCP calls to make, so an agent with both servers can go
+script for the corner that fails and lists the exact OpenROAD-MCP calls to make, so an agent with both servers can go
 from "setup fails by 1.1 ns" to asking OpenROAD about that path.
 
 ## MCP server
@@ -112,7 +112,7 @@ open the databases that LibreLane wrote. If a matching `openroad` is on your `PA
 | Run LibreLane in the background | `start_harden`, `start_iterate`, `job_status`, `cancel_job` |
 | Hand over | `openroad_handoff` |
 
-Every path you pass must be inside `MANDALATHREAD_ROOT`. The `start_` tools need `librelane`
+Every path you pass must be inside `MANDALATHREAD_ROOT`, except `pdk_root`. The `start_` tools need `librelane`
 on the `PATH` or `LIBRELANE_REPO`, and `PDK_ROOT` if the PDK is not in `~/.ciel`. See
 [SECURITY.md](SECURITY.md) for what the limits do and do not protect.
 
@@ -127,7 +127,7 @@ reports a run that passed only that way. A missing result is "incomplete", never
 
 | | Tested with |
 |---|---|
-| Diagnosis | 18 hardens of our own (sky130A, LibreLane 3.0.4) and 41 failed public Tiny Tapeout runs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l; LibreLane 3.0.x and 3.1.0rc1) |
+| Diagnosis | 18 hardens of our own (sky130A, LibreLane 3.0.4) and 41 failed public Tiny Tapeout runs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l; LibreLane 3.0.x, 3.1.0.dev3 and 3.1.0rc1) |
 | Check table | Compared with the LibreLane 3.0.4, 3.0.19 and 3.1.0rc2 source |
 | Running the flow | LibreLane 3.0.4 through Nix, on sky130A, gf180mcuD and ihp-sg13g2 |
 | GitHub action | Its script, on all of those runs in a simulated runner; not yet in a real GitHub job |

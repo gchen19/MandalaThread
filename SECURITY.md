@@ -6,8 +6,7 @@ MCP server may do on a host.
 
 ## Supported versions
 
-The project is pre-1.0 (current version `0.2.0`). Only the latest `main` and the
-most recent tagged release receive security fixes. Pin the toolchain/PDK
+The project is pre-1.0. Only the latest `main` receives security fixes. Pin the toolchain/PDK
 (nix-eda + ciel) as described in [`RELEASING.md`](RELEASING.md) for reproducible,
 auditable builds.
 
@@ -35,7 +34,7 @@ Security tab) instead of email.
 - **MCP server.** `mandalathread-mcp` speaks stdio only. It reads run and design
   directories, and `start_harden` and `start_iterate` run the local LibreLane on a config you
   name. A LibreLane config and its Tcl hooks are code, so treat hardening a design as running
-  it. Every path argument must resolve inside `MANDALATHREAD_ROOT` (default: the directory
+  it. Every path argument except `pdk_root` must resolve inside `MANDALATHREAD_ROOT` (default: the directory
   the server started in); `/` and the home directory are refused as the root. This guards
   against a confused agent. It is not a sandbox: a config inside the root can name Verilog
   files outside it, a run directory can contain links that lead out, and the PDK is read from

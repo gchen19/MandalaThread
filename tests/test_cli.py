@@ -101,3 +101,44 @@ def test_tt_submit_keeps_the_tag_of_the_template_by_default(monkeypatch, capsys)
     monkeypatch.setattr(ttsubmit, "scaffold", lambda *a, **kw: seen.update(kw) or Result())
     assert cli.main(["tt-submit", "d", "--out", "o"]) == 1
     assert seen["shuttle"] is None
+
+
+def test_damaged_input_is_exit_2_and_one_line(tmp_path, capsys):
+    (tmp_path / "results.xml").write_text("")
+    assert cli.main(["verify", str(tmp_path / "results.xml")]) == 2
+    assert cli.main(["lint", str(tmp_path)]) == 2
+    run = unpack("clean", tmp_path / "run")
+    (run / "final" / "metrics.json").write_text('{"a": 1')
+    for command in ("metrics", "classify", "report"):
+        capsys.readouterr()
+        assert cli.main([command, str(run)]) == 2
+        assert "is damaged" in capsys.readouterr().err
+
+
+def test_commands_on_a_run_that_stopped_early(tmp_path, capsys):
+    run = unpack("placement_abort", tmp_path / "runs" / "x")
+    assert cli.main(["classify", str(run)]) == 2
+    assert "mandalathread diagnose" in capsys.readouterr().err
+
+
+def test_report_takes_a_project_directory(tmp_path, capsys):
+    run = unpack("clean", tmp_path / "runs" / "x")
+    assert cli.main(["report", str(tmp_path)]) == 0
+    assert (run / "report.md").is_file()
+
+
+def test_github_output_cannot_issue_commands(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    cli.main(["diagnose", str(unpack("placement_abort", tmp_path)), "--github"])
+    err = capsys.readouterr().err.splitlines()
+    token = err[0].removeprefix("::stop-commands::")
+    assert err[1] == f"::{token}::" and err[2].startswith("::error title=")
+
+
+def test_harden_without_librelane_says_what_to_do(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.delenv("LIBRELANE_REPO", raising=False)
+    (tmp_path / "config.yaml").write_text("DESIGN_NAME: x\n")
+    assert cli.main(["harden", str(tmp_path / "config.yaml")]) == 2
+    assert "LIBRELANE_REPO" in capsys.readouterr().err
+    assert [p.name for p in tmp_path.iterdir()] == ["config.yaml"]

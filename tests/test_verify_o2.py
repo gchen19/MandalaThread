@@ -25,9 +25,7 @@ import pytest
 from mandalathread.report import render_verify_section
 from mandalathread.verify import (
     Coverage,
-    TestFailure,
     format_coverage,
-    format_test_failure,
     parse_coverage,
     parse_failure_message,
     parse_failures,
@@ -183,10 +181,6 @@ def test_render_verify_section_localizes_failure():
 # ===========================================================================
 
 def test_formatters():
-    tf = TestFailure(test="t", cycle=255, signal="count", expected="255", got="254")
-    s = format_test_failure(tf)
-    assert "cycle 255" in s and "count" in s and "254" in s
-
     assert "missing: DONE" in format_coverage(
         Coverage(points_hit=3, points_total=4, by_bin={"A": 1, "B": 1, "C": 1, "DONE": 0})
     )

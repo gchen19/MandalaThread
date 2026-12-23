@@ -1,5 +1,5 @@
 # LibreLane config for the first MandalaThread Tiny-Tapeout-tile target (spec §6).
-# Classic flow, SKY130, absolute die sized to a TT 1x1-class tile (~160x100 um).
+# Classic flow, SKY130, fixed die of 160 x 100 um, which fits a 1x1 tile (161.00 x 111.52 um).
 DESIGN_NAME: tt_um_tapewright_pwm
 
 VERILOG_FILES:

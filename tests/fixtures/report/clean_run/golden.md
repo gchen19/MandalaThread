@@ -33,7 +33,7 @@
 
 ## MandalaThread's read
 
-**Outcome:** `clean` — signoff clean and timing met; run accepted.
+**Outcome:** `clean` — every enforced check passed; run accepted.
 
 _No known fix applies._
 

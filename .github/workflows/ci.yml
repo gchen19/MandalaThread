@@ -12,9 +12,15 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
+# These jobs run the code of the pull request on our own machine, so a pull request from a
+# fork never gets there.
 jobs:
   test:
     name: harness unit tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, tapewright]
     steps:
       - uses: actions/checkout@v5
@@ -31,6 +37,7 @@ jobs:
 
   toolchain:
     name: librelane + pdk smoke
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, tapewright]
     steps:
       - uses: actions/checkout@v5
@@ -64,6 +71,7 @@ jobs:
   doctor:
     name: LibreLane doctor action
     # The action itself, in a real job, on a captured run that failed in placement.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, tapewright]
     steps:
       - uses: actions/checkout@v5

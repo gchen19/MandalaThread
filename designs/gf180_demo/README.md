@@ -27,13 +27,11 @@ The harness treats the PDK as **data**, not code (`mandalathread.pdk`):
 | family | `sky130` | `gf180mcu` | `ihp-sg13g2` |
 | std-cell lib | `sky130_fd_sc_hd` | `gf180mcu_fd_sc_mcu7t5v0` | `sg13g2_stdcell` |
 | PDK validated (clean live close) | ✅ | ✅ | ✅ |
-| recipe *recovery* tuning | ✅ | ◑ sky130-only | ◑ sky130-only |
+| fixes tried on it | ✅ | none yet | none yet |
 
-The fix recipes (`FP_CORE_UTIL`, `CLOCK_PERIOD`, the resizer/diode passes) act on
-OpenROAD/LibreLane flow variables that exist across PDKs, so the loop closes on
-GF180 unchanged. What is PDK-specific is whether the recipes' *numeric tuning* (the
-util step, the +10% clock) has been proven there — only sky130 has, so on GF180 the
-loop applies the fix **and records the caveat**:
+The fixes set flow variables that exist on every PDK. Whether their numbers suit GF180 is
+unknown: this design passed on its first run, so no fix has been tried on this PDK. If the
+loop applies one that was measured on sky130 only, it says so:
 
 ```
 lower_core_util: measured on sky130, not on gf180mcu; treat the numbers as a
@@ -50,15 +48,11 @@ Inspect the PDK profiles and warnings without running the flow:
 
 ## How the pieces fit
 
-- `mandalathread.pdk` — `PdkProfile` registry: which LibreLane `PDK` values map to a
-  family, the std-cell library, the gate-level cell models (for `tt-submit`'s
-  cocotb `gl_test` Makefile), and a `validated` flag.
-- `mandalathread.patterns` — recipes carry `validated_pdks`; `recipe_pdk_warning` /
-  `pdk_recipe_warnings` surface (never block) recipes applied off their proven PDK.
-- `mandalathread.iterate` — records the caveat in the trajectory when it applies a
-  recipe on an unvalidated PDK.
-- `mandalathread.ttsubmit` — `tt-submit --pdk` emits the right gate-level cell models
-  per PDK (sky130/gf180/ihp), warning when they're best-effort.
+- `mandalathread.pdk`: which `PDK` values belong to a family, its standard-cell library and
+  its Tiny Tapeout template.
+- `mandalathread.patterns`: `recipe_pdk_warning` says when a fix was measured on another PDK.
+- `mandalathread.iterate`: records that caveat when it applies such a fix.
+- `mandalathread.ttsubmit`: `tt-submit --pdk` starts from the official template for the PDK.
 
 `tt_um_tapewright_pwm` remains the proven sky130 path (D-009); this demo widens the
 loop's reach to the fallback PDK so a future GF180 shuttle is a config change, not a

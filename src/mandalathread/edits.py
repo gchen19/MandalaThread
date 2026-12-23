@@ -47,6 +47,38 @@ def _yaml_line(line: str, key: str, value: Any) -> Optional[str]:
     return f"{m.group(1)}{json.dumps(value)}{m.group(3)}"
 
 
+def current_value(path: Path, key: str) -> Any:
+    """What ``path`` sets ``key`` to, or None if it does not, or not on one line."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    m = re.search(rf'^\s*"?{re.escape(key)}"?\s*:[ \t]*(.+?)\s*$', text, re.M)
+    if not m:
+        return None
+    value = m.group(1)
+    if Path(path).suffix == ".json":
+        value = value.rstrip(",").rstrip()
+    else:
+        value = re.sub(r"\s+#.*$", "", value)
+        if value[:1] == "'" and value[-1:] == "'":
+            value = value[1:-1]
+    try:
+        return json.loads(value)
+    except ValueError:
+        return {"yes": True, "on": True, "no": False, "off": False}.get(value.lower(), value)
+
+
+def same_value(a: Any, b: Any) -> bool:
+    """Whether two settings are equal, however they were written (20 and "20.0")."""
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(same_value(x, y) for x, y in zip(a, b))
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError, OverflowError):
+        return str(a).lower() == str(b).lower()
+
+
 def _edit(text: str, changes: dict[str, Any], is_json: bool,
           nested: bool) -> Optional[str]:
     lines = text.split("\n")

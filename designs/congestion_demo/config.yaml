@@ -1,5 +1,5 @@
 # FP_CORE_UTIL is too high on purpose: at 90 the multipliers overflow the core and global
-# placement stops with GPL-0301. `mandalathread iterate` diagnoses that and lowers it to 67,
+# placement stops with GPL-0301. `mandalathread iterate` diagnoses that and lowers it to 68,
 # which finishes clean. See README.md.
 DESIGN_NAME: dotprod4
 

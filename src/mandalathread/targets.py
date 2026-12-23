@@ -37,6 +37,8 @@ _IHP = {
     "6x2": (1289.28, 313.74), "6x4": (1289.28, 710.64), "8x1": (1724.16, 154.98),
     "8x2": (1724.16, 313.74), "8x4": (1724.16, 710.64),
 }
+#: in tile_sizes.yaml, without a DEF template (tt-support-tools a329b99)
+_IHP_NO_TEMPLATE = frozenset({"2x1", "3x1", "4x1", "6x1", "8x1"})
 TILE_SIZES_UM: dict[str, dict[str, tuple[float, float]]] = {
     "sky130": {
         "1x1": (161.00, 111.52), "1x2": (161.00, 225.76), "2x2": (334.88, 225.76),
@@ -56,7 +58,7 @@ TILE_SIZES_UM: dict[str, dict[str, tuple[float, float]]] = {
 
 
 def tile_family(pdk: Optional[str]) -> Optional[str]:
-    p = (pdk or "").lower()
+    p = pdk.lower() if isinstance(pdk, str) else ""
     for fam in ("ihp-sg13cmos5l", "ihp-sg13g2", "gf180mcu", "sky130"):
         if p.startswith(fam):
             return fam
@@ -72,7 +74,7 @@ class Target:
     #: someone else fixes the die size (a shuttle), so DIE_AREA is off limits
     die_locked: bool = False
     tiles: Optional[str] = None  # Tiny Tapeout: the current tile size
-    tile_table: Optional[dict[str, tuple[float, float]]] = None
+    tile_table: Optional[dict[str, tuple[float, float]]] = None  # sizes one can harden
 
     @property
     def title(self) -> str:
@@ -126,7 +128,7 @@ def _tile_from(resolved: dict[str, Any], table: dict[str, tuple[float, float]]
 def read_tile_table(repo_root: Optional[Path], pdk: Optional[str]
                     ) -> dict[str, tuple[float, float]]:
     """The checkout's own ``tile_sizes.yaml`` if present, else the built-in copy."""
-    if repo_root is not None and pdk and re.fullmatch(r"[\w.-]+", pdk):
+    if repo_root is not None and isinstance(pdk, str) and re.fullmatch(r"[\w.-]+", pdk):
         path = repo_root / "tt" / "tech" / pdk / "tile_sizes.yaml"
         try:
             text = path.read_text(encoding="utf-8")
@@ -143,6 +145,16 @@ def read_tile_table(repo_root: Optional[Path], pdk: Optional[str]
         if out:
             return out
     return TILE_SIZES_UM.get(tile_family(pdk) or "", {})
+
+
+def has_template(tiles: str, repo_root: Optional[Path], pdk: Optional[str]) -> bool:
+    """Whether Tiny Tapeout's tools ship the DEF template of a size. tile_sizes.yaml
+    lists a few that they do not, and LibreLane cannot start without it."""
+    if repo_root is not None and isinstance(pdk, str) and re.fullmatch(r"[\w.-]+", pdk):
+        defs = repo_root / "tt" / "tech" / pdk / "def"
+        if defs.is_dir():
+            return any(defs.glob(f"tt_block_{tiles}_*.def"))
+    return not ((tile_family(pdk) or "").startswith("ihp-") and tiles in _IHP_NO_TEMPLATE)
 
 
 def detect(run_dir: Optional[Path], resolved: dict[str, Any],
@@ -170,8 +182,10 @@ def detect(run_dir: Optional[Path], resolved: dict[str, Any],
     fixed = str(resolved.get("FP_SIZING") or "").lower() == "absolute" or shuttle
     t = Target(key, repo_root, fixed_die=fixed, die_locked=shuttle)
     if key == TINYTAPEOUT:
-        t.tile_table = read_tile_table(repo_root, resolved.get("PDK"))
-        t.tiles = _tile_from(resolved, t.tile_table)
+        table = read_tile_table(repo_root, resolved.get("PDK"))
+        t.tiles = _tile_from(resolved, table)
+        t.tile_table = {k: v for k, v in table.items()
+                        if has_template(k, repo_root, resolved.get("PDK"))}
     return t
 
 
@@ -195,10 +209,12 @@ class TileAdvice:
 
 def suggest_tiles(cell_area_um2: float, table: dict[str, tuple[float, float]],
                   margins: tuple[float, float], current: Optional[str] = None,
-                  max_util_pct: float = COMFORTABLE_UTIL_PCT) -> Optional[TileAdvice]:
+                  max_util_pct: float = COMFORTABLE_UTIL_PCT,
+                  fixed_um2: float = 0.0) -> Optional[TileAdvice]:
     """The smallest tile that brings ``cell_area_um2`` to a comfortable utilization.
 
-    Sizes smaller than the current tile in either direction are skipped, so a
+    Utilization is what the placer means by it: the area of the cells it can move over
+    the core area that fixed ones (``fixed_um2``, mostly macros) leave free. Sizes smaller than the current tile in either direction are skipped, so a
     macro or a pin arrangement that fits today still fits.
     """
     if not table or cell_area_um2 <= 0:
@@ -206,7 +222,7 @@ def suggest_tiles(cell_area_um2: float, table: dict[str, tuple[float, float]],
     cw, ch = table.get(current or "", (0.0, 0.0))
     sized = []
     for name, (w, h) in table.items():
-        core = (w - margins[0]) * (h - margins[1])
+        core = (w - margins[0]) * (h - margins[1]) - fixed_um2
         if core > 0:
             sized.append((w * h, name, 100.0 * cell_area_um2 / core, w, h))
     if not sized:

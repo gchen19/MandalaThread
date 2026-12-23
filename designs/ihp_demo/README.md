@@ -36,14 +36,11 @@ The harness treats the PDK as **data**, not code (`mandalathread.pdk`):
 | family | `sky130` | `gf180mcu` | `ihp-sg13g2` |
 | std-cell lib | `sky130_fd_sc_hd` | `gf180mcu_fd_sc_mcu7t5v0` | `sg13g2_stdcell` |
 | PDK validated (clean live close) | ✅ | ✅ | ✅ |
-| recipe *recovery* tuning | ✅ | ◑ sky130-only | ◑ sky130-only |
+| fixes tried on it | ✅ | none yet | none yet |
 
-The fix recipes (`FP_CORE_UTIL`, `CLOCK_PERIOD`, the resizer/diode passes) act on
-OpenROAD/LibreLane flow variables that exist across PDKs, so the loop closes on IHP
-unchanged. What is PDK-specific is whether the recipes' *numeric tuning* (the util
-step, the +10% clock) has been proven there — only sky130 has, since gf180/ihp both
-closed first-pass without any recovery recipe firing. So if a recipe *is* applied on
-IHP, the loop records the caveat rather than silently trusting the sky130 number:
+The fixes set flow variables that exist on every PDK. Whether their numbers suit IHP is
+unknown: this design passed on its first run, so no fix has been tried on this PDK. If the
+loop applies one that was measured on sky130 only, it says so:
 
 ```
 lower_core_util: measured on sky130, not on ihp-sg13g2; treat the numbers as a

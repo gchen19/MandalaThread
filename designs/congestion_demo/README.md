@@ -18,11 +18,12 @@ diagnoses that, makes room and tries again.
 
 | Iteration | `FP_CORE_UTIL` | Result | Decision |
 |---|---|---|---|
-| 0 | 90 | stops at global placement: `GPL-0301`, 107 % utilization | `lower_core_util` → 67 |
-| 1 | 67 | finishes; DRC, LVS, antenna, setup and hold are clean | accepted |
+| 0 | 90 | stops at global placement: `GPL-0301`, 107 % utilization | `lower_core_util` → 68 |
+| 1 | 68 | finishes; DRC, LVS, antenna, setup and hold are clean | accepted |
 
-Run on 2026-12-22 with LibreLane 3.0.4 and sky130A; both iterations together took 3 min 9 s.
-The new value comes from the utilization that placement measured: 90 × 80 / 106.6 = 67.
+Run on 2026-12-22 with LibreLane 3.0.4 and sky130A; both iterations together took 3 min 25 s.
+The new value comes from the areas that placement measured: at 68, the movable cells fill
+about 80 % of the core that fixed cells leave free.
 Before, the loop lowered it by 10 each time and needed a third run.
 
 On a Tiny Tapeout tile or a wafer.space slot the die is fixed and this setting does nothing;

@@ -545,20 +545,6 @@ def _vcd_value(bits: str) -> str:
     return bits
 
 
-def format_test_failure(tf: TestFailure) -> str:
-    """One-line, report-card-friendly summary of a localized failure."""
-    where = (
-        f"cycle {tf.cycle}" if tf.cycle is not None
-        else (f"t={tf.time}{tf.time_unit or ''}" if tf.time is not None else "?")
-    )
-    sig = f" signal `{tf.signal}`" if tf.signal else ""
-    vals = (
-        f": expected {tf.expected}, got {tf.got}"
-        if tf.expected is not None or tf.got is not None else ""
-    )
-    return f"{tf.test or 'test'} FAILED @ {where}{sig}{vals}"
-
-
 def format_coverage(cov: Coverage) -> str:
     """One-line coverage summary naming the missing bins."""
     head = f"coverage {cov.points_hit}/{cov.points_total}"

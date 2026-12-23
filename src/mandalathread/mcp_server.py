@@ -198,24 +198,6 @@ def _log_text(d: dict[str, Any]) -> dict[str, Any]:
 
 # -------------------------------------------------- what the tools and prompts say
 
-def _metrics_of(run: Path):
-    """Typed metrics of a run, also of one that stopped early."""
-    if (run / "final" / "metrics.json").exists():
-        return ingest.ingest_run(run)
-    from .models import RunMetrics
-
-    state = rs.inspect_run(run)
-    m = state.metrics()
-    if not m:
-        raise Problem(f"{run.name} has no metrics: it stopped before a step reported any. "
-                      "diagnose_run says why.")
-    return RunMetrics(
-        timing=ingest.timing_from_metrics(m), area=ingest.area_from_metrics(m),
-        routing=ingest.routing_from_metrics(m), signoff=ingest.signoff_from_metrics(m),
-        power=ingest.power_from_metrics(m), raw=m,
-        provenance=ingest.provenance_from_run(run, state.resolved))
-
-
 def violations(run: Path, kind: Optional[str] = None, limit: int = 20) -> dict[str, Any]:
     """The checks a run did not pass, and where the violations are."""
     from . import evidence, gates
@@ -232,7 +214,7 @@ def violations(run: Path, kind: Optional[str] = None, limit: int = 20) -> dict[s
 
     if kind is None:
         results = dg.run_gates(state, evidence.collect(state))
-        order = [gates.FAIL, gates.WAIVED, gates.WARN]
+        order = [gates.FAIL, gates.WAIVED, gates.UNCHECKED, gates.WARN]
         out["checks"] = [r.to_dict() for status in order for r in results
                          if r.status == status]
         out["not_reported"] = [r.check for r in results if r.status == gates.NOT_REPORTED]
@@ -497,7 +479,7 @@ def build_server(workspace: Optional[Workspace] = None):
                            f"{last.name if last else 'no step'}, not from signoff.")
         raw = state.metrics()
         if prefix is None:
-            out["summary"] = summarize(_metrics_of(run))
+            out["summary"] = summarize(ingest.run_metrics(run))
             corner = str(state.resolved.get("DEFAULT_CORNER") or "")
             out["default_corner"] = {"corner": corner, **corner_slack(raw, corner)}
             groups: dict[str, int] = {}

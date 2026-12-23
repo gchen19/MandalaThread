@@ -67,6 +67,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ### Fixed
 - A check that fails at the end of the flow is no longer reported as an abort.
+- `diagnose`, `classify`, the report card and the loop agree on antenna violations: a run that has
+  some is not clean, although LibreLane does not fail for them.
+- A run that passes setup or hold only because the config narrowed the corners is not clean.
 - Hold paths are no longer listed as setup violations, and the worst path is the one with the worst
   slack at an enforced corner, not the one from the corner with the most failing paths.
 - Antenna violations were counted twice.

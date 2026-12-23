@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from . import __version__, ingest
@@ -46,7 +47,10 @@ def cmd_version(args: argparse.Namespace) -> int:
 
 def cmd_metrics(args: argparse.Namespace) -> int:
     run_dir = ingest.find_latest_run(args.run_dir)
-    rm = ingest.ingest_run(run_dir)
+    rm = ingest.run_metrics(run_dir)
+    if not (run_dir / "final" / "metrics.json").exists():
+        print(f"{run_dir} stopped early: these are the numbers of its last finished step.",
+              file=sys.stderr)
     _print(rm.to_dict() if args.full else summarize(rm))
     return 0
 
@@ -73,7 +77,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     from . import report
 
     path = report.write_report(
-        args.run_dir, out_dir=args.out, latest=args.latest, title=args.title
+        ingest.find_latest_run(args.run_dir), out_dir=args.out, title=args.title
     )
     print(str(path))
     return 0
@@ -262,10 +266,18 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     render = {"json": lambda: json.dumps(d.to_dict(), indent=2) + "\n",
               "markdown": lambda: diagnose.to_markdown(d),
               "text": lambda: diagnose.to_text(d)}
-    print(render[args.format](), end="")
     if args.github:
-        # Workflow commands are read from either stream; stdout stays parseable.
-        print(diagnose.github_annotation(d), file=sys.stderr)
+        # The text quotes logs, and a job log line that starts with "::" is a command to
+        # the runner. The runner reads both streams; stdout stays parseable.
+        import secrets
+
+        token = secrets.token_hex(16)
+        print(f"::stop-commands::{token}", file=sys.stderr, flush=True)
+        print(render[args.format](), end="", flush=True)
+        print(f"::{token}::\n{diagnose.github_annotation(d)}", file=sys.stderr, flush=True)
+    else:
+        print(render[args.format](), end="")
+    if args.github:
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary:
             with open(summary, "a", encoding="utf-8") as f:
@@ -342,13 +354,14 @@ def cmd_pdk(args: argparse.Namespace) -> int:
 
 def _runner(args: argparse.Namespace):
     from .flow import LibreLaneRunner
+    from .jobs import find_librelane
 
-    return LibreLaneRunner(
-        base_config_path=args.config,
-        librelane_repo=getattr(args, "librelane_repo", None),
-        pdk_root=getattr(args, "pdk_root", None),
-        use_nix=not getattr(args, "no_nix", False),
-    )
+    if not Path(args.config).is_file():
+        raise FileNotFoundError(f"there is no config file {args.config}")
+    load_config(args.config)  # before anything is written
+    repo = None if args.no_nix else find_librelane(args.librelane_repo)
+    return LibreLaneRunner(base_config_path=args.config, librelane_repo=repo,
+                           pdk_root=args.pdk_root, use_nix=repo is not None)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -440,7 +453,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     def _flow_args(sp):
         sp.add_argument("config", help="LibreLane config (.yaml/.json)")
-        sp.add_argument("--librelane-repo", help="LibreLane checkout (for nix-shell)")
+        sp.add_argument("--librelane-repo", help="LibreLane checkout, run through nix-shell "
+                        "(default: `librelane` on PATH, then $LIBRELANE_REPO)")
         sp.add_argument("--pdk-root", help="PDK root (e.g. ~/.ciel)")
         sp.add_argument("--no-nix", action="store_true",
                         help="call librelane directly (already inside the env)")
@@ -512,7 +526,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (FileNotFoundError, NotADirectoryError) as e:
+    except (OSError, ValueError, ET.ParseError) as e:
         print(f"mandalathread: {e}", file=sys.stderr)
         return 2
 

@@ -189,9 +189,9 @@ def find_librelane(librelane_repo: Optional[str]) -> Optional[str]:
         return None
     repo = librelane_repo or os.environ.get("LIBRELANE_REPO")
     if not repo:
-        raise JobError("LibreLane was not found. Set LIBRELANE_REPO to a LibreLane checkout "
-                       "in this server's environment, or start the server where "
-                       "`librelane` is on PATH.")
+        raise JobError("LibreLane was not found. Put `librelane` on PATH, or set "
+                       "LIBRELANE_REPO to a LibreLane checkout (for an MCP server, in the "
+                       "server's environment).")
     path = Path(repo).expanduser().absolute()
     if not (path / "shell.nix").is_file():
         raise JobError(f"{path} is not a LibreLane checkout: it has no shell.nix.")

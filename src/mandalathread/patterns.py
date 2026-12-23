@@ -71,21 +71,12 @@ def match_recipes(metrics: RunMetrics) -> list[Fix]:
 
 
 def signoff_verdict(metrics: RunMetrics) -> str:
-    """``clean`` / ``violations`` / ``incomplete``, antenna included.
-
-    LibreLane has no checker for antenna violations, but a foundry does care.
-    """
-    ctx = run_context(metrics)
-    v = gates.verdict(ctx.gates)
-    ant = ctx.metrics.get("route__antenna_violation__count")
-    if v == gates.CLEAN and gates.is_number(ant) and ant > 0:
-        return gates.VIOLATIONS
-    return v
+    """``clean`` / ``violations`` / ``incomplete``; the same answer as ``diagnose``."""
+    return gates.verdict(run_context(metrics).gates)
 
 
 def failed_checks(metrics: RunMetrics) -> list[str]:
-    return [r.text for r in run_context(metrics).gates
-            if r.status in (gates.FAIL, gates.WAIVED)]
+    return [r.text for r in run_context(metrics).gates if r.status in gates.BAD]
 
 
 def classify(metrics: RunMetrics) -> OutcomeClass:

@@ -29,8 +29,12 @@ These facts are easy to get wrong, and earlier versions did:
 - `error.log` is incomplete. OpenROAD steps leave out the log tail, timing checks do not log
   at all, and a killed process writes nothing. It can also hold errors that a script caught
   (`PSM-0069`).
-- Timing checks fail only at the corners their wildcards select (`*tt*` on sky130). A
-  violation at another corner is reported as a warning.
+- Timing checks fail only at the corners their wildcards select. On sky130 that is `*tt*` for
+  setup, every corner for hold, and none for slew and capacitance. A violation at another
+  corner is reported as a warning. If the config narrowed the corners for setup or hold,
+  what it then skips counts as waived.
+- A resumed run (`--last-run --from`) keeps the directory of the step that failed before. Only
+  the last attempt at a step counts.
 
 ### Fixed-size dies
 

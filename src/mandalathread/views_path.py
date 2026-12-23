@@ -22,12 +22,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from .gates import corner_match, signoff_wildcards
+from .gates import counts_for_signoff
 from .ingest import failing_paths_from_run, find_report_checks, newest_timing
 from .models import TimingPath
 from .netlist_flat import STD_CELL, Flat, InstPath, is_buffer
 from .netlist_source import InspectError, read_netlist, run_netlist
-from .runstate import find_runs, load_json, looks_like_run
+from .runstate import find_runs, is_step_name, load_json, looks_like_run
 from .timing_paths import parse_failing_paths, parse_paths
 
 _F = r"-?\d+(?:\.\d+)?"
@@ -382,8 +382,8 @@ def _corner_notes(run: Path, step: Path, resolved: dict[str, Any], corner: Optio
         slack, where = min(early)
         notes.append(f"An earlier step reported a miss of {-slack:.3g} ns at corner {where}. "
                      "That corner was not analysed again.")
-    wild, _ = signoff_wildcards("SETUP_VIOLATION_CORNERS", resolved)
-    if failing and corner and not corner_match(corner, wild):
+    if failing and corner and not counts_for_signoff(
+            corner, "SETUP_VIOLATION_CORNERS", resolved):
         notes.append(f"The flow does not enforce setup at {corner}, so this miss does not "
                      "fail the run by itself.")
     return notes
@@ -410,7 +410,7 @@ def _select(run: Path, index: int) -> tuple[TimingPath, int, bool, Path, list[st
         raise InspectError(f"path {index} does not exist; the reports list {len(paths)}")
     p = paths[index]
     for rpt in reports:
-        if p.corner in (None, rpt.parent.name) and any(
+        if (p.corner in (None, rpt.parent.name) or is_step_name(rpt.parent.name)) and any(
                 (q.startpoint, q.endpoint, q.slack_ns) == (p.startpoint, p.endpoint, p.slack_ns)
                 for q in parse_paths(rpt.read_text(encoding="utf-8", errors="replace"))):
             p.corner = _corner(rpt) or (p.corner if rpt.parent.parent == step else None)
