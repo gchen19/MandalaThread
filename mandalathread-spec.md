@@ -261,8 +261,8 @@ risk: Tiny Tapeout SKY130, deadline ~2026-09-07 — re-confirm on the live app),
    Pick SKY130 or IHP per current shuttle availability.
 
 Keep it digital. Do **not** attempt analog/RF here — there is no open auto-P&R for it, and
-the bring-up target is digital by design. (Analog is a *separate* accepted assist track —
-D-011 / §7 — not part of this first-target path.)
+the bring-up target is digital by design. (Analog helpers live in a separate
+repository, D-021.)
 
 ### Definition of done (all must hold)
 
@@ -287,14 +287,8 @@ one proven iterate loop = harness validated end to end.
 ## 7. Non-goals / scope boundaries
 
 - **No advanced nodes.** Target 130–180nm open PDKs. Not chasing 5nm.
-- **No analog / RF auto-place-and-route.** No open tool does this. MandalaThread *assists*
-  analog/RF (sim sweeps, DRC, layout checks) but never claims to automate it. *The opt-in
-  **assist** extension is accepted scope (ADR **D-011**, **Accepted** 2026-06-21; assessment
-  `docs/mixed-signal-analog-rf.md`; A-track A1+) — orchestrating open simulation
-  (ngspice/Xyce), physical verification (Magic/Netgen/KLayout), and (for RF) EM, with the same
-  structured-data + closed-loop + judgment discipline as the digital flow. The auto-P&R
-  non-goal here still stands — any analog auto-layout is a sandboxed, DRC/LVS/re-sim-gated
-  research plugin (the D-003 posture), and RF/EM is research-only.*
+- **No analog or RF design.** The helpers for it live in a separate repository (D-021). What
+  stays in scope is a LibreLane run that contains an analog macro.
 - **No re-implementation of engines.** Orchestrate and interpret only.
 - **No shipping of gratis vendor tools.** Wrap Vivado/Quartus for FPGA/HIL; never
   redistribute.

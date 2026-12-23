@@ -16,6 +16,7 @@ Standard library only: this module is on the path of the CI doctor.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import asdict, dataclass, field
@@ -88,6 +89,17 @@ class ErrorLog:
 
 
 @dataclass
+class LvsReport:
+    """What Netgen found different between the layout and the netlist, in the top cell."""
+
+    layout_nets: Optional[int] = None
+    netlist_nets: Optional[int] = None
+    bad_nets: list[str] = field(default_factory=list)  # netlist names where there are any
+    #: cell type -> how many the layout and the netlist have, where that differs
+    cells: dict[str, tuple[int, int]] = field(default_factory=dict)
+
+
+@dataclass
 class Evidence:
     errors: list[ToolError] = field(default_factory=list)  # from the stopped step
     earlier: list[ToolError] = field(default_factory=list)  # logged, did not stop it
@@ -102,6 +114,7 @@ class Evidence:
     placement_fixed_um2: Optional[float] = None  # macros and tap cells
     placement_movable_um2: Optional[float] = None
     density_raised: bool = False  # GPL-0302: target density was below the minimum
+    lvs: Optional[LvsReport] = None  # only if layout and netlist differ
 
     def codes(self) -> set[str]:
         return {e.code for e in self.errors if e.code}
@@ -266,6 +279,33 @@ def _read_placement(ev: Evidence, steps: list[StepDir]) -> None:
             return
 
 
+def read_lvs(steps: list[StepDir]) -> Optional[LvsReport]:
+    """LibreLane's ``lvs.netgen.json``: a list of cells, the top one last. Everything in it
+    comes in pairs, the layout first."""
+    step = _find_step(steps, "-netgen-lvs")
+    if step is None:
+        return None
+    try:
+        text = (step.path / "reports" / "lvs.netgen.json").read_text(errors="replace")
+        top = json.loads(text)[-1]
+        report = LvsReport()
+        nets = top.get("nets")
+        if nets:
+            report.layout_nets, report.netlist_nets = (int(n) for n in nets)
+        for layout, netlist in top.get("badnets") or []:
+            named = [str(n[0]) for n in (*netlist, *layout) if n[0] != "(no matching net)"]
+            if named:  # Verilog's escaped names start with a backslash and end in a space
+                report.bad_nets.append(clip(named[0].strip().lstrip("\\"), 120))
+        sides = [dict(side) for side in top.get("devices") or ({}, {})]
+        for cell in sorted({*sides[0], *sides[1]}):
+            pair = (int(sides[0].get(cell, 0)), int(sides[1].get(cell, 0)))
+            if pair[0] != pair[1]:
+                report.cells[str(cell)] = pair
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return None  # an unusual report; the advice is then the general one
+    return report
+
+
 def collect(state: RunState) -> Evidence:
     """Gather the evidence for one run. Never raises on missing files."""
     ev = Evidence()
@@ -273,6 +313,8 @@ def collect(state: RunState) -> Evidence:
     if elog.exists():
         ev.error_log = parse_error_log(read_tail(elog))
     _read_placement(ev, state.steps)
+    if state.metrics().get("design__lvs_error__count"):
+        ev.lvs = read_lvs(state.steps)
 
     if state.aborted_step is None:
         ev.earlier = list(ev.error_log.alerts)

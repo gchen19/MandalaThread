@@ -48,6 +48,3 @@ dump.*
 # Per-design run history (mandalathread history/diff)
 .mandalathread/
 .tapewright/
-
-# openEMS FDTD scratch (A5 spike)
-spikes/analog-a5-em/tmp/

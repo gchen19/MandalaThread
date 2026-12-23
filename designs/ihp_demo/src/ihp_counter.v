@@ -8,7 +8,7 @@
 // This is NOT a Tiny Tapeout submission target — it exists to show the closed
 // loop hardening a design clean on a *third* PDK (IHP SG13G2, the open 130nm
 // BiCMOS process) through the same recipes/config machinery as sky130/gf180.
-// SG13G2's strength is analog/RF (spec §7, D-011); here it is the *digital*
+// SG13G2's strength is analog/RF; here it is the *digital*
 // LibreLane flow that gets validated.
 module ihp_counter (
     input  wire       clk,

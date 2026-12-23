@@ -465,3 +465,44 @@ def test_damaged_files_never_raise(damage, tmp_path):
         (run / "final" / "metrics.json").write_text(
             text.rstrip().rstrip("}") + ', "design__instance__count": -Infinity}')
     assert dg.diagnose(run, target="tinytapeout").headline
+
+
+# --- LVS ----------------------------------------------------------------------
+
+def _lvs_run(tmp_path, nets=(10, 10), badnets=(), devices=((), ())):
+    """A finished run whose LVS failed, with a report in the format of LibreLane 3."""
+    run = unpack("clean", tmp_path)
+    edit_metrics(run, design__lvs_error__count=3)
+    step = next(p for p in run.iterdir() if p.name.endswith("-netgen-lvs"))
+    (step / "reports").mkdir(exist_ok=True)
+    top = {"name": ["top", "top"], "nets": list(nets), "devices": devices,
+           "badnets": list(badnets), "badelements": [], "pins": [["a", "b"], ["b", "a"]]}
+    (step / "reports" / "lvs.netgen.json").write_text(json.dumps([{"name": ["x", "x"]}, top]))
+    return run
+
+
+NONE = ["(no matching net)", [["", "", 0]]]
+
+
+@pytest.mark.parametrize("nets,badnet,name,says", [
+    ((11, 10), [[["u1/B1", []], ["u1/X", []]], [["\\\\core.sum[0] ", []], NONE]],
+     "open_in_layout", "1 net more than the netlist"),
+    ((8, 10), [[["u1/X", []], NONE], [["\\\\core.sum[0] ", []], ["clk", []]]],
+     "short_in_layout", "2 nets fewer than the netlist"),
+])
+def test_lvs_names_the_open_or_shorted_net(nets, badnet, name, says, tmp_path):
+    f = dg.diagnose(_lvs_run(tmp_path, nets, [badnet])).fixes[0]
+    assert f.name == name and "core.sum[0] in the layout" in f.title and says in f.why
+
+
+def test_lvs_names_cells_that_differ(tmp_path):
+    f = dg.diagnose(_lvs_run(tmp_path, devices=[[["inv", 3], ["sram", 1]], [["inv", 3]]])).fixes[0]
+    assert f.name == "cells_differ" and "sram: 1 in the layout, 0 in the netlist" in f.why
+
+
+@pytest.mark.parametrize("report", ["", "[]", "{}", "[1]", '[{"nets": [1]}]',
+                                    '[{"badnets": [[1, 2]]}]', '[{"devices": 7}]'])
+def test_an_unreadable_lvs_report_gets_the_general_advice(report, tmp_path):
+    run = _lvs_run(tmp_path)
+    next(run.glob("*-netgen-lvs/reports/lvs.netgen.json")).write_text(report)
+    assert dg.diagnose(run).fixes[0].name == "read_lvs_report"
