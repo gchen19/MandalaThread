@@ -1,0 +1,117 @@
+name: release
+
+# A pushed tag vX.Y.Z (or vX.Y.ZaN, bN, rcN: a pre-release) is tested, built, published to PyPI and made a GitHub release. See
+# RELEASING.md. On a pull request that touches the packaging, and by hand, it only builds
+# and tries the package. PyPI trusts this file's name and the environment "pypi": no
+# password is stored, and renaming either breaks publishing.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - ci/release_notes.py
+      - pyproject.toml
+      - MANIFEST.in
+      - README.md
+      - src/mandalathread/__init__.py
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: build and try the package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Is this version ready?
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          if [ -n "$TAG" ] && ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$TAG is not on main."; exit 1
+          fi
+          python ci/release_notes.py ${TAG:+"$TAG"} > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Build
+        run: |
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+      - name: Install and try each file
+        run: |
+          want=$(python -c 'import sys; sys.path.insert(0, "ci"); import release_notes as r; print(r.code_version())')
+          for f in dist/*.whl dist/*.tar.gz; do
+            v=$(mktemp -d)
+            python -m venv "$v"
+            "$v/bin/pip" install --quiet "${f}[mcp]"
+            test "$("$v/bin/mandalathread" version)" = "$want"
+            "$v/bin/mandalathread" diagnose tests/fixtures/report/clean_run
+            "$v/bin/python" -c 'from mandalathread.mcp_server import build_server; build_server()'
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+
+  pypi:
+    name: publish to PyPI
+    if: github.event_name == 'push' && github.repository == 'gchen19/MandalaThread'
+    needs: [tests, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/mandalathread/
+    permissions:
+      id-token: write  # how PyPI recognises this workflow
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github:
+    name: make the GitHub release
+    needs: pypi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write  # to create the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: in
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          case "$TAG" in *a[0-9]*|*b[0-9]*|*rc[0-9]*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$TAG" in/dist/* --verify-tag $pre \
+            --title "MandalaThread ${TAG#v}" --notes-file in/notes/notes.md

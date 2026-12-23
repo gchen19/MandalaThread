@@ -32,22 +32,31 @@ reproduced. The harness already captures these in each run's typed provenance
 
 ## Release checklist
 
-1. Ensure `main` is green: `.venv/bin/pytest -q` (the full harness suite).
-2. Update [`CHANGELOG.md`](CHANGELOG.md): move the `Unreleased` entries under a new
-   `X.Y.Z — YYYY-MM-DD` heading.
-3. Set `__version__` in `src/mandalathread/__init__.py`.
-4. Record any toolchain/PDK version changes since the last release (and confirm the
-   nix-eda / ciel pins).
-5. Commit on a branch and merge it through a pull request; `main`
-   takes no direct pushes.
-6. Tag the merged commit and push the tag: `git switch main && git pull`, then
-   `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`. A pushed `v*` tag cannot be moved or deleted.
-7. Create the GitHub release from the tag, pasting the changelog section.
-8. (Optional, once published to PyPI) build and upload:
-   `python -m build && twine upload dist/*`.
+1. On a branch, move the `Unreleased` entries of [`CHANGELOG.md`](CHANGELOG.md) under a new
+   heading `## X.Y.Z — YYYY-MM-DD`, and set `__version__` in `src/mandalathread/__init__.py`.
+2. Record any toolchain or PDK version change since the last release, and confirm the
+   nix-eda and ciel pins.
+3. Merge it through a pull request. The `release` workflow builds and tries the package there
+   and shows the release notes in its summary, but publishes nothing.
+4. Tag the merged commit:
+   `git switch main && git pull && git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
+5. The tag starts [`release.yml`](.github/workflows/release.yml): all tests, the build, PyPI, then
+   the GitHub release with both files. If a job fails for a
+   temporary reason, such as a network error, run it again.
+6. On a branch, set `__version__` to the next `X.Y.Z.dev0` and add an empty `## Unreleased`.
 
-## Before the next release
+For a **pre-release** use a version such as `X.Y.Za1` or `X.Y.Zrc1` and leave the changelog as it
+is: the release shows the `Unreleased` entries. `pip install` skips it once there is a full release.
 
+A pushed `v*` tag cannot be moved or deleted, and PyPI never accepts the same version twice. A
+mistake is fixed by the next version.
+
+PyPI accepts the upload because its *trusted publisher* for `mandalathread` names this repository,
+the workflow `release.yml` and the environment `pypi`. There is no password or token.
+
+## Before the first release
+
+- In the README, change the install command to `pip install "mandalathread[mcp]"`.
 - Try the action in a Tiny Tapeout project that fails, and put its commit in the examples.
 
 ## What is *not* part of a MandalaThread release

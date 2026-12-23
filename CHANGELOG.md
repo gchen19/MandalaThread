@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 ## Unreleased
 
 ### Added
+- A release workflow: a version tag publishes to PyPI and makes a GitHub release.
 - **`mandalathread diagnose <dir>`** explains a LibreLane run from its files alone: the step that
   stopped it or the checks that failed, what the tool said, and which change can work on the
   target (Tiny Tapeout, wafer.space or generic). Where the edit is a simple one it shows a diff of
