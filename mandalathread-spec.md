@@ -79,7 +79,7 @@ compatible "Classic" flow. **Target LibreLane, not the original OpenLane.** Real
 routes re-formed around ChipFoundry.io (SKY130 at SkyWater), IHP (SG13G2, open 130nm),
 and GF180MCU. Confirm current shuttle availability and PDK versions at build time.
 
-Engines (all libre, redistributable — matters for the CLA strategy):
+Engines (all libre, redistributable — matters for licensing):
 
 - Synthesis: **Yosys** (+ ABC)
 - Place & route: **OpenROAD**
@@ -104,7 +104,7 @@ Harness implementation:
 
 - **Python** (match LibreLane's supported version; verify against installed release).
 - MCP server (Python SDK), following the same conventions as SilkRoute/DriftPin.
-- License: **Apache 2.0 + CLA**. Add `LICENSE`, `CLA`, `GOVERNANCE.md`, and trademark
+- License: **Apache 2.0**, without a CLA (D-022). Add `LICENSE`, `GOVERNANCE.md`, and trademark
   usage policy before any external contributor.
 
 **Environment note (development is on Linux x86-64):** Primary development runs on a **Linux
@@ -326,7 +326,7 @@ one proven iterate loop = harness validated end to end.
   87.8→75.3%, escalates the setup gap), with congestion→clean convergence unit-tested.
   **Remaining:** run the TT gate on GitHub against a template-derived repo.
 - ◑ **M5 — Harden.** ✅ harness CI (`.github/workflows/ci.yml` runs pytest); ✅ governance
-  (`LICENSE`/`CLA`/`GOVERNANCE`/`TRADEMARKS`/`CODE_OF_CONDUCT`/`SECURITY`/`CONTRIBUTING`/`NOTICE`);
+  (`LICENSE`/`GOVERNANCE`/`TRADEMARKS`/`CODE_OF_CONDUCT`/`SECURITY`/`CONTRIBUTING`/`NOTICE`);
   ✅ reproducible release pinning (`RELEASING.md` + `CHANGELOG.md` + pyproject metadata).
   **Remaining:** the TT gate green on GitHub (shared with M4).
 

@@ -38,7 +38,7 @@ reproduced. The harness already captures these in each run's typed provenance
 3. Set `__version__` in `src/mandalathread/__init__.py`.
 4. Record any toolchain/PDK version changes since the last release (and confirm the
    nix-eda / ciel pins).
-5. Commit (`-s` for DCO sign-off) on a branch and merge it through a pull request; `main`
+5. Commit on a branch and merge it through a pull request; `main`
    takes no direct pushes.
 6. Tag the merged commit and push the tag: `git switch main && git pull`, then
    `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`. A pushed `v*` tag cannot be moved or deleted.

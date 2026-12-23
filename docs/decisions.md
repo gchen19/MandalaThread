@@ -532,6 +532,19 @@ LibreLane's own LVS report to say which net is open or shorted.
 
 ---
 
+## D-022 — No CLA and no DCO sign-off
+**Status:** Accepted (2026-12-22) · **Affects:** `CONTRIBUTING.md`, `GOVERNANCE.md`, `CLA.md` (removed)
+
+**Context.** The project asked for a signed CLA and a sign-off on every commit. Nothing checked
+either, most commits had no sign-off, and there has been no outside contributor yet.
+
+**Decision.** Neither is required, as in AnkusDrive. Section 5 of the Apache License 2.0 puts a
+contribution under the project's licence, and section 3 grants the patent licence.
+
+**Consequence.** Relicensing the project later would need the consent of its contributors.
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).

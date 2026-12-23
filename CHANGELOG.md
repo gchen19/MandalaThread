@@ -23,6 +23,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 - For an LVS failure, `diagnose` names the nets that are open or shorted.
 
 ### Removed
+- The CLA and the DCO sign-off. Contributions come in under Apache-2.0, per section 5 of the
+  licence (D-022).
 - The experimental analog helpers (`mandalathread.analog`) and `spikes/`. They are not part
   of this project any more (D-021).
 
