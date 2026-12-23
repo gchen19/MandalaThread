@@ -33,7 +33,7 @@ Issues = "https://github.com/gchen19/MandalaThread/issues"
 [project.optional-dependencies]
 # The MCP server surface (only needed to run `mandalathread-mcp`).
 # 2.0 removed mcp.server.fastmcp; before 1.19 tool errors reach the client as successes
-mcp = ["mcp>=1.19,<2"]
+mcp = ["mcp>=1.19,<3"]
 # Developer tooling. numpy backs the DSP golden-model co-sim gate (Arc O-3:
 # tests/test_cosim.py + designs/*/model.py); it is a test/design dependency, not
 # a runtime dependency of the mandalathread core.
