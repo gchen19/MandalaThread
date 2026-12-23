@@ -5,7 +5,7 @@ This is **not** a Tiny Tapeout target. It's a small synchronous block
 show the closed iterate loop hardening a design clean on a **third PDK**
 (**IHP SG13G2**, the open 130nm BiCMOS process) through the *same* recipes and
 config machinery that drive sky130 — no per-PDK code forks. SG13G2's strength is
-analog/RF (spec §7, D-011); here it is the **digital** LibreLane flow that gets
+analog/RF; here it is the **digital** LibreLane flow that gets
 validated.
 
 ## Run it
@@ -59,4 +59,4 @@ Inspect the PDK profiles and warnings without running the flow:
 
 - `designs/gf180_demo/` — the GF180MCU sibling demo (same machinery, D-009 fallback).
 - `docs/multi-pdk-validation.md` — the live-validation runbook (Arc 2).
-- `docs/decisions.md` D-010 (PDK-as-data + validation), D-011 (analog/RF posture).
+- `docs/decisions.md` D-010 (PDK-as-data + validation).

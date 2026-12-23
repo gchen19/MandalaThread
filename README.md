@@ -142,7 +142,6 @@ Not covered: OpenLane 1, ORFS, and commercial tools.
 - [Decisions](docs/decisions.md) and [changelog](CHANGELOG.md)
 - [Setting up LibreLane](docs/m0-setup.md) for `harden` and `iterate`
 - [`designs/`](designs/): example designs, from a PWM tile to a RISC-V core
-- [`docs/mixed-signal-analog-rf.md`](docs/mixed-signal-analog-rf.md): the experimental analog helpers
 
 ## Contributing
 

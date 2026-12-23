@@ -637,10 +637,34 @@ def _disconnected(ctx: Context, gate: GateResult) -> list[Fix]:
 
 @for_check("Checker.LVS")
 def _lvs(ctx: Context, gate: GateResult) -> list[Fix]:
+    lvs = ctx.evidence.lvs
+    if lvs and lvs.bad_nets and lvs.layout_nets != lvs.netlist_nets:
+        extra = (lvs.layout_nets or 0) - (lvs.netlist_nets or 0)
+        nets = ", ".join(lvs.bad_nets[:5]) + (", ..." if len(lvs.bad_nets) > 5 else "")
+        count = f"{abs(extra)} net{'s' if abs(extra) > 1 else ''}"
+        why = (f"The layout has {count} more than the netlist, so a connection is open."
+               if extra > 0 else
+               f"The layout has {count} fewer than the netlist, so wires touch that should "
+               "not.")
+        return [Fix(
+            "open_in_layout" if extra > 0 else "short_in_layout",
+            f"Look at {nets} in the layout: "
+            + ("it is in pieces." if extra > 0 else "it is joined to another net."),
+            why + " Pins that Netgen lists as mismatched often only follow from this. If the "
+            "net belongs to a macro, compare the macro's pins and power connections first.",
+            INSPECT)]
+    if lvs and lvs.cells:
+        cells = "; ".join(f"{c}: {a} in the layout, {b} in the netlist"
+                          for c, (a, b) in list(lvs.cells.items())[:5])
+        return [Fix(
+            "cells_differ", "Find out why the layout and the netlist hold different cells.",
+            cells + ". The layout comes from the GDS files and the netlist from the flow, so "
+            "for a macro check that its GDS, LEF and netlist are the same version.", INSPECT)]
     return [Fix(
         "read_lvs_report", "Read the end of the Netgen LVS report first.",
-        "Mismatched pin names mean two nets are shorted or swapped in the layout. "
-        "Missing nets usually mean unconnected macro power pins.", INSPECT)]
+        "It names the nets that differ. Mismatched pins can mean that two nets are swapped, "
+        "but often follow from one bad net elsewhere. Missing power nets usually mean "
+        "unconnected macro power pins.", INSPECT)]
 
 
 @for_check("Checker.IllegalOverlap", "Checker.XOR")
