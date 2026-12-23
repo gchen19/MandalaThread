@@ -274,6 +274,7 @@ def parse_failure_message(message: str, *, test: str = "") -> TestFailure:
     signal, expected/got) and always keeps the raw ``message``.
     """
     tf = TestFailure(test=test, message=message.strip())
+    message = message[:2000]  # the patterns take very long on a very long message
 
     m = _RE_CYCLE.search(message)
     if m:

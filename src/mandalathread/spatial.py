@@ -87,7 +87,7 @@ def _read(text_or_path: str | Path) -> str:
 
 # A magic DRC report coordinate line, e.g. " 12.500um 30.000um 12.690um 30.200um".
 _MAGIC_COORD = re.compile(
-    r"^\s*(-?\d+\.?\d*)um\s+(-?\d+\.?\d*)um\s+(-?\d+\.?\d*)um\s+(-?\d+\.?\d*)um\s*$"
+    r"^\s*(-?\d+(?:\.\d*)?)um\s+(-?\d+(?:\.\d*)?)um\s+(-?\d+(?:\.\d*)?)um\s+(-?\d+(?:\.\d*)?)um\s*$"
 )
 _MAGIC_RULE = re.compile(r"^-{5,}\s*$")  # the dashed separator framing each rule
 

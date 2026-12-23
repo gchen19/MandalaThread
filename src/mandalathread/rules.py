@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from . import targets as tg
+from .edits import read_source
 from .evidence import Evidence, ToolError
 from .gates import FAIL, WAIVED, GateResult, by_corner, evaluate, is_number
 from .runstate import RunState
@@ -167,10 +168,10 @@ def read_clock_hz(target: tg.Target) -> Optional[float]:
     if target.key != tg.TINYTAPEOUT or target.repo_root is None:
         return None
     try:
-        text = (Path(target.repo_root) / "info.yaml").read_text(encoding="utf-8")
+        text = read_source(Path(target.repo_root) / "info.yaml")
     except (OSError, UnicodeDecodeError):
         return None
-    m = re.search(r"^\s*clock_hz:\s*[\"']?([\d_.eE+]+)", text, re.M)
+    m = re.search(r"^[ \t]*clock_hz:\s*[\"']?([\d_.eE+]+)", text, re.M)
     try:
         hz = float(m.group(1).replace("_", "")) if m else 0.0
     except ValueError:

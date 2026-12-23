@@ -47,7 +47,7 @@ _PATH_TYPE_RE = re.compile(r"^Path Type:\s+(\S+)\s*$")
 # A path-detail "driver" line: leading fanout int, then numeric cols, an edge
 # arrow (^/v), then "<instance>/<pin> (<libcell>)". We want the instance name.
 _CELL_RE = re.compile(
-    r"^\s+\d+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\^v]\s+(\S+?)/\S+\s+\(\S+\)\s*$"
+    r"^\s+\d+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\^v]\s+(\S+)\s+\(\S+\)\s*$"
 )
 # The block-closing slack line: "<value>   slack (MET|VIOLATED)".
 _SLACK_RE = re.compile(r"^\s*(-?[\d.]+)\s+slack\s+\((MET|VIOLATED)\)\s*$")
@@ -111,8 +111,9 @@ def parse_paths(text: str) -> list[TimingPath]:
             cur_type = m.group(1)
             continue
         m = _CELL_RE.match(line)
-        if m:
-            inst = m.group(1)
+        cut = m.group(1).find("/", 1) if m else -1
+        if m and 0 < cut < len(m.group(1)) - 1:
+            inst = m.group(1)[:cut]
             # Skip clock-tree buffers/leaves: they are not the data path's logic.
             if not (inst.startswith("clkbuf") or inst.startswith("clknet")):
                 if inst not in cur_cells:

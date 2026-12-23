@@ -71,6 +71,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
   (PicoRV32, SERV, FreeRTOS Kernel) and their licences.
 
 ### Fixed
+- **A resumed run that stopped is no longer called clean.** LibreLane leaves the old `final/` in
+  the directory, and `report` and `classify` took it for the result. A run that LibreLane
+  itself failed is now never `clean`.
+- **Security: `report` could overwrite any file of the user.** It wrote through a link named
+  `report.md` or `render.png` in somebody else's run. It now replaces the link. It also no
+  longer copies a linked picture from outside the run, and escapes text from the run.
+- **Security: the GitHub action reads only the project.** With `repo:` set, a link could show a
+  file next to the project, and in any case a file in `.git`.
+- Yosys reads designs with DPI switched off, so Verilog cannot call C library functions.
+- Web addresses in log text are not links in the job summary, and control characters in the
+  PDK or version do not reach the terminal.
+- Crafted netlists, reports, logs and config files no longer block a command for minutes.
+- `lint` says "not checked" for the log of a Verilator that crashed.
 - A check that fails at the end of the flow is no longer reported as an abort.
 - A time limit now stops every tool that LibreLane started, also one that ignores the first signal.
 - `diagnose`, `classify`, the report card and the loop agree on antenna violations: a run that has

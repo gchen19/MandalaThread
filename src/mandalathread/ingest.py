@@ -51,7 +51,7 @@ def find_latest_run(design_or_runs_dir: str | Path) -> Path:
 def load_metrics(run_dir: str | Path) -> dict[str, Any]:
     """Load the aggregated ``final/metrics.json`` from a run directory."""
     path = Path(run_dir) / "final" / "metrics.json"
-    if not path.exists():
+    if not path.exists() or runstate.inspect_run(run_dir).status == runstate.ABORTED:
         raise FileNotFoundError(f"{run_dir} has no final metrics: the run stopped early, or "
                                 "this is not a run. `mandalathread diagnose` says why.")
     return _load_object(path)
@@ -416,9 +416,9 @@ def run_metrics(run_dir: str | Path) -> RunMetrics:
     """Typed metrics of a run, also of one that stopped early: then they are what the
     last finished step handed on. Raises ValueError if no step reported any."""
     run_dir = Path(run_dir)
-    if (run_dir / "final" / "metrics.json").exists():
-        return ingest_run(run_dir)
     state = runstate.inspect_run(run_dir)
+    if state.has_final:
+        return ingest_run(run_dir)
     m = state.metrics()
     if not m:
         raise ValueError(f"{run_dir.name} has no metrics: it stopped before a step reported "

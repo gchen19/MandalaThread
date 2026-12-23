@@ -39,11 +39,14 @@ Security tab) instead of email.
   against a confused agent. It is not a sandbox: a config inside the root can name Verilog
   files outside it, a run directory can contain links that lead out, and the PDK is read from
   wherever it is installed.
+- **Looking at a design.** `inspect`, `lint`, `cdc`, `lec` and the MCP tools that draw a design
+  run your Yosys on its Verilog, with calls into C functions (DPI) switched off. Yosys is not
+  a sandbox either: look at a design from someone you do not trust in a container.
 - **OpenROAD handoff.** The script from `handoff` loads the run's SDC file, which OpenROAD
   executes as Tcl. Do not load a run from someone you do not trust.
 - **CI action.** `action.yml` runs on logs and project files that a pull request can control.
   It uses the standard library only, needs no token, refuses links that lead out of the
-  project, and escapes what it quotes. Its `headline` and `first-fix` outputs still quote
+  project and everything under `.git`, and escapes what it quotes. Its `headline` and `first-fix` outputs still quote
   logs: pass them to a script through `env:`, never as `${{ }}` inside `run:`. A way to make
   it issue workflow commands or leak a file is in scope.
 - **Out of scope.** Vulnerabilities in the underlying engines (Yosys, OpenROAD,

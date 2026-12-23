@@ -164,7 +164,7 @@ def _check_sources(src: Path, project: dict[str, Any]
     try:
         with tempfile.TemporaryDirectory(prefix="mandalathread-tt-") as d:
             out = Path(d) / "ports.json"
-            _yosys.run(["read_verilog -lib -sv "
+            _yosys.run(["read_verilog -lib -sv -nodpi "
                         + " ".join(_yosys.quote(src / n) for n in names),
                         f"hierarchy -top {top}", "proc",
                         f"write_json {_yosys.quote(out)}"], timeout=120)

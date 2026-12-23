@@ -332,6 +332,59 @@ def test_links_out_of_the_project_are_not_read(ws, act, tmp_path):
     assert "TOPSECRET" not in seen and "not read: a link" in r.summary
 
 
+def leaks(r: Result) -> bool:
+    healthy(r)
+    return "TOPSECRET" in r.stdout + r.summary + json.dumps(r.outputs) + json.dumps(r.json)
+
+
+def link_logs(run: Path, target: Path) -> None:
+    for log in list(run.glob("*-*/*.log")):
+        log.unlink()
+        log.symlink_to(target)
+
+
+def test_only_the_project_is_read_not_its_neighbours(ws, act):
+    (ws / "private").mkdir()
+    (ws / "private" / "s.log").write_text("[ERROR GPL-0001] TOPSECRET\n")
+    run = unpack("placement_abort", ws / "pr" / "runs" / "a")
+    link_logs(run, ws / "private" / "s.log")
+    assert not leaks(act(repo="pr"))
+
+
+def test_the_git_directory_is_not_read(ws, act):
+    run = tt_run(ws)
+    (ws / ".git").mkdir()
+    (ws / ".git" / "config").write_text("[ERROR GPL-0001] TOPSECRET\n")
+    link_logs(run, ws / ".git" / "config")
+    assert not leaks(act())
+
+
+def test_a_project_that_is_a_link_out_is_not_read(ws, act, tmp_path):
+    run = unpack("placement_abort", tmp_path / "other" / "runs" / "a")
+    for log in run.glob("*-*/*.log"):
+        log.write_text("[ERROR GPL-0001] TOPSECRET\n")
+    (ws / "pr").mkdir()
+    (ws / "pr" / "chip").symlink_to(tmp_path / "other")
+    assert not leaks(act(repo="pr/chip"))
+
+
+@pytest.mark.parametrize("inside", [False, True])
+def test_the_project_around_a_run_elsewhere_is_confined(ws, act, tmp_path, inside):
+    art = (ws if inside else tmp_path) / "art"
+    unpack("placement_abort", art / "runs" / "a")
+    (tmp_path / "secret").write_text("A: 1\nTOPSECRET: 2\n")
+    (art / "config.yaml").symlink_to(tmp_path / "secret")
+    (ws / "pr").mkdir()
+    assert not leaks(act(repo="pr", run_dir=str(art / "runs" / "a")))
+
+
+def test_a_named_run_may_be_a_link(ws, act, tmp_path):
+    unpack("placement_abort", tmp_path / "store" / "x")
+    (tmp_path / "art" / "runs").mkdir(parents=True)
+    (tmp_path / "art" / "runs" / "latest").symlink_to(tmp_path / "store" / "x")
+    assert act(run_dir=str(tmp_path / "art/runs/latest")).outputs["status"] == "aborted"
+
+
 def test_a_run_that_is_itself_a_link_out(ws, act, tmp_path):
     unpack("placement_abort", tmp_path / "other" / "runs" / "wokwi")
     (ws / "runs").symlink_to(tmp_path / "other" / "runs")

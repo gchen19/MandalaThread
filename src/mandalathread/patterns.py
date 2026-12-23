@@ -72,7 +72,13 @@ def match_recipes(metrics: RunMetrics) -> list[Fix]:
 
 def signoff_verdict(metrics: RunMetrics) -> str:
     """``clean`` / ``violations`` / ``incomplete``; the same answer as ``diagnose``."""
-    return gates.verdict(run_context(metrics).gates)
+    results = run_context(metrics).gates
+    run_dir = metrics.provenance.run_dir
+    if metrics.raw and run_dir:
+        from .diagnose import run_verdict
+
+        return run_verdict(runstate.inspect_run(run_dir), results)
+    return gates.verdict(results)
 
 
 def failed_checks(metrics: RunMetrics) -> list[str]:
