@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
-    <img src="docs/brand/logo.svg" alt="MandalaThread" width="480">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gchen19/MandalaThread/main/docs/brand/logo-dark.svg">
+    <img src="https://raw.githubusercontent.com/gchen19/MandalaThread/main/docs/brand/logo.svg" alt="MandalaThread" width="480">
   </picture>
 </h1>
 
@@ -43,8 +43,8 @@ One step after your hardening step. It never changes the result of the job.
         uses: gchen19/MandalaThread@<commit-sha>
 ```
 
-Whole files to copy from: [Tiny Tapeout](ci/examples/tinytapeout.yml),
-[wafer.space](ci/examples/wafer-space.yml).
+Whole files to copy from: [Tiny Tapeout](https://github.com/gchen19/MandalaThread/blob/main/ci/examples/tinytapeout.yml),
+[wafer.space](https://github.com/gchen19/MandalaThread/blob/main/ci/examples/wafer-space.yml).
 
 The answer appears in the job summary and as an annotation on the job. The action
 uses the runner's Python, needs no token and sends nothing anywhere. If LibreLane never
@@ -73,10 +73,10 @@ Leave out `[mcp]` if you do not need the MCP server. Python 3.10 or newer, Linux
 
 `<dir>` can be a run, a design or a project directory; the newest run in it is used.
 
-[![Block diagram of a RISC-V core, drawn by `mandalathread inspect`](docs/examples/rv32_core.svg)](docs/examples/README.md)
+[![Block diagram of a RISC-V core, drawn by `mandalathread inspect`](https://raw.githubusercontent.com/gchen19/MandalaThread/main/docs/examples/rv32_core.svg)](https://github.com/gchen19/MandalaThread/blob/main/docs/examples/README.md)
 
 `inspect` reads the RTL with Yosys if it is installed, or else the netlist in the run
-([examples](docs/examples/README.md)). LibreLane flattens the design, so for many cells of a
+([examples](https://github.com/gchen19/MandalaThread/blob/main/docs/examples/README.md)). LibreLane flattens the design, so for many cells of a
 timing path the block is only a guess or unknown; `path` says which.
 
 ## Use it alongside
@@ -119,7 +119,7 @@ open the databases that LibreLane wrote. If a matching `openroad` is on your `PA
 
 Every path you pass must be inside `MANDALATHREAD_ROOT`, except `pdk_root`. The `start_` tools need `librelane`
 on the `PATH` or `LIBRELANE_REPO`, and `PDK_ROOT` if the PDK is not in `~/.ciel`. See
-[SECURITY.md](SECURITY.md) for what the limits do and do not protect.
+[SECURITY.md](https://github.com/gchen19/MandalaThread/blob/main/SECURITY.md) for what the limits do and do not protect.
 
 ## What to trust
 
@@ -143,14 +143,14 @@ Not covered: OpenLane 1, ORFS, and commercial tools.
 
 ## Documentation
 
-- [How it works](docs/architecture.md): modules, how a run is judged, how to add a rule
-- [Decisions](docs/decisions.md) and [changelog](CHANGELOG.md)
-- [Setting up LibreLane](docs/m0-setup.md) for `harden` and `iterate`
-- [`designs/`](designs/): example designs, from a PWM tile to a RISC-V core
+- [How it works](https://github.com/gchen19/MandalaThread/blob/main/docs/architecture.md): modules, how a run is judged, how to add a rule
+- [Decisions](https://github.com/gchen19/MandalaThread/blob/main/docs/decisions.md) and [changelog](https://github.com/gchen19/MandalaThread/blob/main/CHANGELOG.md)
+- [Setting up LibreLane](https://github.com/gchen19/MandalaThread/blob/main/docs/m0-setup.md) for `harden` and `iterate`
+- [`designs/`](https://github.com/gchen19/MandalaThread/tree/main/designs): example designs, from a PWM tile to a RISC-V core
 
 ## Contributing
 
 A failed run that MandalaThread explains badly is the most useful thing you can send: open an
-issue with the `diagnose --format json` output. See [CONTRIBUTING.md](CONTRIBUTING.md).
+issue with the `diagnose --format json` output. See [CONTRIBUTING.md](https://github.com/gchen19/MandalaThread/blob/main/CONTRIBUTING.md).
 
-Apache-2.0. See [NOTICE](NOTICE) for third-party designs under `designs/`.
+Apache-2.0. See [NOTICE](https://github.com/gchen19/MandalaThread/blob/main/NOTICE) for third-party designs under `designs/`.
