@@ -17,3 +17,6 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: mcp  # 2.0 renamed what mcp_server.py is built on: a change of its own
+        update-types: ["version-update:semver-major"]
