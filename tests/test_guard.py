@@ -42,3 +42,14 @@ def test_lvs_pass_to_fail_detected():
 def test_area_increase_is_not_guarded():
     # Lowering util to fix congestion deliberately grows area — not a regression.
     assert check_regression(_m(area=1000.0), _m(area=5000.0)) == []
+
+
+def test_losing_positive_margin_is_not_a_regression():
+    assert check_regression(_m(wns=3.0), _m(wns=1.0)) == []
+
+
+def test_new_hold_violation_is_a_regression():
+    def run(hold):
+        return RunMetrics(raw={"timing__hold__ws": hold, "timing__setup__ws": 1.0})
+
+    assert check_regression(run(0.1), run(-0.2)) == ["hold slack +0.100 → -0.200 ns"]

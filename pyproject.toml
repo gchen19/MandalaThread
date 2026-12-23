@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mandalathread"
-version = "0.2.0"
-description = "Agent/MCP harness for the open digital ASIC flow (LibreLane/OpenROAD)"
+dynamic = ["version"]
+description = "The run doctor for LibreLane: why a chip hardening run failed, and what can fix it"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 authors = [{ name = "George C" }]
-keywords = ["asic", "eda", "librelane", "openroad", "mcp", "rtl-to-gdsii", "sky130"]
+keywords = ["asic", "eda", "librelane", "tiny-tapeout", "openroad", "mcp", "rtl-to-gdsii"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: Apache Software License",
@@ -32,7 +32,8 @@ Issues = "https://github.com/gchen19/MandalaThread/issues"
 
 [project.optional-dependencies]
 # The MCP server surface (only needed to run `mandalathread-mcp`).
-mcp = ["mcp>=1.0,<2"]  # mcp 2.0 removed mcp.server.fastmcp, which mcp_server.py imports
+# 2.0 removed mcp.server.fastmcp; before 1.19 tool errors reach the client as successes
+mcp = ["mcp>=1.19,<2"]
 # Developer tooling. numpy backs the DSP golden-model co-sim gate (Arc O-3:
 # tests/test_cosim.py + designs/*/model.py); it is a test/design dependency, not
 # a runtime dependency of the mandalathread core.
@@ -44,6 +45,9 @@ mandalathread-mcp = "mandalathread.mcp_server:main"
 
 [tool.setuptools]
 license-files = ["LICENSE", "NOTICE"]
+
+[tool.setuptools.dynamic]
+version = { attr = "mandalathread.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

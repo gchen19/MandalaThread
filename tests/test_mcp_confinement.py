@@ -1,124 +1,97 @@
-"""Workspace confinement and the gate allowlist of mandalathread-mcp.
+"""The MCP tools work inside one directory tree and nowhere else."""
 
-Only main() turns these on, so each test sets them and monkeypatch restores
-them; every other test calls the server unconfined.
-"""
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
-import anyio
 import pytest
+from captured_runs import unpack
 
-from mandalathread import mcp_server as m
+from mandalathread.mcp_server import Problem, Workspace
 
 
 @pytest.fixture
-def confined(tmp_path, monkeypatch):
+def ws(tmp_path):
     root = tmp_path / "ws"
     root.mkdir()
-    monkeypatch.chdir(root)
-    monkeypatch.setattr(m, "WORKSPACE_ROOT", root.resolve())
-    monkeypatch.setattr(m, "GATE_REPOS", frozenset({"me/my-tt-tile"}))
-    return root
+    return Workspace(root)
 
 
-class TestConfigure:
-    def test_defaults_to_cwd_and_no_repos(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        monkeypatch.setattr(m, "WORKSPACE_ROOT", None)
-        monkeypatch.setattr(m, "GATE_REPOS", None)
-        m.configure({})
-        assert m.WORKSPACE_ROOT == tmp_path.resolve()
-        assert m.GATE_REPOS == frozenset()
-
-    def test_env(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(m, "WORKSPACE_ROOT", None)
-        monkeypatch.setattr(m, "GATE_REPOS", None)
-        m.configure({"MANDALATHREAD_ROOT": str(tmp_path),
-                     "MANDALATHREAD_GATE_REPOS": "Me/A, me/b ,"})
-        assert m.WORKSPACE_ROOT == tmp_path.resolve()
-        assert m.GATE_REPOS == frozenset({"me/a", "me/b"})
-
-    def test_star_disables_paths(self, monkeypatch):
-        monkeypatch.setattr(m, "WORKSPACE_ROOT", None)
-        m.configure({"MANDALATHREAD_ROOT": "*"})
-        assert m.WORKSPACE_ROOT is None
+def test_root_comes_from_the_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("MANDALATHREAD_ROOT", str(tmp_path))
+    assert Workspace.from_env().root == tmp_path.resolve()
+    monkeypatch.delenv("MANDALATHREAD_ROOT")
+    monkeypatch.chdir(tmp_path)
+    assert Workspace.from_env().root == tmp_path.resolve()
 
 
-class TestPaths:
-    def test_unconfined_by_default(self):
-        assert m.WORKSPACE_ROOT is None
-        m.check_inside_workspace({"run_dir": "/etc"})
-
-    def test_inside_passes(self, confined):
-        m.check_inside_workspace({"run_dir": "runs/x", "out_dir": str(confined / "o")})
-
-    @pytest.mark.parametrize("value", ["/etc", "../up", "~/.ssh"])
-    def test_outside_refused(self, confined, value):
-        with pytest.raises(m.OutsideWorkspace, match="outside the workspace"):
-            m.check_inside_workspace({"run_dir": value})
-
-    @pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
-    def test_symlink_escape_refused(self, confined, tmp_path):
-        (confined / "link").symlink_to(tmp_path)
-        with pytest.raises(m.OutsideWorkspace):
-            m.check_inside_workspace({"config": "link/config.json"})
-
-    def test_toolchain_paths_not_checked(self, confined):
-        m.check_inside_workspace({"librelane_repo": "/opt/librelane",
-                                  "pdk_root": "/opt/pdk"})
-
-    def test_resource_path_checked(self, confined):
-        with pytest.raises(m.OutsideWorkspace):
-            m._resource_path("%2Fetc%2Fpasswd")
-        assert m._resource_path("runs%2Fx").as_posix() == "runs/x"
+def test_relative_paths_start_at_the_root_not_at_the_cwd(ws, tmp_path, monkeypatch):
+    (ws.root / "design").mkdir()
+    monkeypatch.chdir(tmp_path)
+    assert ws.path("design") == ws.root / "design"
+    assert ws.path(ws.root / "design") == ws.root / "design"
 
 
-class TestGate:
-    def test_listed_repo_allowed(self, confined):
-        assert m.gate_trigger_refusal("Me/My-TT-Tile", "gds.yaml", "main") is None
-
-    def test_unlisted_repo_refused(self, confined):
-        r = m.gate_trigger_refusal("someone/else", "gds.yaml", "main")
-        assert r["ok"] is False and "MANDALATHREAD_GATE_REPOS" in r["error"]
-
-    def test_served_with_no_list_refuses_all(self, confined, monkeypatch):
-        monkeypatch.setattr(m, "GATE_REPOS", frozenset())
-        assert "allowed: none" in m.gate_trigger_refusal("me/my-tt-tile", "gds.yaml", "main")["error"]
-
-    @pytest.mark.parametrize("repo,wf,ref", [
-        ("--help", "gds.yaml", "main"),
-        ("me/my-tt-tile", "--ref=x", "main"),
-        ("me/my-tt-tile", "gds.yaml", "-x"),
-        ("me/my-tt-tile; rm", "gds.yaml", "main"),
-        ("me/my-tt-tile", "gds.yaml", "main branch"),
-    ])
-    def test_malformed_args_refused(self, confined, repo, wf, ref):
-        assert m.gate_trigger_refusal(repo, wf, ref)["ok"] is False
+@pytest.mark.parametrize("value", ["/etc", "..", "design/../../x", "~"])
+def test_outside_is_refused(ws, value):
+    with pytest.raises(Problem, match="outside the workspace"):
+        ws.path(value)
 
 
-class TestServedTools:
-    """The check runs inside the registered tools, not only in the helpers."""
+def test_symlinks_do_not_lead_out(ws, tmp_path):
+    outside = unpack("clean", tmp_path / "elsewhere" / "RUN_1")
+    (ws.root / "link").symlink_to(outside)
+    with pytest.raises(Problem, match="outside the workspace"):
+        ws.path("link")
+    # nor through a run that is found by looking around
+    (ws.root / "runs").mkdir()
+    (ws.root / "runs" / "RUN_1").symlink_to(outside)
+    with pytest.raises(Problem, match="outside the workspace"):
+        ws.run(".")
 
-    def test_tool_refuses_outside_path(self, confined):
-        pytest.importorskip("mcp")
-        server = m.build_server()
-        with pytest.raises(Exception, match="outside the workspace"):
-            anyio.run(lambda: server.call_tool("get_metrics", {"run_dir": "/etc"}))
 
-    def test_trigger_refuses_unlisted_repo_without_running_gh(self, confined, monkeypatch):
-        pytest.importorskip("mcp")
-        called = []
-        monkeypatch.setattr(m, "_run_gh", lambda argv, **k: called.append(argv) or {"ok": True})
-        server = m.build_server()
-        out = anyio.run(lambda: server.call_tool(
-            "tt_gate_trigger", {"repo": "someone/else"}))
-        assert called == []
-        assert "MANDALATHREAD_GATE_REPOS" in str(out)
+@pytest.mark.parametrize("root", ["/", "HOME", "PARENT"])
+def test_a_root_that_is_too_wide_answers_nothing(root, tmp_path, monkeypatch):
+    home = tmp_path / "home" / "me"
+    home.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    ws = Workspace({"HOME": home, "PARENT": home.parent}.get(root, root))
+    with pytest.raises(Problem, match="MANDALATHREAD_ROOT"):
+        ws.path(home / "design")
+    (home / "design").mkdir()
+    assert Workspace(home / "design").path(".") == home / "design"
 
-    def test_schema_keeps_parameters(self):
-        pytest.importorskip("mcp")
-        server = m.build_server()
-        tools = {t.name: t for t in anyio.run(server.list_tools)}
-        assert "run_dir" in tools["get_metrics"].inputSchema["properties"]
+
+def test_missing_things_are_named(ws):
+    with pytest.raises(Problem, match="There is no nope"):
+        ws.path("nope")
+    with pytest.raises(Problem, match="no LibreLane run"):
+        ws.run(".")
+
+
+def test_reading_a_run_writes_nothing(ws, tmp_path, monkeypatch):
+    """Not even an empty cache directory: the home directory may be read-only."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    run = unpack("clean", ws.root / "runs" / "R")
+    assert ws.run("runs/R") == run
+    assert not (tmp_path / "cache").exists()
+
+
+def test_runs_are_found_in_a_project_with_many_designs(ws):
+    for i, name in enumerate(("a", "b")):
+        run = unpack("placement_abort", ws.root / "designs" / name / "runs" / "RUN_1")
+        os.utime(run / "flow.log", (i, i))
+    unpack("placement_abort", ws.root / ".hidden" / "runs" / "RUN_1")
+
+    def found():
+        return [str(p.relative_to(ws.root)) for p in ws.all_runs(ws.root)]
+
+    assert found() == ["designs/b/runs/RUN_1", "designs/a/runs/RUN_1"]
+    # a run at the top does not hide those further down
+    os.utime(unpack("placement_abort", ws.root / "runs" / "R") / "flow.log", (9, 9))
+    assert found() == ["runs/R", "designs/b/runs/RUN_1", "designs/a/runs/RUN_1"]
+    # and one link that leads out does not hide the rest
+    (ws.root / "runs" / "out").symlink_to(
+        unpack("clean", ws.root.parent / "elsewhere"))
+    assert len(found()) == 3

@@ -1,20 +1,4 @@
-"""Observability arc O-5 — spatial congestion / DRC localization gate.
-
-The (clean, mutant) oracle for the two O-5 surfaces, run entirely over committed
-fixtures (no EDA tool at pytest time — CI runs plain ``pytest -q``):
-
-* **Congestion** — the parser is validated against the *real* GRT-0096 report
-  format committed in Arc O-0 (``tests/fixtures/signoff/*/congestion.rpt``, all
-  clean) plus the ``congestion_demo`` reports captured in-session under
-  ``tests/fixtures/congestion/``. Clean twin → zero hotspots; mutant → ranked
-  hotspots whose top region is a dense local-routing layer (met1/met2), the
-  spatial signature of the dense MAC array.
-* **DRC** — fully synthetic magic ``drc.magic.rpt`` fixtures: a clustered mutant
-  (N same-rule violations in one region) → one dominant ``(rule, region, count)``
-  cluster; a clean report → zero clusters.
-
-Localization is asserted, not just "something fired" (Gate philosophy).
-"""
+"""Congestion and DRC locations, read from committed reports."""
 
 from pathlib import Path
 
@@ -23,7 +7,7 @@ import pytest
 from mandalathread.models import Violation
 from mandalathread.spatial import (
     cluster_violations,
-    congestion_total_overflow,
+    drc_violations_from_run,
     parse_congestion_report,
     parse_magic_drc_report,
 )
@@ -39,7 +23,7 @@ SIGNOFF = FIX / "signoff"
 # --------------------------------------------------------------------------
 @pytest.mark.parametrize("design", sorted(p.parent.name for p in SIGNOFF.glob("*/congestion.rpt")))
 def test_committed_signoff_reports_parse_and_are_clean(design):
-    """Every Arc O-0 committed congestion report is the real format and is clean.
+    """Every committed congestion report is the real format and is clean.
 
     These reports are the format ground truth; all are zero-overflow signed-off
     runs, so the parser must read them without error and find no hotspots (no
@@ -47,8 +31,6 @@ def test_committed_signoff_reports_parse_and_are_clean(design):
     rpt = SIGNOFF / design / "congestion.rpt"
     hotspots = parse_congestion_report(rpt)
     assert hotspots == [], f"{design} is a clean run but reported hotspots"
-    # The Total footer row is parseable and zero (and never itself a hotspot).
-    assert congestion_total_overflow(rpt) == 0
     assert all(h.region.lower() != "total" for h in hotspots)
 
 
@@ -56,7 +38,6 @@ def test_congestion_clean_twin_zero_hotspots():
     """Clean twin: congestion_demo at a routable utilisation → zero hotspots."""
     hotspots = parse_congestion_report(CONG / "congestion_demo_clean.rpt")
     assert hotspots == []
-    assert congestion_total_overflow(CONG / "congestion_demo_clean.rpt") == 0
 
 
 def test_congestion_mutant_ranks_dense_local_layer_top():
@@ -74,8 +55,6 @@ def test_congestion_mutant_ranks_dense_local_layer_top():
     assert hotspots[0].overflow > 0
     # The Total row is never surfaced as a hotspot.
     assert all(h.region.lower() != "total" for h in hotspots)
-    # Total overflow agrees with the sum across surfaced layers (footer >= layers).
-    assert congestion_total_overflow(rpt) and congestion_total_overflow(rpt) > 0
 
 
 def test_congestion_threshold_suppresses_subthreshold_overflow():
@@ -98,7 +77,7 @@ def test_congestion_min_overflow_is_inclusive_lower_bound():
 
 
 # --------------------------------------------------------------------------
-# DRC: fully synthetic magic report fixtures (sandbox-only)
+# DRC: hand-written reports in Magic's format
 # --------------------------------------------------------------------------
 def test_drc_clean_report_yields_zero_clusters():
     """Clean twin: a magic report with COUNT 0 → no violations, no clusters."""
@@ -122,7 +101,7 @@ def test_drc_mutant_clusters_by_rule_and_region():
     top = clusters[0]
     assert "Metal1" in top.rule and "met1.2" in top.rule
     assert top.count == 6
-    assert top.region == "NW"  # the six met1 hits cluster in one coarse region
+    assert top.region == "x 5.19 to 6.57, y 91.8 to 94.3 um"
     assert top.source == "magic"
     second = clusters[1]
     assert "Metal2" in second.rule
@@ -176,6 +155,24 @@ def test_drc_cluster_non_coordinate_location_uses_raw_token():
     assert regions == {"net_foo": 2, "net_bar": 1}
 
 
+def test_numbers_in_a_net_name_are_not_coordinates():
+    (c,) = cluster_violations([Violation(kind="drc", rule="r", location="u12.data[3]")])
+    assert c.region == "u12.data[3]"
+
+
+def test_drc_violations_come_from_the_last_drc_step(tmp_path):
+    assert drc_violations_from_run(tmp_path) == []
+    for step, report in (("64-magic-drc", "clustered"), ("9-magic-drc", "clean")):
+        d = tmp_path / step / "reports"
+        d.mkdir(parents=True)
+        (d / "drc.magic.rpt").write_text((DRC / f"{report}.magic.rpt").read_text())
+    found = drc_violations_from_run(tmp_path)
+    assert len(found) == 8 and found[0].location == "(5.19, 92.4)"
+    (tmp_path / "101-magic-drc" / "reports").mkdir(parents=True)
+    (tmp_path / "101-magic-drc/reports/drc.magic.rpt").write_text("d\n[INFO] COUNT: 0\n")
+    assert drc_violations_from_run(tmp_path) == []
+
+
 # --------------------------------------------------------------------------
 # Integration: report card + explain prompt surface the localization
 # --------------------------------------------------------------------------
@@ -190,7 +187,7 @@ def test_report_section_renders_clusters_and_is_silent_when_clean():
     rm = RunMetrics(signoff=Signoff(violations=viols))
     section = _congestion_section(rm)
     assert "Spatial localization" in section
-    assert "met1.2" in section and "NW" in section
+    assert "met1.2" in section and "y 91.8 to 94.3 um" in section
     assert "DRC clusters" in section
 
 
@@ -233,31 +230,11 @@ def test_explain_prompt_includes_clusters(tmp_path):
     finally:
         m.ingest.ingest_run = orig
     assert "DRC clusters" in text
-    assert "NW" in text
+    assert "y 91.8 to 94.3 um" in text
     assert "Routing-congestion hotspots" in text
-    assert overlay["drc_clusters"][0]["region"] == "NW"
+    assert overlay["drc_clusters"][0]["region"] == "x 5.19 to 6.57, y 91.8 to 94.3 um"
     assert overlay["congestion_hotspots"][0]["region"] in {"met1", "met2"}
 
 
-# --------------------------------------------------------------------------
-# Recipe sub-gate: the hotspot-aware recipe fires on real overflow only
-# --------------------------------------------------------------------------
-def test_hotspot_recipe_fires_on_overflow_not_on_clean():
-    from mandalathread.models import Provenance, Routing, RunMetrics
-    from mandalathread.patterns import RECIPES
-
-    by_name = {r.name: r for r in RECIPES}
-    recipe = by_name["congestion_hotspot_relief"]
-
-    clean = RunMetrics(routing=Routing(hotspots=[]))
-    assert recipe.matches(clean) is False  # silent on a clean run
-
-    hotspots = parse_congestion_report(CONG / "congestion_demo_congested.rpt")
-    congested = RunMetrics(
-        routing=Routing(hotspots=hotspots),
-        provenance=Provenance(config_snapshot={"FP_CORE_UTIL": 73}),
-    )
-    assert recipe.matches(congested) is True
-    # The proposed relief is a conservative utilisation drop.
-    proposed = recipe.propose(congested)
-    assert proposed == {"FP_CORE_UTIL": 68}
+def test_long_text_without_a_line_break_is_not_taken_for_a_path():
+    assert parse_magic_drc_report("a" * 400) == []

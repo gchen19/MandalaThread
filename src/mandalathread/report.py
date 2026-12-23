@@ -19,7 +19,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from . import ingest
+from . import ingest, targets
 from .models import OutcomeClass, RunMetrics
 from .patterns import classify, match_recipes
 from .tiles import fits_tt_tile, tile_utilisation
@@ -97,17 +97,20 @@ def _cfg(rm: RunMetrics, key: str) -> Optional[object]:
 def _scorecard(rm: RunMetrics) -> str:
     s = rm.signoff
     die = rm.area.die_area_um2
-    fits = fits_tt_tile(die)
-    budget = tile_utilisation(die)
-    fit_word = {True: "✅ fits", False: "❌ exceeds", None: "▫️ n/a"}[fits]
-    fit_detail = "—" if budget is None else f"{budget * 100:.1f}% of a 1×1 tile"
     rows = [
         ("DRC", _PASS[s.drc_pass], f"{_count(s.drc_violation_count)} violations"),
         ("LVS", _PASS[s.lvs_pass], f"{_count(s.lvs_error_count)} errors"),
         ("Antenna", _PASS[s.antenna_pass],
          f"{_count(rm.routing.antenna_violations)} violations"),
-        ("Tile fit (1×1)", fit_word, fit_detail),
     ]
+    pdk = rm.provenance.pdk or "sky130A"
+    tiles = targets.detect(None, rm.provenance.config_snapshot).tiles
+    if tiles:  # the die is this tile, so there is nothing to pass or fail
+        rows.append(("Tiny Tapeout tile", "—", tiles))
+    elif str(_cfg(rm, "DESIGN_NAME") or "").startswith("tt_um_"):
+        fits, used = fits_tt_tile(die, pdk=pdk), tile_utilisation(die, pdk=pdk)
+        rows.append(("Fits a 1×1 tile", {True: "yes", False: "no", None: "—"}[fits],
+                     "—" if used is None else f"{used * 100:.1f}% of its area"))
     out = ["| Check | Result | Detail |", "|---|---|---|"]
     out += [f"| {c} | {r} | {d} |" for c, r, d in rows]
     return "\n".join(out)
@@ -138,31 +141,6 @@ def _proposes(changes: dict) -> str:
     if not changes:
         return "—"
     return ", ".join(f"`{k}={v}`" for k, v in changes.items())
-
-
-def _cdc_section(rm: RunMetrics) -> str:
-    """Render CDC / reset-init lint findings (observability arc O-6).
-
-    Silent (returns "") when there are none, so a single-clock, fully-reset run's
-    card is unchanged — the additive hook never adds noise to a clean design.
-    """
-    findings = getattr(rm, "cdc", None)
-    if not findings:
-        return ""
-    label = {"cdc": "CDC", "reset_init": "reset-init"}
-    rows = ["| Class | Signal | Clocks | Synchronizer | Detail |",
-            "|---|---|---|---|---|"]
-    for f in findings:
-        clocks = (
-            f"{f.src_clock} → {f.dst_clock}"
-            if f.kind == "cdc" else _dash(f.dst_clock)
-        )
-        sync = {True: "✅ present", False: "❌ missing", None: "—"}[f.synchronizer_present]
-        rows.append(
-            f"| {label.get(f.kind, f.kind)} | `{f.signal}` | {clocks} | {sync} "
-            f"| {f.detail} |"
-        )
-    return "\n".join(["## CDC / reset-domain lint", "", *rows])
 
 
 def _congestion_section(rm: RunMetrics) -> str:
@@ -316,20 +294,22 @@ def _read_section(rm: RunMetrics) -> str:
     outcome = classify(rm)
     recipes = match_recipes(rm)
     blurb = {
-        OutcomeClass.CLEAN: "signoff clean and timing met; run accepted.",
+        OutcomeClass.CLEAN: "every enforced check passed; run accepted."
+        + (" Setup is missed at corners that the flow does not enforce."
+           if (rm.timing.wns_ns or 0) < 0 else ""),
         OutcomeClass.PATTERN_KNOWN: "a seeded fix-recipe matches — auto-applicable.",
         OutcomeClass.NEEDS_JUDGMENT: "ambiguous; escalated to the judgment layer.",
         OutcomeClass.FLOW_ERROR: "the flow did not complete.",
     }[outcome]
     lines = [f"**Outcome:** `{outcome.value}` — {blurb}", ""]
     if not recipes:
-        lines.append("_No fix-recipes triggered._")
+        lines.append("_No known fix applies._")
         return "\n".join(lines)
     lines += ["| Recipe | Action | Proposes | Rationale |", "|---|---|---|---|"]
     for r in recipes:
         action = "auto" if r.auto else "escalate"
         lines.append(
-            f"| `{r.name}` | {action} | {_proposes(r.propose(rm))} | {r.rationale} |"
+            f"| `{r.name}` | {action} | {_proposes(r.changes)} | {r.title} {r.why} |"
         )
     return "\n".join(lines)
 
@@ -358,8 +338,6 @@ def render_card(
 
     timing_section = _timing_section(rm)
     timing_block = ["", timing_section] if timing_section else []
-    cdc_section = _cdc_section(rm)
-    cdc_block = ["", cdc_section] if cdc_section else []
 
     congestion_section = _congestion_section(rm)
     congestion_block = ["", congestion_section] if congestion_section else []
@@ -385,7 +363,6 @@ def render_card(
             "",
             _metrics_table(rm),
             *timing_block,
-            *cdc_block,
             *congestion_block,
             *lint_block,
             "",

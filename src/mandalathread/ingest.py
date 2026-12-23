@@ -32,6 +32,8 @@ from .models import (
     TimingPath,
     Violation,
 )
+from . import runstate
+from .gates import counts_for_signoff
 from .timing_paths import parse_failing_paths
 
 # STA "no path / infinite slack" sentinel (IEEE-754 double max).
@@ -39,19 +41,20 @@ _INF_SENTINEL = 1.7976931348623157e308
 
 
 def find_latest_run(design_or_runs_dir: str | Path) -> Path:
-    """Return the newest ``RUN_*`` directory under a design dir (or a runs dir)."""
-    base = Path(design_or_runs_dir)
-    runs = base / "runs" if (base / "runs").is_dir() else base
-    candidates = sorted(p for p in runs.glob("RUN_*") if p.is_dir())
-    if not candidates:
-        raise FileNotFoundError(f"no RUN_* directories under {runs}")
-    return candidates[-1]
+    """The newest run at or below a run, runs, design or project directory."""
+    runs = runstate.find_runs(design_or_runs_dir)
+    if not runs:
+        raise FileNotFoundError(f"no LibreLane run found under {design_or_runs_dir}")
+    return runs[-1]
 
 
 def load_metrics(run_dir: str | Path) -> dict[str, Any]:
     """Load the aggregated ``final/metrics.json`` from a run directory."""
     path = Path(run_dir) / "final" / "metrics.json"
-    return json.loads(path.read_text())
+    if not path.exists():
+        raise FileNotFoundError(f"{run_dir} has no final metrics: the run stopped early, or "
+                                "this is not a run. `mandalathread diagnose` says why.")
+    return _load_object(path)
 
 
 def load_resolved_config(run_dir: str | Path) -> dict[str, Any]:
@@ -59,7 +62,17 @@ def load_resolved_config(run_dir: str | Path) -> dict[str, Any]:
     path = Path(run_dir) / "resolved.json"
     if not path.exists():
         return {}
-    return json.loads(path.read_text())
+    return _load_object(path)
+
+
+def _load_object(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    except (ValueError, RecursionError) as e:
+        raise ValueError(f"{path} is damaged: {str(e)[:100]}") from None
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} is damaged: it does not hold an object")
+    return data
 
 
 def _num(metrics: dict[str, Any], key: str) -> Optional[float]:
@@ -69,7 +82,7 @@ def _num(metrics: dict[str, Any], key: str) -> Optional[float]:
         return None
     try:
         value = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if abs(value) >= _INF_SENTINEL:
         return None
@@ -107,7 +120,8 @@ def find_report_checks(run_dir: str | Path) -> list[Path]:
     run_dir = Path(run_dir)
     hits: list[Path] = []
     # Prefer the latest post-PnR STA step; fall back to any STA checks report.
-    sta_steps = sorted(run_dir.glob("*-openroad-stapostpnr"))
+    sta_steps = [s.path for s in runstate.step_dirs(run_dir)
+                 if s.name.endswith("-openroad-stapostpnr")]
     for step in reversed(sta_steps):
         hits.extend(sorted(step.glob("*/checks.rpt")))
         hits.extend(sorted(step.glob("checks.rpt")))
@@ -127,21 +141,46 @@ def find_report_checks(run_dir: str | Path) -> list[Path]:
     return out
 
 
-def failing_paths_from_run(run_dir: str | Path) -> list[TimingPath]:
-    """Parse the worst-corner ``report_checks`` into failing :class:`TimingPath`s.
+def newest_timing(run_dir: str | Path) -> tuple[Path, list[Path]]:
+    """The last step that analysed timing, and its reports. The flow repairs timing on
+    the way, so what an earlier step reported may be fixed by now."""
+    run_dir = Path(run_dir)
+    reports = find_report_checks(run_dir)
+    for step in reversed(runstate.step_dirs(run_dir)):
+        inside = [r for r in reports if step.path in r.parents]
+        if inside:
+            return step.path, inside
+    return run_dir, reports
 
-    Across all the run's STA reports we keep whichever corner exposes the most
-    failing paths (the worst PVT corner), since that is what closes timing. Returns
-    ``[]`` when no report is found or every path met (a clean run).
+
+def failing_paths_from_run(
+    run_dir: str | Path, resolved: Optional[dict[str, Any]] = None
+) -> list[TimingPath]:
+    """The setup-violating paths of the corner with the worst slack.
+
+    Corners that LibreLane enforces come first: a path that fails only at an
+    unenforced corner did not fail the run. ``[]`` when every path met. Only the last
+    timing analysis of the run counts.
     """
+    resolved = resolved or {}
     best: list[TimingPath] = []
-    for rpt in find_report_checks(run_dir):
+    best_key: tuple = ()
+    for rpt in newest_timing(run_dir)[1]:
         try:
-            paths = parse_failing_paths(rpt.read_text())
+            paths = parse_failing_paths(rpt.read_text(errors="replace"))
         except OSError:
             continue
-        if len(paths) > len(best):
-            best = paths
+        if not paths:
+            continue
+        # signoff has a directory per corner; earlier analyses use one corner
+        corner = str(resolved.get("DEFAULT_CORNER") or "") \
+            if runstate.is_step_name(rpt.parent.name) else rpt.parent.name
+        key = (not counts_for_signoff(corner, "SETUP_VIOLATION_CORNERS", resolved),
+               paths[0].slack_ns)
+        if not best or key < best_key:
+            for p in paths:
+                p.corner = corner or None if rpt.name == "checks.rpt" else None
+            best, best_key = paths, key
     return best
 
 
@@ -221,8 +260,8 @@ def find_congestion_report(run_dir: str | Path) -> Optional[Path]:
     direct = run_dir / "congestion.rpt"
     if direct.is_file():
         return direct
-    for step in sorted(run_dir.glob("*-openroad-globalrouting")):
-        log = step / "openroad-globalrouting.log"
+    for step in reversed(runstate.step_dirs(run_dir)):
+        log = step.path / "openroad-globalrouting.log"
         if log.is_file():
             return log
     return None
@@ -256,8 +295,8 @@ def signoff_from_metrics(metrics: dict[str, Any]) -> Signoff:
 
     lvs_pass = None if lvs_err is None else lvs_err == 0
 
-    ant_counts = [c for c in (ant_nets, ant_route) if c is not None]
-    ant_total = sum(ant_counts) if ant_counts else None
+    # Two names for the same count (nets), so take one rather than the sum.
+    ant_total = ant_route if ant_route is not None else ant_nets
     antenna_pass = None if ant_total is None else ant_total == 0
 
     violations: list[Violation] = []
@@ -290,11 +329,11 @@ def power_from_metrics(metrics: dict[str, Any]) -> Power:
 
 
 def _step_status(run_dir: Path) -> dict[str, str]:
-    """Ordered map of step-directory name -> 'ran' (derived from the run dir)."""
-    steps = sorted(
-        p.name for p in run_dir.iterdir() if p.is_dir() and p.name[:2].isdigit()
-    )
-    return {name: "ran" for name in steps}
+    """Ordered map of step-directory name -> ``ran`` / ``failed`` / ``skipped``."""
+    return {
+        s.name: "ran" if s.finished else ("failed" if s.started else "skipped")
+        for s in runstate.step_dirs(run_dir)
+    }
 
 
 def provenance_from_run(
@@ -330,6 +369,8 @@ def ingest_run(
     metrics = load_metrics(run_dir)
     resolved = load_resolved_config(run_dir)
 
+    from .spatial import drc_violations_from_run
+
     timing = timing_from_metrics(metrics)
     # Pull the clock target from the resolved config if available.
     clk = resolved.get("CLOCK_PERIOD")
@@ -341,7 +382,7 @@ def ingest_run(
     # Upgrade the WNS/TNS scalars with the actual failing paths (arc O-4), parsed
     # from the run's report_checks STA report. Best-effort: a missing/clean report
     # leaves failing_paths empty, which is correct for a clean run.
-    timing.failing_paths = failing_paths_from_run(run_dir)
+    timing.failing_paths = failing_paths_from_run(run_dir, resolved)
 
     area = area_from_metrics(metrics)
     # Macro count comes from the metric (design__instance__count__macros); if the
@@ -354,12 +395,36 @@ def ingest_run(
     # dir; empty for a clean (zero-overflow) or report-less run.
     routing.hotspots = hotspots_from_run(run_dir)
 
+    signoff = signoff_from_metrics(metrics)
+    boxes = drc_violations_from_run(run_dir)
+    if boxes and any(v.source == "magic" for v in signoff.violations):
+        # the same violations as Magic's total, one by one and with their place
+        signoff.violations = [v for v in signoff.violations if v.source != "magic"] + boxes
+
     return RunMetrics(
         timing=timing,
         area=area,
         routing=routing,
-        signoff=signoff_from_metrics(metrics),
+        signoff=signoff,
         power=power_from_metrics(metrics),
         provenance=provenance_from_run(run_dir, resolved, librelane_version),
         raw=metrics,
     )
+
+
+def run_metrics(run_dir: str | Path) -> RunMetrics:
+    """Typed metrics of a run, also of one that stopped early: then they are what the
+    last finished step handed on. Raises ValueError if no step reported any."""
+    run_dir = Path(run_dir)
+    if (run_dir / "final" / "metrics.json").exists():
+        return ingest_run(run_dir)
+    state = runstate.inspect_run(run_dir)
+    m = state.metrics()
+    if not m:
+        raise ValueError(f"{run_dir.name} has no metrics: it stopped before a step reported "
+                         "any. `mandalathread diagnose` says why.")
+    return RunMetrics(
+        timing=timing_from_metrics(m), area=area_from_metrics(m),
+        routing=routing_from_metrics(m), signoff=signoff_from_metrics(m),
+        power=power_from_metrics(m), raw=m,
+        provenance=provenance_from_run(run_dir, state.resolved))

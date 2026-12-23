@@ -1,0 +1,32 @@
+# Steps for .github/workflows/ci.yml of a wafer.space project (gf180mcu-project-template).
+#
+# In the "chip" job, give "Implement the Chip" an id and add the doctor right after it.
+# The template uploads only final/gds and final/render, so the run directory is gone when
+# the job ends.
+#
+# Not yet tried on a real wafer.space run: the step was written from the template's source.
+#
+# Replace <commit-sha> with a full 40-character commit of the action. The repository
+# gchen19/MandalaThread must be public: GitHub cannot load an action from someone else's
+# private repository.
+jobs:
+  chip:
+    steps:
+      # ... the steps before it stay as they are ...
+
+      - name: Implement the Chip
+        id: implement                             # added
+        if: success() || failure()
+        run: |
+          nix develop --command make librelane-condensed
+
+      # Added. It runs only if the step above failed, and it cannot change the result of
+      # the job.
+      - name: LibreLane doctor
+        if: failure() && steps.implement.outcome == 'failure'
+        continue-on-error: true
+        uses: gchen19/MandalaThread@<commit-sha>
+        with:
+          target: wafer-space
+
+      # ... "Create summary" and the steps after it stay as they are ...

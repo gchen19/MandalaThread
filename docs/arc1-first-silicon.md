@@ -1,5 +1,8 @@
 # Arc 1 — First physical silicon via Tiny Tapeout `TTSKY26c` (runbook)
 
+> **Out of date.** Written for shuttle TTSKY26c, which closed on 2026-09-07. `tt-submit` now takes
+> the shuttle tag from the official template.
+
 Tape out `tt_um_tapewright_pwm` on SKY130 through the Tiny Tapeout **`TTSKY26c`** shuttle
 (D-009) — the optional proof-in-silicon of the whole harness. **Submission deadline
 2026-09-07** (re-confirm ~2 weeks out on the live TT calculator, per D-009).

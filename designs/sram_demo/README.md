@@ -52,11 +52,6 @@ This order explicitly authorizes harness work. Landed:
 - `ingest.py` — surfaces **macro presence + macro area** (metric
   `design__instance__count__macros` / `design__instance__area__macros`, with a
   resolved-`MACROS` fallback) onto `Area.macro_count` / `Area.macro_area_um2`.
-- `tiles.py` — `tile_report()` / `tiles_needed()` account for **macro area** so a
-  macro-dominated die is reported honestly (macro fraction, tiles needed).
-- `patterns.py` — a **macro-aware recipe** (`macro_halo_relief`): fires when a
-  macro is present *and* the run congests, proposing a wider macro halo +
-  PDN-over-macro.
 - `tests/fixtures/sram_{metrics,resolved}.json` + unit tests in
   `test_ingest.py` / `test_tiles.py` / `test_patterns.py`; full `pytest -q` green.
 

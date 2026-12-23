@@ -1,14 +1,12 @@
 # Security Policy
 
-MandalaThread is an agent/MCP harness that orchestrates the open digital ASIC flow.
-It shells out to the LibreLane toolchain and exposes an MCP tool surface, so the
-security-relevant surface is mostly: how it invokes the flow, how it parses
-untrusted report files, and what the MCP server is allowed to do on a host.
+MandalaThread reads the output of LibreLane runs, in CI jobs too, and can run LibreLane. What
+matters for security is how it reads untrusted files, what the CI action prints, and what the
+MCP server may do on a host.
 
 ## Supported versions
 
-The project is pre-1.0 (current version `0.2.0`). Only the latest `main` and the
-most recent tagged release receive security fixes. Pin the toolchain/PDK
+The project is pre-1.0. Only the latest `main` receives security fixes. Pin the toolchain/PDK
 (nix-eda + ciel) as described in [`RELEASING.md`](RELEASING.md) for reproducible,
 auditable builds.
 
@@ -33,22 +31,21 @@ Security tab) instead of email.
 - **Untrusted inputs.** The harness ingests LibreLane `metrics.json` /
   `resolved.json` and cocotb JUnit `results.xml`. Treat reports from untrusted
   runs as untrusted input; parsing-related issues are in scope.
-- **MCP server.** `mandalathread-mcp` speaks stdio only. It can run the local
-  toolchain on a config you name (`harden`, `iterate_flow`, `optimize_flow`),
-  run `verify_cmd` as a shell command, and read run directories. Treat it as
-  running code you chose. Two guard rails apply to a served call, aimed at a
-  confused or misdirected agent rather than an attacker:
-  - every path argument (`run_dir`, `config`, `out_dir`, `results_xml`, …) and
-    every `mandalathread://` resource path must resolve inside the workspace root,
-    `MANDALATHREAD_ROOT` (default: the directory the server started in;
-    `MANDALATHREAD_ROOT=*` turns this off). Toolchain locations (`librelane_repo`,
-    `pdk_root`) are not checked;
-  - `tt_gate_trigger` dispatches only to repos listed in
-    `MANDALATHREAD_GATE_REPOS` (comma-separated `owner/name`), so an agent cannot
-    start workflows on other repos your `gh` token reaches. With no list it
-    dispatches nowhere.
-  Neither is a sandbox. Issues that let an MCP client exceed its intended
-  authority are in scope.
+- **MCP server.** `mandalathread-mcp` speaks stdio only. It reads run and design
+  directories, and `start_harden` and `start_iterate` run the local LibreLane on a config you
+  name. A LibreLane config and its Tcl hooks are code, so treat hardening a design as running
+  it. Every path argument except `pdk_root` must resolve inside `MANDALATHREAD_ROOT` (default: the directory
+  the server started in); `/` and the home directory are refused as the root. This guards
+  against a confused agent. It is not a sandbox: a config inside the root can name Verilog
+  files outside it, a run directory can contain links that lead out, and the PDK is read from
+  wherever it is installed.
+- **OpenROAD handoff.** The script from `handoff` loads the run's SDC file, which OpenROAD
+  executes as Tcl. Do not load a run from someone you do not trust.
+- **CI action.** `action.yml` runs on logs and project files that a pull request can control.
+  It uses the standard library only, needs no token, refuses links that lead out of the
+  project, and escapes what it quotes. Its `headline` and `first-fix` outputs still quote
+  logs: pass them to a script through `env:`, never as `${{ }}` inside `run:`. A way to make
+  it issue workflow commands or leak a file is in scope.
 - **Out of scope.** Vulnerabilities in the underlying engines (Yosys, OpenROAD,
   Magic, KLayout, Netgen), in LibreLane itself, or in the PDKs should be reported
   upstream to those projects. We will help route a report if you're unsure.

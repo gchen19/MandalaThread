@@ -9,7 +9,6 @@
 | DRC | ✅ pass | 0 violations |
 | LVS | ✅ pass | 0 errors |
 | Antenna | ✅ pass | 0 violations |
-| Tile fit (1×1) | ✅ fits | 100.0% of a 1×1 tile |
 
 ## Layout
 
@@ -34,9 +33,9 @@
 
 ## MandalaThread's read
 
-**Outcome:** `clean` — signoff clean and timing met; run accepted.
+**Outcome:** `clean` — every enforced check passed; run accepted.
 
-_No fix-recipes triggered._
+_No known fix applies._
 
 ## Provenance
 

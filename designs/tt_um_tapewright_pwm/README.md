@@ -25,7 +25,7 @@ mandalathread harden designs/tt_um_tapewright_pwm/config.yaml \
 | LVS | **pass** |
 | antenna | **0** |
 | setup WNS | 0.0 ns (met) |
-| die area | 16000 µm² = **1 TT 1×1 tile** (`fits_tt_tile: true`) |
+| die area | 16000 µm², which **fits a 1×1 tile** (161.00 × 111.52 µm) |
 
 This satisfies spec §6 definition-of-done #1 (headless single entrypoint → GDSII),
 #2 (ingest from structured surfaces), #4 (DRC+LVS+antenna clean), #5 (fits a tile),
@@ -45,26 +45,27 @@ cd designs/tt_um_tapewright_pwm/test && PATH=/tmp/ttcocotb/bin:$PATH make SIM=ve
 mandalathread verify results.xml
 ```
 
-## Closed iterate loop, live (DoD #3)
+## The iterate loop on a real setup violation
 
-`config_speed.yaml` tightens the clock to 3.6 ns to induce a real setup violation
-(`SETUP_VIOLATION_CORNERS: [""]` lets the flow report it instead of quitting), then:
+`config_speed.yaml` asks for a 3.6 ns clock and enforces setup at every corner, so LibreLane
+runs to the end and then fails:
 
 ```bash
 mandalathread iterate designs/tt_um_tapewright_pwm/config_speed.yaml \
-  --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 3
+  --librelane-repo ~/librelane --pdk-root ~/.ciel --budget 3 --judge heuristic
 ```
 
-| iter | WNS (ns) | setup violations | decision |
-|---|---|---|---|
-| 0 | −0.292 | 6 | `setup_slack_resizer` → enable post-GRT resizer + design repair |
-| 1 | −0.282 | **3** | `escalate` (recipe applied, gap persists → judgment) |
+| Iteration | Clock | Worst slack | Setup violations | Decision |
+|---|---|---|---|---|
+| 0 | 3.6 ns | −0.292 ns | 2 at each of three slow corners | `relax_clock` → 4.1 ns |
+| 1 | 4.1 ns | met | 0 | accepted, signoff clean |
 
-The loop detected a real violation, applied a fix recipe, re-ran the full flow, and
-the metric **improved (6 → 3 violations)** — then correctly escalated to the judgment
-layer rather than looping, because the post-GRT resizer's gain is marginal for this
-logic depth (an honest EDA outcome, not a harness bug). Full fix→clean convergence is
-covered by unit tests (`tests/test_iterate.py`, antenna→diode→clean).
+Run on 2026-12-22 with LibreLane 3.0.4 and sky130A; both iterations took 1 min 45 s. Changing
+the clock changes what the chip does, so without `--judge heuristic` the loop stops and
+leaves that decision to you.
+
+We also tried `RUN_POST_GRT_RESIZER_TIMING` on this design: it took the violations from 2 to 1 per corner
+but gained only 0.01 ns, so the doctor now suggests it only for misses up to 0.1 ns.
 
 ## Tiny Tapeout submission gate
 

@@ -1,0 +1,37 @@
+# .github/workflows/gds.yaml of a Tiny Tapeout project, with the LibreLane doctor.
+#
+# Two changes to the gds job of the template: the id on "Build GDS", and the step after
+# it. The precheck, gl_test and viewer jobs stay as they are.
+#
+# Replace <commit-sha> with a full 40-character commit of the action. The repository
+# gchen19/MandalaThread must be public: GitHub cannot load an action from someone else's
+# private repository.
+name: gds
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  gds:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Build GDS
+        id: gds                                   # added
+        uses: TinyTapeout/tt-gds-action@ttsky27a  # keep the tag of your shuttle
+        with:
+          pdk: sky130A                            # keep the PDK of your shuttle
+
+      # Added. It must be in this job, where the run directory still is on disk. It runs
+      # only if the build failed, and it cannot change the result of the job.
+      - name: LibreLane doctor
+        if: failure() && steps.gds.outcome == 'failure'
+        continue-on-error: true
+        uses: gchen19/MandalaThread@<commit-sha>
+        with:
+          target: tinytapeout

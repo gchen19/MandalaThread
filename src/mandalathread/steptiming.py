@@ -1,15 +1,8 @@
-"""Per-step runtime / peak-memory ingestion (observability arc O-8).
+"""How long each step of a run took, and how much memory it used.
 
-LibreLane writes a ``<step-dir>/<step>.process_stats.json`` next to every step it
-runs — a *structured* surface (no log-scraping) carrying that step's wall-clock
-``time.runtime`` and ``peak_resources.memory_rss``. The aggregated
-``final/metrics.json`` does **not** carry per-step timing, so this is the only
-honest source for "which step was pathologically slow" — often the first symptom
-of a bad config that no PPA metric reveals.
-
-This module parses those files into plain ``{step: seconds}`` /
-``{step: MiB}`` maps for :class:`~mandalathread.models.Provenance`; the slowest-step
-ranking lives on the model so the report card and ``mandalathread why`` share it.
+LibreLane writes the wall time of a step to ``runtime.txt`` in its directory, and the
+statistics of each program the step started to ``*.process_stats.json``, one per corner
+or sub-step in directories below it. ``final/metrics.json`` has none of this.
 """
 
 from __future__ import annotations
@@ -19,10 +12,12 @@ import re
 from pathlib import Path
 from typing import Optional
 
+from .runstate import step_dirs
+
 # ``HH:MM:SS.mmm`` (LibreLane's process_stats ``time.runtime`` format).
 _RUNTIME_RE = re.compile(r"^(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$")
 # ``200MiB`` / ``1.5GiB`` / ``512KiB`` etc. (``peak_resources.memory_rss``).
-_MEM_RE = re.compile(r"^([\d.]+)\s*([KMGT]?i?B)$", re.IGNORECASE)
+_MEM_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([KMGT]?i?B)$", re.IGNORECASE)
 _MEM_UNIT_MIB = {
     "b": 1.0 / (1024 * 1024),
     "kib": 1.0 / 1024,
@@ -61,52 +56,49 @@ def parse_memory_mib(value: str) -> Optional[float]:
     return round(float(amount) * factor, 3)
 
 
-def _step_name(step_dir: Path) -> str:
-    """The step's directory name (e.g. ``35-openroad-cts``) is the stable label."""
-    return step_dir.name
-
-
 def parse_process_stats(path: str | Path) -> tuple[Optional[float], Optional[float]]:
     """Parse one ``*.process_stats.json`` → (runtime_seconds, peak_mem_mib)."""
     try:
         data = json.loads(Path(path).read_text())
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return (None, None)
-    runtime = parse_runtime((data.get("time") or {}).get("runtime", ""))
-    peak = parse_memory_mib((data.get("peak_resources") or {}).get("memory_rss", ""))
-    return (runtime, peak)
+
+    def value(section: str, key: str) -> str:
+        part = data.get(section) if isinstance(data, dict) else None
+        return part.get(key, "") if isinstance(part, dict) else ""
+
+    return (parse_runtime(value("time", "runtime")),
+            parse_memory_mib(value("peak_resources", "memory_rss")))
 
 
 def step_timings_from_run(
     run_dir: str | Path,
 ) -> tuple[dict[str, float], dict[str, float]]:
-    """Walk a run dir's step subdirs → ({step: runtime_s}, {step: peak_mem_mib}).
+    """({step: seconds}, {step: MiB}) of a run, in the order of the steps.
 
-    Each numbered step dir (``NN-<engine>-<step>``) may hold one
-    ``<step>.process_stats.json``. A step with no stats file (or an unparseable
-    one) is simply absent from the maps — ``None`` would be indistinguishable from
-    a real zero, and "absent" is the honest state. Maps are ordered by step number
-    so the trail reads in flow order.
+    The time is the wall time of the step. Without ``runtime.txt`` it is the sum over the
+    programs of the step, or absent if there are several corners, because those run at the
+    same time. The memory is that of the largest single program. A step without a readable
+    figure is absent.
     """
-    run_dir = Path(run_dir)
     runtimes: dict[str, float] = {}
     peaks: dict[str, float] = {}
-    if not run_dir.is_dir():
-        return (runtimes, peaks)
-    step_dirs = sorted(
-        p for p in run_dir.iterdir() if p.is_dir() and p.name[:2].isdigit()
-    )
-    for step_dir in step_dirs:
-        stats = sorted(step_dir.glob("*.process_stats.json"))
-        if not stats:
-            continue
-        runtime, peak = parse_process_stats(stats[0])
-        name = _step_name(step_dir)
+    for step in step_dirs(Path(run_dir)):
+        own = [parse_process_stats(p) for p in step.path.glob("*.process_stats.json")]
+        every = [parse_process_stats(p) for p in step.path.rglob("*.process_stats.json")]
+        try:
+            runtime = parse_runtime((step.path / "runtime.txt").read_text())
+        except (OSError, UnicodeDecodeError):
+            runtime = None
+        if runtime is None and own and len(own) == len(every):
+            times = [t for t, _ in own if t is not None]
+            runtime = sum(times) if times else None
         if runtime is not None:
-            runtimes[name] = round(runtime, 3)
-        if peak is not None:
-            peaks[name] = peak
-    return (runtimes, peaks)
+            runtimes[step.name] = round(runtime, 3)
+        memory = [m for _, m in every if m is not None]
+        if memory:
+            peaks[step.name] = max(memory)
+    return runtimes, peaks
 
 
 def slowest_steps(

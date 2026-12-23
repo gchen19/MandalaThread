@@ -30,10 +30,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from . import ingest
 from .config import load_config, mutate_config
-from .flow import RunResult, classify_flow_error
-from .models import RunMetrics
+from .flow import RunResult, finish_run
 
 
 def build_mandalathread_classic_flow(
@@ -134,36 +132,15 @@ class InProcessRunner:
             ok = False
             log_tail = f"{type(exc).__name__}: {exc}"
 
-        run_dir: Optional[Path] = None
-        metrics: Optional[RunMetrics] = None
-        # Prefer the flow's own run_dir; fall back to scanning the design dir.
+        # Only the flow's own run directory will do: scanning for "the latest" could
+        # pick up an older run when this one died before creating its directory.
         rd = getattr(flow, "run_dir", None)
-        if rd:
-            run_dir = Path(rd)
-        if run_dir is None or not run_dir.exists():
-            try:
-                run_dir = ingest.find_latest_run(self.design_dir)
-            except FileNotFoundError:
-                run_dir = None
-        if ok and run_dir is not None:
-            try:
-                metrics = ingest.ingest_run(run_dir, self.librelane_version)
-            except FileNotFoundError:
-                pass
-
-        report_path = self._emit_report(run_dir, metrics)
-        flow_error = None if ok else classify_flow_error(run_dir, log_tail)
-        self._record_history(run_dir, config, metrics, ok, flow_error, report_path)
-        return RunResult(
-            success=ok,
-            returncode=0 if ok else 1,
-            run_dir=run_dir,
-            metrics=metrics,
-            config_path=self.base_config_path,
-            log_tail=log_tail,
-            report_path=report_path,
-            flow_error=flow_error,
-        )
+        run_dir = Path(rd) if rd and Path(rd).is_dir() else None
+        return finish_run(
+            self.design_dir, run_dir, config, success=ok, returncode=0 if ok else 1,
+            log_tail=log_tail, config_path=self.base_config_path,
+            librelane_version=self.librelane_version,
+            auto_report=self.auto_report, auto_history=self.auto_history)
 
     def harden(
         self, overrides: Optional[dict[str, Any]] = None, tag: str = "tw"
@@ -171,36 +148,3 @@ class InProcessRunner:
         """Run the full flow with ``overrides`` merged onto the base config."""
         merged = mutate_config(load_config(self.base_config_path), overrides or {})
         return self.run(merged, tag=tag)
-
-    # The report/history helpers mirror LibreLaneRunner so both paths emit the
-    # same per-run artifacts. Both are best-effort and never fail a run.
-    def _emit_report(
-        self, run_dir: Optional[Path], metrics: Optional[RunMetrics]
-    ) -> Optional[Path]:
-        if not (self.auto_report and run_dir is not None and metrics is not None):
-            return None
-        try:
-            from . import report
-
-            return report.write_report(
-                run_dir, librelane_version=self.librelane_version, metrics=metrics
-            )
-        except Exception:  # noqa: BLE001 - a report is a nicety
-            return None
-
-    def _record_history(
-        self, run_dir, config, metrics, success, flow_error, report_path
-    ) -> None:
-        if not self.auto_history:
-            return
-        try:
-            from . import history
-
-            history.append_run(
-                self.design_dir, run_dir=run_dir, config=config, metrics=metrics,
-                success=success,
-                flow_error=flow_error.kind.value if flow_error else None,
-                report_path=report_path,
-            )
-        except Exception:  # noqa: BLE001 - history is a nicety
-            pass

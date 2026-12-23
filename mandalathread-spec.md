@@ -1,5 +1,8 @@
 # MandalaThread — Agent Harness for the Open Digital ASIC Flow
 
+> **Historical.** This is the original brief. The project's purpose is now set by
+> [D-020](docs/decisions.md) and the [README](README.md); DriftPin is now called AnkusDrive.
+
 > **Project name: `MandalaThread`** *(renamed 2026-12-21 from **TapeWright**, the name decided
 > 2026-06-13 that superseded the working name "Anneal". Fits the Hephaestus maker theme alongside
 > SilkRoute and DriftPin. Earlier alternates (Anneal, Quench, Reflow, Sandcast) are retired.

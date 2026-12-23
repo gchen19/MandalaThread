@@ -1,5 +1,8 @@
 # MandalaThread — Next-Session Kickoff
 
+> **Historical.** Notes from June 2026; commands and tool names below are out of date. See the
+> [README](README.md) and [D-020](docs/decisions.md).
+
 **State (2026-06-15):** **M0–M5 done** and the **post-M5 roadmap P1–P4 is complete and
 merged to `main`** ([`docs/roadmap.md`](docs/roadmap.md)). The `tt-gds-action` gate runs
 **green** for `tt_um_tapewright_pwm` at [`gchen19/my-tt-pwm`](https://github.com/gchen19/my-tt-pwm)

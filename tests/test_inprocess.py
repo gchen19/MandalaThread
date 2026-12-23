@@ -104,8 +104,7 @@ def test_annotation_step_emits_metric(stub_librelane):
 def test_tile_gate_annotates_fit(stub_librelane):
     step_cls = make_tile_fit_gate_step(n_tiles=1, enforce=False, register=False)
     step = step_cls.__new__(step_cls)
-    # 16000 µm² == exactly one 1x1 tile -> fits, util 1.0, 1 tile needed.
-    _, metrics = step.run(_StubState({DIE_AREA_METRIC: 16000.0}))
+    _, metrics = step.run(_StubState({DIE_AREA_METRIC: 161.00 * 111.52}))
     assert metrics[TILE_FITS_METRIC] == 1
     assert metrics[TILE_UTIL_METRIC] == pytest.approx(1.0)
     assert metrics[TILES_NEEDED_METRIC] == 1
@@ -123,7 +122,7 @@ def test_tile_gate_enforce_raises_on_overrun(stub_librelane):
     step_cls = make_tile_fit_gate_step(n_tiles=1, enforce=True, register=False)
     step = step_cls.__new__(step_cls)
     with pytest.raises(stub_librelane.StepError):
-        step.run(_StubState({DIE_AREA_METRIC: 50000.0}))  # > 16000 budget
+        step.run(_StubState({DIE_AREA_METRIC: 50000.0}))
 
 
 def test_tile_gate_enforce_passes_when_fits(stub_librelane):
@@ -227,7 +226,7 @@ def test_runner_reports_failure_when_flow_raises(tmp_path):
     assert result.success is False
     assert result.returncode == 1
     assert "Tile-fit gate" in result.log_tail
-    assert result.flow_error is not None
+    assert result.diagnosis is None and "did not start" in result.failure
 
 
 def test_inprocess_imports_without_librelane(monkeypatch):

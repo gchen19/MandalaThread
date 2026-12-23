@@ -42,19 +42,19 @@ FIX = Path(__file__).parent / "fixtures" / "steptiming" / "run_clean"
 
 # --- constructed trajectories ----------------------------------------------
 def _converge_run_fn():
-    """Antenna violation → diode insertion fixes it (no regression) → clean."""
+    """Antenna violation → a wider repair fixes it (no regression) → clean."""
     def run_fn(config):
-        if config.get("RUN_HEURISTIC_DIODE_INSERTION"):
+        if config.get("DRT_ANTENNA_REPAIR_ITERS"):
             # Antenna fixed; WNS unchanged (no guarded-metric regression) -> clean.
             m = RunMetrics(
-                timing=Timing(wns_ns=0.120, setup_violations=0),
+                timing=Timing(wns_ns=0.120, setup_violations=0, hold_violations=0),
                 signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
                 area=Area(instance_count=1226),
                 routing=Routing(antenna_violations=0),
             )
         else:
             m = RunMetrics(
-                timing=Timing(wns_ns=0.120, setup_violations=0),
+                timing=Timing(wns_ns=0.120, setup_violations=0, hold_violations=0),
                 signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=False),
                 area=Area(instance_count=1226),
                 routing=Routing(antenna_violations=2),
@@ -65,18 +65,18 @@ def _converge_run_fn():
 
 
 def _revert_run_fn():
-    """Diode insertion fixes the antenna but REGRESSES WNS → the guard reverts."""
+    """A wider repair fixes the antenna but REGRESSES WNS → the guard reverts."""
     def run_fn(config):
-        if config.get("RUN_HEURISTIC_DIODE_INSERTION"):
+        if config.get("DRT_ANTENNA_REPAIR_ITERS"):
             m = RunMetrics(
-                timing=Timing(wns_ns=-0.250, setup_violations=3),
+                timing=Timing(wns_ns=-0.250, setup_violations=3, hold_violations=0),
                 signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
                 area=Area(instance_count=1226),
                 routing=Routing(antenna_violations=0),
             )
         else:
             m = RunMetrics(
-                timing=Timing(wns_ns=0.120, setup_violations=0),
+                timing=Timing(wns_ns=0.120, setup_violations=0, hold_violations=0),
                 signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=False),
                 area=Area(instance_count=1226),
                 routing=Routing(antenna_violations=2),
@@ -96,9 +96,9 @@ def test_happy_one_decision_per_iteration() -> None:
     assert [d.index for d in trail] == list(range(len(trail)))
     # Each carries the chosen recipe, a rationale, and a guard outcome.
     first, last = trail[0], trail[-1]
-    assert first.recipe == "antenna_diode_insertion"
+    assert first.recipe == "antenna_repair_effort"
     assert first.rationale  # non-empty rationale
-    assert first.alternatives == {"RUN_HEURISTIC_DIODE_INSERTION": True}
+    assert first.alternatives["DRT_ANTENNA_REPAIR_ITERS"] == 10
     assert first.confidence == "high"  # an auto recipe that changed the config
     assert first.guard_result == "ok"  # no regression on the happy path
     assert last.recipe == "accepted"
@@ -120,7 +120,7 @@ def test_revert_is_logged_and_names_regressed_metric() -> None:
     assert "WNS" in rev.guard_result
     assert "+0.120" in rev.guard_result and "-0.250" in rev.guard_result
     # The fix that was reverted is named so a reviewer can trace it.
-    assert "antenna_diode_insertion" in rev.guard_result
+    assert "antenna_repair_effort" in rev.guard_result
 
 
 def test_clean_trail_records_no_revert() -> None:
@@ -223,7 +223,7 @@ def test_trajectory_card_shows_slowest_steps() -> None:
 
     def run_fn(config):
         m = RunMetrics(
-            timing=Timing(wns_ns=0.0),
+            timing=Timing(wns_ns=0.0, hold_violations=0),
             signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
             provenance=Provenance(
                 per_step_runtime=runtimes, per_step_peak_mem=peaks
@@ -240,7 +240,7 @@ def test_trajectory_card_shows_slowest_steps() -> None:
     # A run with no per-step timing: the section is silent (no false noise).
     def bare_run_fn(config):
         m = RunMetrics(
-            timing=Timing(wns_ns=0.0),
+            timing=Timing(wns_ns=0.0, hold_violations=0),
             signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
         )
         return RunResult(success=True, returncode=0, metrics=m)

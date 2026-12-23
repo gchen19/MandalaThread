@@ -8,17 +8,52 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 ## [Unreleased]
 
 ### Added
-- `mandalathread diagnose <run_dir>`: explains a failed LibreLane run from the run directory
-  alone (stopped step, failed signoff checks with the config var that controls each, failing
-  tool tail and log path, recipe-proposed config change). `--format markdown` and `--github`
-  (annotation + `$GITHUB_STEP_SUMMARY`) for CI. Exit 0 clean / 1 failed / 2 not a run.
+- **`mandalathread diagnose <dir>`** explains a LibreLane run from its files alone: the step that
+  stopped it or the checks that failed, what the tool said, and which change can work on the
+  target (Tiny Tapeout, wafer.space or generic). Where the edit is a simple one it shows a diff of
+  `info.yaml` or the config; it never writes to the project. Text, JSON and Markdown output.
+- **A GitHub Action** (`action.yml`) that runs the doctor after a failed hardening step.
+- **`mandalathread preflight <repo>`** checks a Tiny Tapeout project before hardening.
+- **`mandalathread inspect` and `path`** draw a design's blocks, clocks and resets, and the worst
+  failing timing path, as HTML, SVG, Mermaid or DOT.
+- **`mandalathread handoff <run>`** prepares a run for OpenROAD-MCP.
+- PDK profile for `ihp-sg13cmos5l`.
 
 ### Changed
+- **One model of a run.** `diagnose`, `classify`, `iterate`, the report card and the regression
+  guard now share the same run state, check table and fix rules. They used to disagree.
+- `classify` and the report card call a run clean only when LVS, a DRC deck, setup and hold were all
+  reported and nothing failed. Hold, XOR, power grid, disconnected pin, unmapped cell and overlap
+  errors used to pass unnoticed.
+- `FP_CORE_UTIL` is no longer proposed when the die size is fixed; LibreLane ignores it there.
+- Fix names changed: `congestion_lower_util` is `lower_core_util`, `setup_slack_resizer` is
+  `setup_repair_after_routing`, `setup_relax_clock` is `relax_clock`. Removed:
+  `setup_path_aware_resizer` (it made slack worse when measured) and `macro_halo_relief`.
+- `diagnose` prints text by default; use `--format json` in scripts.
+- Commands accept a run, design or project directory and use the newest run in it, whatever its
+  name. `--latest` is accepted and no longer needed.
+- `harden` and `iterate` name the run directory themselves, so an older run is never read in place
+  of one that failed to start. They read metrics from runs that failed a check at the end.
+- **The MCP server has 14 new tools** (see the README) in place of the old ones. Hardening runs as
+  a background job that survives a restart of the server and can be cancelled. Removed:
+  `mutate_config` (use `overrides` on `start_harden`), `classify_run`, `get_metrics`,
+  `get_violations`, `propose_judgment` (now `diagnose_run`, `run_metrics`, `run_violations`),
+  `optimize_flow`, `parse_verification` (command line only), `tt_gate_status` and
+  `tt_gate_trigger` (use `gh`), and with them `MANDALATHREAD_GATE_REPOS` and
+  `MANDALATHREAD_ROOT=*`. It needs `mcp` 1.19 or newer, below 2.
+- **`lint`, `cdc`, `lec`, `verify`, Netgen LVS and S-parameter import say "not checked" instead of
+  passing** when a tool failed, a file was empty or a proof was not possible. `lec` and `cdc` were
+  rewritten: a netlist with two drivers on a net was "proved" equivalent, for example. They exit
+  with 2 when there is no verdict. `lec` takes `--netlist` and `--liberty` options, and
+  `lint --verilog` and `cdc --verilog` take several files.
+- `tt-submit` starts from the official Tiny Tapeout template instead of an embedded copy with an
+  old shuttle tag, and refuses a project that the official checks would reject.
+- Tile checks use the real tile sizes of each PDK. They assumed 160 x 100 um for all.
 - **Renamed the project from TapeWright to MandalaThread.** The repository is now
   `gchen19/MandalaThread` (the old URL redirects). The Python package is `mandalathread`
   (`src/mandalathread/`, `import mandalathread`), the console scripts are `mandalathread` and
   `mandalathread-mcp`, the MCP server id and `mandalathread://` resource scheme follow, and the
-  environment variables are `MANDALATHREAD_ROOT`, `MANDALATHREAD_GATE_REPOS` and
+  environment variables are `MANDALATHREAD_ROOT` and
   `MANDALATHREAD_LIBRELANE_SRC`. Per-design state moves from `.tapewright/` to
   `.mandalathread/`, generated configs are `config.mandalathread.*.json`, LibreLane step ids are
   `MandalaThread.*`, and custom metrics use the `mandalathread__` prefix; existing local
@@ -31,15 +66,23 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
   runner's own environment instead of a hard-coded home directory and hostname.
 
 ### Fixed
+- A check that fails at the end of the flow is no longer reported as an abort.
+- `diagnose`, `classify`, the report card and the loop agree on antenna violations: a run that has
+  some is not clean, although LibreLane does not fail for them.
+- A run that passes setup or hold only because the config narrowed the corners is not clean.
+- Hold paths are no longer listed as setup violations, and the worst path is the one with the worst
+  slack at an enforced corner, not the one from the corner with the most failing paths.
+- Antenna violations were counted twice.
+- The regression guard also watches hold slack.
+- `mandalathread version` printed 0.1.0 for 0.2.0.
 - Pin `mcp<2` in the `mcp` extra: mcp 2.0 removed `mcp.server.fastmcp`, so a fresh
   `pip install -e ".[mcp]"` produced a `mandalathread-mcp` that could not start.
 
 ### Security
-- `mandalathread-mcp` confines every served path argument and `mandalathread://` resource
-  path to a workspace root (`MANDALATHREAD_ROOT`, default the server's starting
-  directory), and `tt_gate_trigger` dispatches only to repos listed in
-  `MANDALATHREAD_GATE_REPOS`; with none listed it dispatches nowhere. Library and CLI
-  callers are unchanged.
+- `mandalathread-mcp` accepts only paths inside a workspace root (`MANDALATHREAD_ROOT`, default the
+  directory it was started in).
+- The `harden` workflow passes its input through the environment instead of pasting it into a
+  shell script.
 
 ## [0.2.0] — 2026-06-21
 

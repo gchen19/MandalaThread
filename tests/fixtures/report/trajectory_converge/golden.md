@@ -6,14 +6,14 @@
 
 | Iter | State | WNS (ns) | setup viol | DRC | util % | Decision |
 |---|---|---|---|---|---|---|
-| 1 | ◑ fixable | +0.000 ns | 0 | 12 | 88.00% | `congestion_lower_util` |
-| 2 | ◑ fixable | +0.000 ns | 0 | 12 | 88.00% | `congestion_lower_util` |
+| 1 | ◑ fixable | +0.000 ns | 0 | 12 | 88.00% | `lower_core_util` |
+| 2 | ◑ fixable | +0.000 ns | 0 | 12 | 88.00% | `lower_core_util` |
 | 3 | ✅ clean | +0.000 ns | 0 | 0 | 74.00% | `accepted` |
 
 ## Decisions
 
-- **Iteration 1 — `congestion_lower_util`** _(confidence ●●●)_ Lower core utilisation to give the router room; conservative 5-point step, repeatable. _Applied:_ `FP_CORE_UTIL=65`
-- **Iteration 2 — `congestion_lower_util`** _(confidence ●●●)_ Lower core utilisation to give the router room; conservative 5-point step, repeatable. _Applied:_ `FP_CORE_UTIL=60`
+- **Iteration 1 — `lower_core_util`** _(confidence ●●●)_ Lower FP_CORE_UTIL from 70 to 65. The detailed router left errors, which usually means crowding. A lower value makes the die larger. _Applied:_ `FP_CORE_UTIL=65`
+- **Iteration 2 — `lower_core_util`** _(confidence ●●●)_ Lower FP_CORE_UTIL from 65 to 60. The detailed router left errors, which usually means crowding. A lower value makes the die larger. _Applied:_ `FP_CORE_UTIL=60`
 - **Iteration 3 — `accepted`** _(confidence ●●●)_
 
 ## Verdict

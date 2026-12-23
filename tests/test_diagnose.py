@@ -1,223 +1,467 @@
-"""`mandalathread diagnose`: explain a failed LibreLane run from its run directory.
-
-The run directories are built per test by tests/librelane_runs.py; see its
-docstring for which parts follow LibreLane 3.0.4's source and which are
-illustrative. No LibreLane, PDK or Nix is needed.
-"""
+"""The run doctor, on real captured runs (tests/captured_runs.py)."""
 
 from __future__ import annotations
 
-import ast
 import json
-import os
-import sys
-from pathlib import Path
 
 import pytest
+from captured_runs import edit_json, edit_metrics, tinytapeout, unfinish, unpack
 
 from mandalathread import diagnose as dg
+from mandalathread import evidence as ev
+from mandalathread import gates as gt
+from mandalathread import rules
+from mandalathread import runstate as rs
+from mandalathread import targets as tg
 from mandalathread.cli import main
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import librelane_runs  # noqa: E402
+from mandalathread.edits import suggest_diff
 
 
-@pytest.fixture(scope="module")
-def runs(tmp_path_factory):
-    return librelane_runs.make_all(tmp_path_factory.mktemp("runs"))
+@pytest.fixture
+def run(tmp_path):
+    return lambda name: unpack(name, tmp_path / "runs" / name)
 
 
-# ------------------------------------------------------------ error.log parser
-
-class TestParseErrorLog:
-    def test_deferred_checker_lines(self):
-        p = dg.parse_error_log("12 Magic DRC errors found. - deferred\n"
-                               "3 LVS errors found. - deferred\n")
-        assert [(c.check, c.value, c.deferred, c.config_var) for c in p["checks"]] == [
-            ("Checker.MagicDRC", 12.0, True, "ERROR_ON_MAGIC_DRC"),
-            ("Checker.LVS", 3.0, True, "ERROR_ON_LVS_ERROR"),
-        ]
-
-    def test_immediate_checker_line(self):
-        c = dg.parse_error_log("2 Lint errors found.\n")["checks"][0]
-        assert c.check == "Checker.LintErrors" and not c.deferred
-
-    def test_decimal_value_and_long_description(self):
-        text = ("1.5 power grid violations (as reported by OpenROAD PSM- you may "
-                "ignore these if LVS passes) found. - deferred\n")
-        c = dg.parse_error_log(text)["checks"][0]
-        assert c.check == "Checker.PowerGridViolations" and c.value == 1.5
-
-    def test_unknown_description_is_not_a_check(self):
-        p = dg.parse_error_log("4 mystery things found.\n")
-        assert p["checks"] == [] and p["other"] == ["4 mystery things found."]
-
-    def test_openroad_alerts(self):
-        p = dg.parse_error_log("[GRT-0116] Global routing finished with congestion.\n"
-                               "[DRT-0305] Net x has an issue.\n")
-        assert [a["code"] for a in p["alerts"]] == ["GRT-0116", "DRT-0305"]
-
-    def test_subprocess_block(self):
-        text = ("Subprocess had a non-zero exit.\n"
-                "Last 2 line(s):\nfoo\n[bar] not an alert here\n\n"
-                "Full log file: 'runs/x/05-yosys-synthesis/yosys-synthesis.log'\n"
-                "[GPL-0302] after the block\n")
-        p = dg.parse_error_log(text)
-        assert p["subprocess_log"] == "runs/x/05-yosys-synthesis/yosys-synthesis.log"
-        assert p["subprocess_tail"] == "foo\n[bar] not an alert here"
-        assert [a["code"] for a in p["alerts"]] == ["GPL-0302"]
-        assert p["other"] == ["Subprocess had a non-zero exit."]
-
-    def test_empty(self):
-        p = dg.parse_error_log("")
-        assert p["checks"] == [] and p["alerts"] == [] and p["subprocess_log"] is None
+def names(d):
+    return [f.name for f in d.fixes]
 
 
-# ------------------------------------------------------------- run directories
-
-class TestDiagnose:
-    def test_clean(self, runs):
-        d = dg.diagnose(runs["clean"])
-        assert d.state == "clean" and not d.failed and d.checks == []
-
-    def test_deferred_drc_and_lvs(self, runs):
-        d = dg.diagnose(runs["drc_lvs_deferred"])
-        assert d.state == "failed_checks"
-        assert [c.check for c in d.checks] == ["Checker.MagicDRC", "Checker.LVS"]
-        assert d.failed_step is None  # every step finished
-        assert "MagicDRC (12)" in d.headline and "LVS (3)" in d.headline
-
-    def test_timing_from_metrics_respects_corner_wildcards(self, runs):
-        d = dg.diagnose(runs["timing_deferred"])
-        assert d.state == "failed_checks"
-        [c] = d.checks
-        assert c.check == "Checker.SetupViolations"
-        # TIMING_VIOLATION_CORNERS is ['*tt*'] in the real spm config, so the
-        # ss-corner violations warn but do not fail the flow.
-        assert c.corners == ["nom_tt_025C_1v80"]
-        assert d.recipe  # the iterate loop's setup recipe applies
-
-    def test_placement_abort(self, runs):
-        d = dg.diagnose(runs["placement_abort"])
-        assert d.state == "aborted"
-        assert d.failed_step == "21-openroad-globalplacement"
-        assert d.failed_step_id == "OpenROAD.GlobalPlacement"
-        assert d.flow_error_kind == "placement_overflow"
-        assert d.proposed_config == {"FP_CORE_UTIL": 55}
-        assert d.subprocess_log.endswith("openroad-globalplacement.log")
-        assert "child process exited abnormally" in d.subprocess_tail
-
-    def test_failed_step_is_the_unfinished_one_not_the_last(self, runs, tmp_path):
-        import shutil
-
-        run = shutil.copytree(runs["placement_abort"], tmp_path / "r")
-        later = run / "99-later-dir"
-        later.mkdir()
-        (later / "state_in.json").write_text("{}")
-        (later / "state_out.json").write_text("{}")
-        assert dg.diagnose(run).failed_step == "21-openroad-globalplacement"
-
-    def test_non_deferred_checker_abort(self, runs):
-        d = dg.diagnose(runs["lint_abort"])
-        assert d.state == "aborted"
-        assert d.failed_step_id == "Checker.LintErrors"
-        assert d.checks[0].check == "Checker.LintErrors"
-
-    def test_not_a_run(self, tmp_path):
-        assert dg.diagnose(tmp_path).state == "not_a_run"
-        assert dg.diagnose(tmp_path / "missing").state == "not_a_run"
+def fix(d, name):
+    return next(f for f in d.fixes if f.name == name)
 
 
-class TestWildcards:
-    @pytest.mark.parametrize("corner,wild,ok", [
-        ("nom_tt_025C_1v80", ["*tt*"], True),
-        ("nom_ss_100C_1v60", ["*tt*"], False),
-        ("nom_ss_100C_1v60", ["*"], True),
-        ("nom_ss_100C_1v60", [""], False),
-        ("nom_ss_100C_1v60", ["*", "!*ss*"], False),
-    ])
-    def test_match(self, corner, wild, ok):
-        assert dg._wildcard_match(corner, wild) is ok
+# ------------------------------------------------------------------- outcomes
+
+def test_clean(run):
+    d = dg.diagnose(run("clean"))
+    assert (d.status, d.verdict, d.failed) == (rs.PASSED, gt.CLEAN, False)
+    assert d.fixes == []
+    # sky130 is enforced at the typical corners only; say so when slow ones miss.
+    assert "every enforced check passed" in d.headline and "setup violations" in d.headline
+    assert any("does not enforce" in w for w in d.warnings)
 
 
-# -------------------------------------------------------------------- output
-
-class TestOutput:
-    def test_markdown_has_headline_table_and_proposal(self, runs):
-        md = dg.to_markdown(dg.diagnose(runs["drc_lvs_deferred"]))
-        assert md.startswith("### ❌ LibreLane run: The flow ran to the end")
-        assert "| Checker.MagicDRC | 12 |  | `ERROR_ON_MAGIC_DRC` |" in md
-        md = dg.to_markdown(dg.diagnose(runs["placement_abort"]))
-        assert '"FP_CORE_UTIL": 55' in md and "<details>" in md
-
-    def test_annotation_is_one_line(self, runs):
-        a = dg.github_annotation(dg.diagnose(runs["placement_abort"]))
-        assert a.startswith("::error title=LibreLane::") and "\n" not in a
-        assert dg.github_annotation(dg.diagnose(runs["clean"])).startswith("::notice")
+def test_placement_abort(run):
+    d = dg.diagnose(run("placement_abort"))
+    assert d.status == rs.ABORTED and d.stopped_step_id == "OpenROAD.GlobalPlacementSkipIO"
+    assert "[GPL-0301]" in d.headline and "129.732 %" in d.headline
+    # The die is absolute: FP_CORE_UTIL would do nothing.
+    assert names(d) == ["larger_die"]
+    assert "FP_CORE_UTIL" not in str([f.changes for f in d.fixes])
+    # 161 x 207 um would hold it: we measured a pass at 161 x 170.
+    assert fix(d, "larger_die").changes["DIE_AREA"][3] >= 170
 
 
-class TestCli:
-    @pytest.mark.parametrize("case,code", [
-        ("clean", 0), ("drc_lvs_deferred", 1), ("placement_abort", 1)])
-    def test_exit_codes(self, runs, case, code, capsys):
-        assert main(["diagnose", str(runs[case])]) == code
-        out = json.loads(capsys.readouterr().out)
-        assert out["state"] in ("clean", "failed_checks", "aborted")
-
-    def test_not_a_run_is_2(self, tmp_path, capsys):
-        assert main(["diagnose", str(tmp_path)]) == 2
-
-    def test_github_writes_step_summary(self, runs, tmp_path, monkeypatch, capsys):
-        summary = tmp_path / "summary.md"
-        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-        main(["diagnose", str(runs["placement_abort"]), "--github",
-              "--format", "markdown"])
-        out = capsys.readouterr().out
-        assert "::error title=LibreLane::" in out
-        assert summary.read_text().startswith("### ❌")
-
-    def test_latest(self, runs, tmp_path, capsys):
-        import shutil
-
-        shutil.copytree(runs["clean"], tmp_path / "runs" / "RUN_2026-01-01")
-        assert main(["diagnose", str(tmp_path), "--latest"]) == 0
+def test_legalization_abort_reads_the_step_log(run):
+    d = dg.diagnose(run("legalization_abort"))
+    assert d.stopped_step_id == "OpenROAD.RepairDesignPostGPL"
+    assert [e.code for e in d.errors] == ["DPL-0036"]
+    assert d.placement_util_pct == pytest.approx(93.7, abs=0.2)
+    # Density 50 and 90 both still failed on this design; only area helped.
+    assert names(d) == ["larger_die"]
 
 
-# --------------------------------------------- the table vs LibreLane's source
-
-def _librelane_checker_py() -> Path | None:
-    env = (os.environ.get("MANDALATHREAD_LIBRELANE_SRC")
-           or os.environ.get("LIBRELANE_REPO"))
-    if env:
-        p = Path(env) / "librelane" / "steps" / "checker.py"
-        return p if p.exists() else None
-    try:
-        import librelane.steps.checker as mod  # type: ignore[import-not-found]
-    except ImportError:
-        return None
-    return Path(mod.__file__)
+def test_deferred_setup_failure(run):
+    d = dg.diagnose(run("setup_deferred"))
+    assert d.status == rs.FAILED_CHECKS and d.stopped_step is None
+    assert [g.check for g in d.failed_checks] == ["Checker.SetupViolations"]
+    assert names(d) == ["relax_clock"]
+    assert not fix(d, "relax_clock").auto
 
 
-@pytest.mark.skipif(_librelane_checker_py() is None,
-                    reason="no LibreLane source (set MANDALATHREAD_LIBRELANE_SRC or "
-                    "LIBRELANE_REPO to a checkout)")
-def test_checker_table_matches_librelane_source():
-    tree = ast.parse(_librelane_checker_py().read_text())
-    found = {}
-    for node in tree.body:
-        if not isinstance(node, ast.ClassDef):
-            continue
-        attrs, error_var = {}, None
-        for stmt in node.body:
-            if isinstance(stmt, ast.Assign) and isinstance(stmt.targets[0], ast.Name):
-                name = stmt.targets[0].id
-                if isinstance(stmt.value, ast.Constant):
-                    attrs[name] = stmt.value.value
-                elif (name == "error_on_var" and isinstance(stmt.value, ast.Call)
-                      and stmt.value.args
-                      and isinstance(stmt.value.args[0], ast.Constant)):
-                    error_var = stmt.value.args[0].value
-        if "metric_description" in attrs and "id" in attrs:
-            found[attrs["metric_description"]] = (
-                attrs["id"], attrs["metric_name"], error_var)
-    assert found == dg.CHECKERS
+def test_step_that_died_silently(run):
+    r = run("legalization_abort")
+    log = next(r.glob("32-*/*.log"))
+    log.write_text("[INFO RSZ-0027] Inserted 18 buffers.\n        0 |   +0.0% |  497\n")
+    (r / "error.log").write_text("")
+    edit_json(r / "resolved.json", DESIGN_REPAIR_MAX_SLEW_PCT=40)
+    d = dg.diagnose(r)
+    assert "without an error message" in d.headline
+    assert d.log_tail and names(d) == ["smaller_repair_margin"]
+    assert any("memory" in a for a in d.advice)  # a possibility, not a verdict
+    assert d.peak_memory
+
+
+def test_caught_error_is_not_the_headline(run):
+    """pdn.tcl catches PSM-0069, but it stays in error.log for the rest of the run."""
+    r = run("legalization_abort")
+    e = r / "error.log"
+    e.write_text("[PSM-0069] Check connectivity failed on VGND.\n" + e.read_text())
+    d = dg.diagnose(r)
+    assert "[DPL-0036]" in d.headline
+    assert [x.code for x in d.earlier_errors] == ["PSM-0069"]
+
+
+def test_unfinished_checker_without_a_metric_still_failed(run):
+    r = run("clean")
+    unfinish(r, "-checker-netlistassignstatements")
+    (r / "flow.log").unlink()
+    d = dg.diagnose(r)
+    assert d.status == rs.FAILED_CHECKS and "netlist assign statements" in d.headline
+
+
+def test_mid_flow_timing_is_not_signoff(run):
+    r = run("legalization_abort")
+    last = rs.inspect_run(r).last_finished_step.path / "state_out.json"
+    state = json.loads(last.read_text())
+    state["metrics"]["timing__setup_vio__count__corner:nom_tt_025C_1v80"] = 7
+    last.write_text(json.dumps(state))
+    assert dg.diagnose(r).failed_checks == []
+
+
+def test_passed_only_by_waiver(run):
+    r = run("clean")
+    edit_metrics(r, design__lvs_error__count=4)
+    edit_json(r / "resolved.json", ERROR_ON_LVS_ERROR=False)
+    d = dg.diagnose(r)
+    assert d.status == rs.PASSED and d.failed
+    assert "turned off" in d.headline
+
+
+def test_not_started_and_not_a_run(tmp_path):
+    empty = tmp_path / "runs" / "wokwi"
+    empty.mkdir(parents=True)
+    d = dg.diagnose(empty)
+    assert d.status == rs.NOT_STARTED and d.failed and d.advice
+    assert not dg.diagnose(tmp_path / "nope").is_run
+
+
+# -------------------------------------------------------------------- targets
+
+def test_tiny_tapeout_gets_a_tile_size_and_a_diff(run, tmp_path):
+    r = tinytapeout(run("placement_abort"), tmp_path)
+    d = dg.diagnose(r)
+    assert (d.target, d.tiles) == (tg.TINYTAPEOUT, "1x1")
+    f = fix(d, "tt_more_tiles")
+    assert f.changes == {"tiles": "1x2"} and f.kind == rules.INFO_YAML
+    # We hardened this very design at 1x2 and measured 62.4 % at placement.
+    assert "about 61 %" in f.why
+    assert '-  tiles: "1x1"          # Valid values' in d.diffs["tt_more_tiles"]
+    assert '+  tiles: "1x2"          # Valid values' in d.diffs["tt_more_tiles"]
+    for f in d.fixes:
+        assert not {"DIE_AREA", "FP_CORE_UTIL", "FP_SIZING"} & set(f.changes)
+
+
+def test_tiny_tapeout_uses_the_checkout_tile_table(run, tmp_path):
+    r = tinytapeout(run("placement_abort"), tmp_path)
+    t = tmp_path / "tt" / "tech" / "sky130A"
+    t.mkdir(parents=True)
+    (t / "tile_sizes.yaml").write_text(
+        "1x1: 0.00 0.00 161.00 111.52\n9x9: 0.00 0.00 400.00 400.00\n")
+    assert fix(dg.diagnose(r), "tt_more_tiles").changes == {"tiles": "9x9"}
+
+
+def test_wafer_space_never_offers_a_setting_for_area(run):
+    d = dg.diagnose(run("placement_abort"), target=tg.WAFER_SPACE)
+    assert names(d) == ["ws_larger_slot"] and fix(d, "ws_larger_slot").changes == {}
+
+
+def test_relative_die_may_lower_core_util(run):
+    r = run("placement_abort")
+    edit_json(r / "resolved.json", FP_SIZING="relative", FP_CORE_UTIL=90, DIE_AREA=None)
+    f = fix(dg.diagnose(r), "lower_core_util")
+    assert f.auto and f.changes == {"FP_CORE_UTIL": 56}  # 90 * 16493 / (20652 / 0.8 + 574)
+
+
+def test_clock_period_checked_against_info_yaml(run, tmp_path):
+    r = tinytapeout(run("setup_deferred"), tmp_path, tiles="1x2", clock_hz=50_000_000)
+    d = dg.diagnose(r)
+    assert fix(d, "clock_matches_info").changes == {"CLOCK_PERIOD": 20.0}
+    assert "+  \"CLOCK_PERIOD\": 20.0" in d.diffs["clock_matches_info"]
+
+
+def test_unknown_target_is_an_error(run):
+    with pytest.raises(ValueError):
+        dg.diagnose(run("clean"), target="efabless")
+
+
+# ---------------------------------------------------------------------- rules
+
+def _ctx(code=None, message="", step="OpenROAD.GlobalRouting", util=None, **resolved):
+    e = ev.Evidence(errors=[ev.ToolError(message, code)] if code else [],
+                    placement_util_pct=util)
+    resolved.setdefault("FP_SIZING", "absolute")
+    return rules.Context(resolved=resolved, evidence=e, step_id=step,
+                         target=tg.detect(None, resolved))
+
+
+def test_density_fix_only_when_it_can_act():
+    def density(**kw):
+        return [f.changes for f in rules.propose(_ctx("DRT-0218", "Guide", **kw))]
+
+    assert density(util=42.0, PL_TARGET_DENSITY_PCT=60) == [{"PL_TARGET_DENSITY_PCT": 50}]
+    assert density(util=59.0, PL_TARGET_DENSITY_PCT=60) == []  # nothing to gain
+    ctx = _ctx("DRT-0218", "Guide", util=42.0, PL_TARGET_DENSITY_PCT=60)
+    ctx.evidence.density_raised = True  # GPL-0302: the placer already overrode it
+    assert rules.propose(ctx) == []
+
+
+def test_unplaced_pad_cell_is_not_congestion():
+    ctx = _ctx("GRT-0010", "Instance _1_ is not placed.", PDK="ihp-sg13cmos5l", util=46.0)
+    assert [f.changes for f in rules.propose(ctx)] == [
+        {"EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_IOPad*"]}]
+    assert rules.propose(_ctx("GRT-0010", "Instance x is not placed.", PDK="sky130A")) == []
+
+
+def test_congestion_with_room_to_spare_is_about_wires():
+    fixes = rules.propose(_ctx("GRT-0116", "congestion", util=50.0, PL_TARGET_DENSITY_PCT=50))
+    assert [f.name for f in fixes] == ["less_wiring"]
+
+
+def test_experimental_step_is_switched_off_again():
+    ctx = _ctx("EST-0104", "inconsistent parasitics state.",
+               step="OpenROAD.ResizerTimingPostGRT")
+    assert [f.changes for f in rules.propose(ctx)] == [{"RUN_POST_GRT_RESIZER_TIMING": False}]
+
+
+def test_unknown_error_gets_no_guess():
+    assert rules.propose(_ctx("RSZ-3006", "Failed to insert buffer.", util=66.0)) == []
+
+
+def test_no_rule_ever_proposes_a_waiver():
+    src = open(rules.__file__).read().split('"""', 2)[2]
+    for word in ("ERROR_ON_", '"RUN_LVS"', "ALLOW_CONGESTION"):
+        assert word not in src
+
+
+def test_area_synthesis_comes_first_when_it_may_be_enough():
+    ctx = _ctx("GPL-0301", "Utilization 102.0 % exceeds 100%.", SYNTH_STRATEGY="DELAY 4")
+    assert rules.propose(ctx)[0].name == "synth_for_area"
+    ctx = _ctx("GPL-0301", "Utilization 177.0 % exceeds 100%.", SYNTH_STRATEGY="DELAY 4")
+    assert [f.name for f in rules.propose(ctx)] == ["larger_die", "synth_for_area"]
+    assert "not be enough" in rules.propose(ctx)[1].why
+
+
+def test_every_fix_states_how_we_know(run):
+    for name in ("placement_abort", "legalization_abort", "setup_deferred"):
+        for f in dg.diagnose(run(name)).fixes:
+            assert f.evidence in dg._EVIDENCE_TEXT and f.why
+
+
+# ------------------------------------------------------------------- evidence
+
+def test_parse_error_log():
+    p = ev.parse_error_log(
+        "12 Magic DRC errors found. - deferred\n"
+        "1.5 power grid violations (as reported by OpenROAD PSM- you may ignore these if "
+        "LVS passes) found. - deferred\n"
+        "4 mystery things found.\n"
+        "Last 2 line(s):\nfoo\n[bar] not an alert here\n\n"
+        "Full log file: 'runs/x/05-yosys-synthesis/yosys-synthesis.log'\n"
+        "[GPL-0301] after the block\n")
+    assert [(c.check, c.value, c.deferred) for c in p.checks] == [
+        ("Checker.MagicDRC", 12.0, True), ("Checker.PowerGridViolations", 1.5, True)]
+    assert p.other == ["4 mystery things found."]
+    assert p.subprocess_tail == "foo\n[bar] not an alert here"
+    assert [a.code for a in p.alerts] == ["GPL-0301"]
+
+
+@pytest.mark.parametrize("line,code,where,text", [
+    ("[ERROR GPL-0301] Utilization 129 % exceeds 100%.", "GPL-0301", None, "Utilization"),
+    ("%Error: src/a.v:58:4: syntax error, unexpected ')'", None, "src/a.v:58", "syntax"),
+    ("%Error-ASSIGNIN: src/a.v:9:1: Assigning to input", None, "src/a.v:9", "ASSIGNIN: "),
+    ("src/a.v:118: ERROR: Identifier `$time' is", None, "src/a.v:118", "Identifier"),
+    ("Error: rsz.tcl, 26 STA08 connectivity mismatch A", None, "rsz.tcl:26", "STA08"),
+])
+def test_parse_step_log(line, code, where, text):
+    (e,) = ev.parse_step_log(f"noise\n{line}\nmore noise\n")
+    assert (e.code, e.where) == (code, where) and text in e.message
+
+
+def test_step_log_drops_epilogues_and_repeats():
+    assert ev.parse_step_log("%Error: Exiting due to 1 error(s)\n"
+                             "Error: gpl.tcl, 82 GPL-0301\n") == []
+
+
+# ---------------------------------------------------------------------- edits
+
+def test_json_edit_keeps_comments_and_other_lines(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text('{\n  "//": "one",\n  "A": 1,\n  "//": "two",\n  "B": 2\n}\n')
+    diff = suggest_diff(p, {"A": 5, "C": True})
+    assert '-  "A": 1,' in diff and '+  "A": 5,' in diff and '+  "C": true,' in diff
+    assert "//" in p.read_text() and '"A": 1' in p.read_text()  # nothing was written
+
+
+@pytest.mark.parametrize("text,suffix", [
+    ('{"A": 1}', "json"),  # no line of its own
+    ('{\n  "A": [\n    1\n  ]\n}\n', "json"),  # value spans lines
+    ('{\n  "A": 1,\n  "pdk::x": {\n    "A": 2\n  }\n}\n', "json"),  # set twice
+    ("pdk::sky130*:\n  A: 1\n", "yaml"),  # only inside a PDK section
+    ("A:\n  - 1\n", "yaml"),
+])
+def test_no_diff_when_the_edit_is_not_plain(tmp_path, text, suffix):
+    p = tmp_path / f"config.{suffix}"
+    p.write_text(text)
+    assert suggest_diff(p, {"A": 5}) is None
+
+
+def test_no_diff_when_an_old_name_would_win(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text('{\n  "PL_TARGET_DENSITY": 0.6,\n  "B": 1\n}\n')
+    assert suggest_diff(p, {"PL_TARGET_DENSITY_PCT": 50}) is None
+
+
+# --------------------------------------------------------------------- output
+
+HOSTILE = ("%Error: a.v:1:1: `![x](https://evil.example/a.png) <img src=x> "
+           "@everyone ::set-output name=x::y \x1b[31mred")
+
+
+def test_untrusted_log_text_is_escaped(run):
+    r = run("legalization_abort")
+    next(r.glob("32-*/*.log")).write_text(HOSTILE + "\n%Error: b.v:2:2: ```\n")
+    (r / "error.log").write_text("")
+    d = dg.diagnose(r)
+    md, note, text = dg.to_markdown(d), dg.github_annotation(d), dg.to_text(d)
+    assert "\x1b" not in md + note + text
+    assert "![x](" not in md.replace("`" + md.split("- `")[1].split("`")[0] + "`", "")
+    assert "@everyone" not in md.split("**Errors**")[0]
+    assert note.count("\n") == 0 and note.startswith("::error title=LibreLane doctor::")
+
+
+def test_log_tail_cannot_close_its_fence(run):
+    r = run("legalization_abort")
+    next(r.glob("32-*/*.log")).write_text("start\n````\n# injected\n")
+    (r / "error.log").write_text("")
+    assert "\n`````\nstart\n````\n# injected\n`````\n" in dg.to_markdown(dg.diagnose(r))
+
+
+@pytest.mark.parametrize("name,code", [
+    ("clean", 0), ("setup_deferred", 1), ("placement_abort", 1)])
+def test_cli_exit_codes_and_json(run, name, code, capsys):
+    assert main(["diagnose", str(run(name)), "--format", "json"]) == code
+    out = json.loads(capsys.readouterr().out)
+    assert out["schema_version"] == dg.SCHEMA_VERSION and out["headline"]
+
+
+def test_cli_no_run_is_2(tmp_path, capsys):
+    assert main(["diagnose", str(tmp_path)]) == 2
+    assert main(["classify", str(tmp_path)]) == 2
+    assert "no LibreLane run found" in capsys.readouterr().err
+
+
+def test_cli_github_keeps_stdout_parseable(run, tmp_path, monkeypatch, capsys):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    main(["diagnose", str(run("placement_abort")), "--github", "--format", "json"])
+    cap = capsys.readouterr()
+    json.loads(cap.out)
+    assert "::error title=LibreLane doctor::" in cap.err
+    assert summary.read_text().startswith("## ❌")
+
+
+def test_cli_takes_a_project_directory(run, tmp_path, capsys):
+    run("clean")
+    assert main(["diagnose", str(tmp_path)]) == 0
+
+
+# --- found in review on real runs --------------------------------------------
+
+def _edit_log(run, step_suffix, old, new):
+    step = next(p for p in run.iterdir() if p.name.endswith(step_suffix))
+    log = next(step.glob("*.log"))
+    log.write_text(log.read_text().replace(old, new))
+
+
+def test_no_diff_when_the_file_does_not_say_what_the_run_used(tmp_path):
+    run = unpack("setup_deferred", tmp_path / "runs" / "x")
+    (tmp_path / "config.yaml").write_text("CLOCK_PERIOD: 20\n")  # the run used 8
+    d = dg.diagnose(run)
+    assert "relax_clock" in [f.name for f in d.fixes] and "relax_clock" not in d.diffs
+    assert any("sets CLOCK_PERIOD to 20, but this run used 8" in a for a in d.advice)
+    (tmp_path / "config.yaml").write_text("CLOCK_PERIOD: 8.0  # ns\n")
+    assert "-CLOCK_PERIOD: 8.0" in dg.diagnose(run).diffs["relax_clock"]
+
+
+def test_macros_do_not_count_as_cells_to_be_placed(tmp_path):
+    run = unpack("placement_abort", tmp_path / "runs" / "wokwi")
+    tinytapeout(run, tmp_path)
+    # 12000 of 16493 um2 is macro and 5000 um2 of cells want the rest: 111 %
+    _edit_log(run, "-openroad-globalplacementskipio", "574.301", "12000.000")
+    _edit_log(run, "-openroad-globalplacementskipio", "20652.072", "5000.000")
+    _edit_log(run, "-openroad-globalplacementskipio", "129.732", "111.276")
+    f = dg.diagnose(run, target="tinytapeout").fixes[0]
+    assert f.changes == {"tiles": "1x2"} and "macros leave free" in f.why
+    assert "about 22 %" in f.why  # 5000 / (155.48 * 220.32 - 12000)
+
+
+@pytest.mark.parametrize("pdk", ["ihp-sg13g2", "ihp-sg13cmos5l"])
+def test_only_tiles_with_a_def_template_are_suggested(pdk, tmp_path):
+    from mandalathread import targets as tg
+
+    resolved = {"PDK": pdk, "FP_DEF_TEMPLATE": "x/tt_block_1x1_pg.def"}
+    t = tg.detect(None, resolved)
+    assert "3x1" not in t.tile_table and "3x2" in t.tile_table
+    defs = tmp_path / "tt" / "tech" / pdk / "def"
+    defs.mkdir(parents=True)
+    (defs / "tt_block_3x1_pg.def").touch()  # a later release of the tools has one
+    assert list(tg.detect(None, resolved, repo_root=tmp_path).tile_table) == ["3x1"]
+
+
+def test_an_optional_step_gets_its_free_fix_first():
+    from mandalathread.evidence import Evidence, ToolError
+    from mandalathread.rules import Context, propose
+
+    ctx = Context(resolved={"GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 50, "PDK": "sky130A"},
+                  evidence=Evidence(errors=[ToolError("failed", code="DPL-0036")]),
+                  step_id="OpenROAD.RepairDesignPostGRT")
+    assert [f.name for f in propose(ctx)][:2] == [
+        "smaller_slew_margin", "disable_experimental_step"]
+
+
+@pytest.mark.parametrize("config,first,auto", [
+    ({}, "raise_hold_margin", True),
+    ({"PL_RESIZER_HOLD_SLACK_MARGIN": 0.01}, "hold_repair_after_routing", False),
+    ({"RUN_POST_CTS_RESIZER_TIMING": False}, "hold_repair_after_routing", False),
+])
+def test_hold_fix_respects_the_config(config, first, auto):
+    from mandalathread.rules import context_from_metrics, propose
+
+    fixes = propose(context_from_metrics(
+        {"timing__hold_vio__count": 3, "timing__hold__ws": -0.05}, config))
+    assert fixes[0].name == first and any(f.auto for f in fixes) == auto
+
+
+def test_antenna_violations_have_one_verdict_everywhere(tmp_path):
+    from mandalathread import ingest, patterns
+
+    run = unpack("clean", tmp_path)
+    edit_metrics(run, route__antenna_violation__count=4)
+    d = dg.diagnose(run)
+    assert (d.verdict, d.failed) == ("violations", True)
+    assert d.headline == "The flow finished, but it left 4 antenna violations."
+    rm = ingest.ingest_run(run)
+    assert patterns.signoff_verdict(rm) == "violations"
+    assert patterns.failed_checks(rm) == ["4 antenna violations"]
+
+
+def test_unenforced_slew_violations_are_mentioned(tmp_path):
+    run = unpack("clean", tmp_path)
+    m = {f"timing__{k}__count__corner:{c}": 0 for k in ("setup_vio", "hold_vio")
+         for c in ("nom_tt_025C_1v80", "max_ss_100C_1v60", "min_ss_100C_1v60",
+                   "nom_ss_100C_1v60")}
+    edit_metrics(run, **m, **{"design__max_slew_violation__count": 606,
+                              "design__max_slew_violation__count__corner:max_ss_100C_1v60": 606})
+    d = dg.diagnose(run)
+    assert d.verdict == "clean" and d.headline == \
+        "The flow finished and every enforced check passed."
+    assert any(w.startswith("606 max slew violations at max_ss_100C_1v60") for w in d.warnings)
+
+
+@pytest.mark.parametrize("damage", ["stats", "number", "pdk", "count"])
+def test_damaged_files_never_raise(damage, tmp_path):
+    run = unpack("clean" if damage == "count" else "placement_abort", tmp_path)
+    step = next(p for p in run.iterdir() if p.name.endswith("-globalplacementskipio"))
+    if damage == "stats":
+        (step / "x.process_stats.json").write_text("[" * 100_000)
+    elif damage == "number":
+        log = next(step.glob("*.log"))
+        log.write_text(log.read_text() + "\n[INFO GPL-0019] Utilization:  ...\n")
+    elif damage == "pdk":
+        edit_json(run / "resolved.json", PDK=["x"])
+    else:
+        text = (run / "final" / "metrics.json").read_text()
+        (run / "final" / "metrics.json").write_text(
+            text.rstrip().rstrip("}") + ', "design__instance__count": -Infinity}')
+    assert dg.diagnose(run, target="tinytapeout").headline

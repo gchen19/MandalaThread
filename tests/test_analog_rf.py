@@ -1,13 +1,10 @@
-"""CI-locked, tool-free tests for the A5 RF/EM assist (D-011).
-
-Touchstone parsing + RF figure-of-merit derivations + the RFResult signoff oracle, tested
-against captured fixtures generated from *known* analytic networks (a series R-L one-port, an
-R-L||C resonant one-port, a matched 2-port line) so the math is checkable without a field
-solve. No scikit-rf / openEMS dependency — same discipline as the ngspice-free `ingest` and
-Netgen-free `lvs` tests.
-"""
+"""S-parameters: the figures are checked on networks whose values are known (a series R-L,
+an R-L in parallel with C, a matched line), so no field solver is needed."""
 
 import math
+import sys
+
+import pytest
 
 from mandalathread.analog import rf
 from mandalathread.analog.models import AnalogSpec, Direction, MetricSpec
@@ -143,3 +140,61 @@ def test_rfresult_unjudged_without_spec():
     res = rf.ingest_touchstone(MSL_S2P, at_hz=10e9)
     assert res.clean is None
     assert res.checks == {}
+
+
+# --- no result without a solve --------------------------------------------------------------
+
+def test_a_file_that_is_missing_or_cut_off_is_an_error(tmp_path):
+    for source in (tmp_path / "none.s1p", str(tmp_path / "none.s1p")):
+        with pytest.raises(FileNotFoundError):
+            rf.parse_touchstone(source)
+    f = tmp_path / "x.s2p"
+    for text in ("", "# GHz S DB R 50\n", MSL_S2P[:-30], MSL_S2P.replace(" S ", " Z "),
+                 "# GHz S RI R 50\n1 nan 0 0 0 0 0 0 0\n"):
+        f.write_text(text)
+        with pytest.raises(ValueError):
+            rf.parse_touchstone(f)
+
+
+def test_a_frequency_outside_the_sweep_is_an_error():
+    with pytest.raises(ValueError, match="outside the sweep"):
+        rf.ingest_touchstone(MSL_S2P, at_hz=60e9)
+
+
+def test_figures_belong_to_the_sampled_frequency():
+    r = rf.ingest_touchstone(INDUCTOR_S1P, at_hz=6e9)
+    assert r.at_hz == 5e9
+    assert math.isclose(r.measurements["l_nh"].value, 0.5, rel_tol=2e-3)
+
+
+def _solve(tmp_path, code):
+    (tmp_path / "solve.py").write_text(code)
+    return rf.EmRunner(tmp_path / "solve.py", tmp_path / "out.s1p", at_hz=5e9,
+                       use_nix=False, driver=[sys.executable]).run()
+
+
+def test_runner_reads_only_what_the_solver_wrote(tmp_path):
+    out = tmp_path / "out.s1p"
+    write = f"open('out.s1p', 'w').write({INDUCTOR_S1P!r})\n"
+    with pytest.raises(RuntimeError, match="did not write"):
+        _solve(tmp_path, "pass")
+    out.write_text(INDUCTOR_SRF_S1P)  # left over from an earlier run
+    with pytest.raises(RuntimeError, match="did not write"):
+        _solve(tmp_path, "pass")
+    with pytest.raises(RuntimeError, match="mesh too coarse"):
+        _solve(tmp_path, write + "raise SystemExit('mesh too coarse')")
+    assert math.isclose(_solve(tmp_path, write).measurements["l_nh"].value, 0.5,
+                        rel_tol=2e-3)
+
+
+def test_an_open_circuit_has_no_impedance_but_a_resonance_can_still_be_found():
+    text = "# GHz S RI R 50\n1 0 0.5\n2 1 0\n3 0 -0.5\n"
+    with pytest.raises(ValueError, match="open circuit"):
+        rf.ingest_touchstone(text, at_hz=2e9)
+    assert rf.parse_touchstone(text).self_resonant_freq() == pytest.approx(2e9)
+
+
+def test_figures_that_do_not_fit_the_ports_are_an_error():
+    for kind in ("twoport", "inducter"):
+        with pytest.raises(ValueError, match=kind):
+            rf.ingest_touchstone(INDUCTOR_S1P, at_hz=5e9, kind=kind)

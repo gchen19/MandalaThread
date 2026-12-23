@@ -579,6 +579,38 @@ D-010 (PDK-as-data + validated_pdks honesty).)*
 
 ---
 
+## D-020 — Purpose: the run doctor for LibreLane, next to OpenROAD-MCP
+**Status:** Proposed (2026-12-22), for the owner to accept with the PR · **Affects:** README,
+CLI, MCP server, CI action, scope of every later feature · **Supersedes** the
+"agent/MCP harness over the flow" framing of the spec
+
+**Context.** Since this project started, others have covered much of the ground around it.
+OpenROAD-MCP (from the OpenROAD project) gives an agent an interactive OpenROAD session. Tiny
+Tapeout publishes agent skills for making and submitting a project. LanEx is a GUI for LibreLane
+with a list of fixes for common problems. Waveform and netlist-tracing servers exist too. None
+of the ones we looked at takes the run directory of a failed CI job and says what to change for
+the shuttle in question.
+
+**Decision.** MandalaThread does three things: explain a finished or failed LibreLane run,
+run that explanation as a CI step for Tiny Tapeout and wafer.space, and show how a design's
+blocks connect. The iterate loop stays, built on the same rules.
+
+**It does not** open an OpenROAD console, wrap OpenROAD commands, trace gate-level netlists, view
+waveforms or layouts, or support ORFS. For those it points at the tool that does, and
+`handoff` prepares the run for OpenROAD-MCP.
+
+**Rules that follow.**
+1. A fix is proposed only if it can act on the target. `FP_CORE_UTIL` on a fixed die cannot.
+2. A waiver is never a fix.
+3. A missing result is "incomplete", never "clean".
+4. Every fix states how we know it. No published success percentages: our sample of failed runs
+   is small and was not drawn at random.
+
+**Prior art.** LanEx (Apache-2.0) had a table of common LibreLane problems and fixes before us.
+No code or text was taken from it.
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).

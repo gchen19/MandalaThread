@@ -1,15 +1,6 @@
-# Placement-overflow recovery demo for the closed iterate loop (roadmap P1b).
-#
-# FP_CORE_UTIL is set deliberately too high. At 90 the dense multiplier array
-# overflows the core and OpenROAD global placement HARD-ABORTS (GPL-0301,
-# achieved util > 100%) — that's a flow *error* (no metrics), not a violation.
-# The loop now classifies it (FlowErrorKind.PLACEMENT_OVERFLOW) and applies the
-# `placement_overflow_relax_util` recipe (lower FP_CORE_UTIL by 10) and retries:
-#
-#   90 -> abort (GPL-0301) -> 80 -> abort (DPL-0036) -> 70 -> places, routes,
-#   meets timing at the 20 ns clock, signs off CLEAN.
-#
-# Before P1b this aborted on iteration 0 and the loop gave up.
+# FP_CORE_UTIL is too high on purpose: at 90 the multipliers overflow the core and global
+# placement stops with GPL-0301. `mandalathread iterate` diagnoses that and lowers it to 68,
+# which finishes clean. See README.md.
 DESIGN_NAME: dotprod4
 
 VERILOG_FILES:
@@ -21,7 +12,6 @@ CLOCK_PERIOD: 20          # 50 MHz — relaxed so the recovered (lower-util) run
                           # not the binding constraint here; placement overflow is.
 
 FP_SIZING: relative
-FP_CORE_UTIL: 90          # intentionally overflowing — the loop relaxes it 10 at a time
-                          # (90 -> 80 -> 70) until placement fits and signoff is clean.
+FP_CORE_UTIL: 90          # too high on purpose; the loop lowers it
 
 PDK: sky130A

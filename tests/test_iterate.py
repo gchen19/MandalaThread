@@ -2,13 +2,15 @@ from mandalathread.flow import RunResult
 from mandalathread.iterate import iterate
 from mandalathread.judgment import heuristic_judge
 from mandalathread.models import Area, RunMetrics, Signoff, Timing
-from mandalathread.models import FlowError, FlowErrorKind, OutcomeClass
+from mandalathread.diagnose import Diagnosis
+from mandalathread.models import OutcomeClass
+from mandalathread.rules import Fix
 from mandalathread.verify import TestCase as Case, TestResults as Results  # aliased: avoid pytest Test* collection
 
 
 def _clean() -> RunMetrics:
     return RunMetrics(
-        timing=Timing(wns_ns=0.0),
+        timing=Timing(wns_ns=0.0, hold_violations=0),
         signoff=Signoff(drc_pass=True, lvs_pass=True, antenna_pass=True),
         area=Area(instance_count=1226),
     )
@@ -27,8 +29,8 @@ def _ok(metrics) -> RunResult:
 
 def test_loop_converges_after_applying_recipe():
     def run_fn(config):
-        # Once diode insertion is enabled, the antenna violation is gone.
-        return _ok(_clean()) if config.get("RUN_HEURISTIC_DIODE_INSERTION") else _ok(_antenna())
+        # Once antenna repair tries harder, the antenna violation is gone.
+        return _ok(_clean()) if config.get("DRT_ANTENNA_REPAIR_ITERS") else _ok(_antenna())
 
     result = iterate(run_fn, base_config={"DESIGN_NAME": "x"}, budget=5)
 
@@ -36,8 +38,8 @@ def test_loop_converges_after_applying_recipe():
     assert result.final_outcome is OutcomeClass.CLEAN
     assert len(result.iterations) == 2
     first = result.iterations[0]
-    assert first.decision == "antenna_diode_insertion"
-    assert first.config_changes == {"RUN_HEURISTIC_DIODE_INSERTION": True}
+    assert first.decision == "antenna_repair_effort"
+    assert first.config_changes["DRT_ANTENNA_REPAIR_ITERS"] == 10
     assert result.iterations[1].decision == "accepted"
 
 
@@ -73,9 +75,9 @@ def test_congestion_loop_converges_by_lowering_util():
     assert result.converged is True
     assert result.final_outcome is OutcomeClass.CLEAN
     # 70 -> 65 (still congested) -> 60 (clean) -> accepted.
-    assert result.iterations[0].decision == "congestion_lower_util"
+    assert result.iterations[0].decision == "lower_core_util"
     assert result.iterations[0].config_changes == {"FP_CORE_UTIL": 65}
-    assert result.iterations[1].decision == "congestion_lower_util"
+    assert result.iterations[1].decision == "lower_core_util"
     assert result.iterations[1].config_changes == {"FP_CORE_UTIL": 60}
     assert result.iterations[-1].decision == "accepted"
 
@@ -92,7 +94,7 @@ def test_regression_guard_reverts_when_fix_worsens_timing():
 
     assert result.converged is False
     assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
-    assert result.iterations[0].decision == "congestion_lower_util"
+    assert result.iterations[0].decision == "lower_core_util"
     assert result.iterations[-1].decision == "revert"
     assert "WNS +0.000 → -1.000 ns" in result.iterations[-1].rationale
 
@@ -107,54 +109,59 @@ def test_loop_stops_on_flow_error():
     assert result.iterations[0].decision == "flow_error"
 
 
-def _abort(kind: FlowErrorKind) -> RunResult:
+def _abort(*fixes: Fix) -> RunResult:
     return RunResult(
         success=False, returncode=2, metrics=None,
-        flow_error=FlowError(kind=kind, step="13-openroad-globalplacement", detail=str(kind.value)),
-    )
+        diagnosis=Diagnosis("runs/x", "aborted", "incomplete", "[GPL-0301] too full.",
+                            fixes=list(fixes)))
 
 
-def test_flow_error_placement_overflow_recovers():
-    # A placement-overflow abort is recoverable: lower FP_CORE_UTIL (step 10) and
-    # retry until placement fits and the run completes clean. Mirrors the live
-    # congestion_demo (FP_CORE_UTIL 90 -> 80 -> 70 -> clean).
+def _lower_util(to: int) -> Fix:
+    return Fix("lower_core_util", "Lower it.", "No room.",
+               changes={"FP_CORE_UTIL": to}, auto=True)
+
+
+def test_abort_recovers_through_the_diagnosis():
     def run_fn(config):
-        util = int(config.get("FP_CORE_UTIL", 90))
-        if util > 75:  # still overflows -> placement aborts (no metrics)
-            return _abort(FlowErrorKind.PLACEMENT_OVERFLOW)
-        return _ok(_clean())  # now it fits and signs off clean
+        util = int(config["FP_CORE_UTIL"])
+        return _abort(_lower_util(util - 10)) if util > 75 else _ok(_clean())
 
     result = iterate(run_fn, base_config={"FP_CORE_UTIL": 90}, budget=5)
-
     assert result.converged is True
-    assert result.final_outcome is OutcomeClass.CLEAN
-    # 90 (abort) -> 80 (abort) -> 70 (clean) -> accepted
-    assert result.iterations[0].decision == "placement_overflow_relax_util"
-    assert result.iterations[0].config_changes == {"FP_CORE_UTIL": 80}
+    assert [it.config_changes for it in result.iterations] == [
+        {"FP_CORE_UTIL": 80}, {"FP_CORE_UTIL": 70}, {}]
     assert result.iterations[0].outcome is OutcomeClass.FLOW_ERROR
-    assert result.iterations[1].config_changes == {"FP_CORE_UTIL": 70}
-    assert result.iterations[-1].decision == "accepted"
+    assert "GPL-0301" in result.iterations[0].rationale
 
 
-def test_flow_error_unrecoverable_escalates():
-    # A tool crash has no recipe -> stop, don't retry blindly.
-    result = iterate(lambda c: _abort(FlowErrorKind.TOOL_CRASH), base_config={}, budget=3)
-    assert result.converged is False
+def test_abort_without_a_known_fix_stops():
+    result = iterate(lambda c: _abort(), base_config={}, budget=3)
     assert result.final_outcome is OutcomeClass.FLOW_ERROR
-    assert result.iterations[0].decision == "flow_error"
-    assert "tool_crash" in result.iterations[0].rationale
-    assert len(result.iterations) == 1
+    assert [it.decision for it in result.iterations] == ["flow_error"]
 
 
-def test_flow_error_recipe_no_change_escalates():
-    # Already at the floor (FP_CORE_UTIL=5): the fix can't lower it further -> escalate.
+def test_abort_with_only_a_manual_fix_escalates_and_names_it():
+    tiles = Fix("tt_more_tiles", "Use 1x2.", "Too full.", "info.yaml", {"tiles": "1x2"})
+    result = iterate(lambda c: _abort(tiles), base_config={}, budget=3)
+    assert [it.decision for it in result.iterations] == ["escalate"]
+    assert "Use 1x2." in result.iterations[0].rationale
+
+
+def test_fix_already_in_place_is_not_repeated():
+    result = iterate(lambda c: _abort(_lower_util(5)), base_config={"FP_CORE_UTIL": 5},
+                     budget=5)
+    assert [it.decision for it in result.iterations] == ["escalate"]
+
+
+def test_failed_run_with_clean_metrics_is_not_accepted():
+    """LibreLane failed over something its metrics do not show."""
+    d = Diagnosis("runs/x", "failed_checks", "violations", "netlist assign statements.")
     result = iterate(
-        lambda c: _abort(FlowErrorKind.PLACEMENT_OVERFLOW),
-        base_config={"FP_CORE_UTIL": 5}, budget=5,
-    )
-    assert result.final_outcome is OutcomeClass.FLOW_ERROR
-    assert result.iterations[-1].decision == "escalate"
-    assert len(result.iterations) == 1
+        lambda c: RunResult(success=False, returncode=2, metrics=_clean(), diagnosis=d),
+        base_config={}, budget=3)
+    assert result.converged is False
+    assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
+    assert "assign statements" in result.iterations[-1].rationale
 
 
 def test_loop_escalates_on_judgment():
@@ -167,20 +174,20 @@ def test_loop_escalates_on_judgment():
     result = iterate(run_fn, base_config={}, budget=3)
     assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
     assert result.iterations[-1].decision == "escalate"
-    assert "setup_relax_clock" in result.iterations[-1].rationale
+    assert "relax_clock" in result.iterations[-1].rationale
 
 
-def test_loop_escalates_when_recipe_makes_no_change():
-    # Antenna persists even after the recipe is applied: the second pass produces
-    # no new config change, so the loop escalates instead of re-running forever.
+def test_loop_moves_to_the_next_fix_then_escalates():
+    # The antenna violation survives everything: each fix is tried once, then stop.
     def run_fn(config):
-        return _ok(_antenna())
+        m = _antenna()
+        m.provenance.config_snapshot = dict(config)
+        return _ok(m)
 
     result = iterate(run_fn, base_config={}, budget=5)
     assert result.final_outcome is OutcomeClass.NEEDS_JUDGMENT
-    assert result.iterations[0].decision == "antenna_diode_insertion"
-    assert result.iterations[-1].decision == "escalate"
-    assert len(result.iterations) == 2
+    assert [it.decision for it in result.iterations] == [
+        "antenna_repair_effort", "antenna_heuristic_diodes", "escalate"]
 
 
 def test_judgment_layer_closes_large_setup_gap():
@@ -188,7 +195,7 @@ def test_judgment_layer_closes_large_setup_gap():
     def run_fn(config):
         period = float(config.get("CLOCK_PERIOD", 10.0))
         m = _clean()
-        if period < 11.0:  # clock still too tight
+        if period < 12.0:  # clock still too tight
             m.timing.wns_ns = -2.0
             m.timing.clock_period_ns = period
             m.provenance.config_snapshot = {"CLOCK_PERIOD": period}
@@ -200,7 +207,7 @@ def test_judgment_layer_closes_large_setup_gap():
 
     assert result.converged is True
     assert result.iterations[0].decision == "judgment"
-    assert result.iterations[0].config_changes == {"CLOCK_PERIOD": 11.0}
+    assert result.iterations[0].config_changes == {"CLOCK_PERIOD": 12.6}
     assert result.iterations[-1].decision == "accepted"
 
 
@@ -282,10 +289,10 @@ def test_second_pdk_converges_through_same_loop():
 
     assert result.converged is True
     assert result.final_outcome is OutcomeClass.CLEAN
-    assert result.iterations[0].decision == "congestion_lower_util"
+    assert result.iterations[0].decision == "lower_core_util"
     # the unvalidated-PDK caveat is surfaced in the recipe's rationale
     assert "gf180mcu" in result.iterations[0].rationale
-    assert "re-tune" in result.iterations[0].rationale
+    assert "measured on sky130" in result.iterations[0].rationale
     assert result.iterations[-1].decision == "accepted"
 
 

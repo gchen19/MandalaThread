@@ -1,37 +1,23 @@
-"""Spatial congestion + DRC localization (observability arc O-5).
+"""Where the routing congestion and the DRC violations of a run are.
 
-Two structured surfaces, two pure functions:
+:func:`parse_congestion_report` ranks the layers of OpenROAD's final congestion report.
+That report has one row per layer and no positions, so the layer is all it can tell.
+:func:`drc_violations_from_run` reads the boxes of Magic's DRC report, and
+:func:`cluster_violations` groups them by rule and place.
 
-* :func:`parse_congestion_report` reads the OpenROAD ``GRT-0096`` "Final
-  congestion report" (the layer-summary table LibreLane captures to
-  ``<run>/.../congestion.rpt`` and that Arc O-0 committed under
-  ``tests/fixtures/signoff/*/congestion.rpt``) into ranked
-  :class:`~mandalathread.models.CongestionHotspot` records. The report is a
-  per-*layer* table — there is no (x,y) tile grid in this surface — so the
-  honest "region" is the routing layer; on a dense block the local metal layers
-  (met1/met2) saturate first, which *is* the spatial signature of a packed
-  region (the dense MAC array in ``congestion_demo``).
-
-* :func:`cluster_violations` aggregates a ``list[Violation]`` by
-  ``(rule, region)`` so a flat DRC count becomes "N of M are the same rule in
-  region R". ``region`` is a coarse grid bucket derived from each violation's
-  ``location`` when it carries ``(x, y)`` coordinates, else the raw location
-  token.
-
-Both are deliberately log-light: the congestion parser reads exactly the
-committed structured report (no re-run, no scraping of arbitrary step logs), and
-the clusterer reads only the already-typed ``Violation`` list — same "structured
-surfaces over log-scraping" discipline as the rest of the model. Neither invokes
-any EDA tool, so the gate runs under plain ``pytest`` over committed fixtures.
+These functions locate problems and give no verdict. An empty list can also mean that
+the check did not run; whether DRC passed is decided from the metrics of the run.
 """
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Optional
 
 from .models import CongestionHotspot, DrcCluster, Violation
+from .runstate import step_dirs
 
 # A layer row in the GRT-0096 table, e.g.
 #   met2             33369         14639           43.87%             0 /  0 /  0
@@ -44,14 +30,12 @@ _LAYER_ROW = re.compile(
     r"(?P<maxh>\d+)\s*/\s*(?P<maxv>\d+)\s*/\s*(?P<overflow>\d+)\s*$"
 )
 
-# Default coordinate-grid resolution for DRC clustering (cells per axis). A
-# violation at (x, y) is bucketed into one of GRID x GRID coarse regions named
-# by compass position, so nearby violations cluster even with jittered coords.
+# Violations are grouped in a grid of this many cells per axis over their own extent.
 _DRC_GRID = 3
 
-# Extract a leading (x, y) pair from a violation location string. Tolerant of
-# "(12.5, 30.0)", "12.5 30.0", "12.5,30.0", trailing units/text.
-_XY = re.compile(r"[-+]?\d+(?:\.\d+)?")
+# "(12.5, 30.0)" or "12.5 30.0", and nothing else: a net name can hold numbers too.
+_NUM = r"[-+]?\d+(?:\.\d+)?"
+_XY = re.compile(rf"\(?\s*({_NUM})\s*[,\s]\s*({_NUM})\s*\)?")
 
 
 def parse_congestion_report(
@@ -62,8 +46,7 @@ def parse_congestion_report(
     Accepts the report text directly or a path to it. Returns the layers whose
     total overflow is ``>= min_overflow``, ranked by overflow descending (ties
     broken by usage%). The ``Total`` summary row is never returned as a hotspot
-    (it is an aggregate, not a layer). A clean report (zero overflow everywhere)
-    yields an empty list — the clean half of the (clean, mutant) oracle.
+    (it is an aggregate, not a layer).
     """
     text = _read(text_or_path)
     hotspots: list[CongestionHotspot] = []
@@ -92,25 +75,13 @@ def parse_congestion_report(
     return hotspots
 
 
-def congestion_total_overflow(text_or_path: str | Path) -> Optional[int]:
-    """Total GRT overflow from the report's ``Total`` footer row (None if absent)."""
-    text = _read(text_or_path)
-    for line in text.splitlines():
-        m = _LAYER_ROW.match(line)
-        if m and m.group("layer").lower() == "total":
-            return int(m.group("overflow"))
-    return None
-
-
 def _read(text_or_path: str | Path) -> str:
     if isinstance(text_or_path, Path):
-        return text_or_path.read_text()
+        return text_or_path.read_text(encoding="utf-8", errors="replace")
     s = str(text_or_path)
-    # Treat a short single-line string that points at an existing file as a path.
-    if "\n" not in s and len(s) < 4096:
-        p = Path(s)
-        if p.exists():
-            return p.read_text()
+    # A single line that names an existing file is a path.
+    if "\n" not in s and os.path.isfile(s):
+        return Path(s).read_text(encoding="utf-8", errors="replace")
     return s
 
 
@@ -122,22 +93,17 @@ _MAGIC_RULE = re.compile(r"^-{5,}\s*$")  # the dashed separator framing each rul
 
 
 def parse_magic_drc_report(text_or_path: str | Path) -> list[Violation]:
-    """Parse a magic ``drc.magic.rpt`` into per-violation :class:`Violation` records.
+    """One :class:`Violation` for each box in a ``drc.magic.rpt``, with its centre in um.
 
-    The magic report (``librelane/scripts/magic/drc.tcl``) is:
+    LibreLane's ``scripts/magic/drc.tcl`` writes::
 
         <design>
         ----------------------------------------
-        <rule description>
+        <rule>
         ----------------------------------------
-         <llx>um <lly>um <urx>um <ury>um      (one line per violating box)
+         <llx>um <lly>um <urx>um <ury>um      (one line per box)
         ----------------------------------------
-        [INFO] COUNT: N
-
-    Each coordinate line becomes one ``Violation`` (``kind="drc"``,
-    ``source="magic"``, ``rule`` = the framing rule description, ``location`` =
-    the box centre as ``"(x, y)"``). A clean report (``COUNT: 0``, no coordinate
-    lines) yields an empty list — the clean half of the (clean, mutant) oracle.
+        [INFO] COUNT: <number of boxes>
     """
     text = _read(text_or_path)
     lines = text.splitlines()
@@ -179,68 +145,41 @@ def parse_magic_drc_report(text_or_path: str | Path) -> list[Violation]:
     return violations
 
 
-def _xy(location: Optional[str]) -> Optional[tuple[float, float]]:
-    if not location:
-        return None
-    nums = _XY.findall(location)
-    if len(nums) >= 2:
-        try:
-            return float(nums[0]), float(nums[1])
-        except ValueError:
-            return None
-    return None
+def drc_violations_from_run(run_dir: str | Path) -> list[Violation]:
+    """The boxes in the DRC report of the run's last Magic DRC step.
 
-
-def _region_for(
-    location: Optional[str],
-    bounds: Optional[tuple[float, float, float, float]],
-    grid: int,
-) -> str:
-    """Coarse spatial bucket for a violation location.
-
-    With (x, y) coordinates and a die bounding box, bucket into a ``grid x grid``
-    coarse grid named by compass cell (e.g. ``NW``, ``C``, ``SE`` for 3x3); fall
-    back to a numeric ``(col, row)`` cell name for non-3 grids. Without coords,
-    use the raw location token (or ``"—"`` when absent) so non-spatial violations
-    still cluster by their reported site.
+    An empty list is not a pass: the step may not have run. The boxes are the same
+    violations that ``magic__drc_error__count`` counts, so do not add the two.
     """
-    xy = _xy(location)
-    if xy is None or bounds is None:
-        return location.strip() if location else "—"
-    x, y = xy
-    minx, miny, maxx, maxy = bounds
-    w = (maxx - minx) or 1.0
-    h = (maxy - miny) or 1.0
-    col = min(grid - 1, max(0, int((x - minx) / w * grid)))
-    row = min(grid - 1, max(0, int((y - miny) / h * grid)))
-    return _compass(col, row, grid)
+    for step in reversed(step_dirs(Path(run_dir))):
+        report = step.path / "reports" / "drc.magic.rpt"
+        if report.is_file():
+            return parse_magic_drc_report(report)
+    return []
 
 
-# Compass names for a 3x3 grid (row 0 == bottom/South, row 2 == top/North).
-_NS = {0: "S", 1: "", 2: "N"}
-_EW = {0: "W", 1: "", 2: "E"}
+def _xy(location: Optional[str]) -> Optional[tuple[float, float]]:
+    m = _XY.fullmatch((location or "").strip())
+    return (float(m.group(1)), float(m.group(2))) if m else None
 
 
-def _compass(col: int, row: int, grid: int) -> str:
-    if grid == 3:
-        name = _NS[row] + _EW[col]
-        return name or "C"
-    return f"({col},{row})"
+def _span(name: str, values: tuple[float, ...]) -> str:
+    lo, hi = min(values), max(values)
+    return f"{name} {lo:g}" if lo == hi else f"{name} {lo:g} to {hi:g}"
 
 
-def _bounds(
-    violations: Iterable[Violation],
-) -> Optional[tuple[float, float, float, float]]:
-    xs: list[float] = []
-    ys: list[float] = []
-    for v in violations:
-        xy = _xy(v.location)
-        if xy is not None:
-            xs.append(xy[0])
-            ys.append(xy[1])
-    if not xs:
-        return None
-    return (min(xs), min(ys), max(xs), max(ys))
+def _cells(points: set[tuple[float, float]], grid: int
+           ) -> dict[tuple[float, float], tuple[int, int]]:
+    """The grid cell of each point, in a grid over the extent of all points."""
+    if not points:
+        return {}
+    xs, ys = zip(*points)
+
+    def cell(value: float, values: tuple[float, ...]) -> int:
+        size = (max(values) - min(values)) or 1.0
+        return min(grid - 1, int((value - min(values)) / size * grid))
+
+    return {(x, y): (cell(x, xs), cell(y, ys)) for x, y in points}
 
 
 def cluster_violations(
@@ -249,33 +188,28 @@ def cluster_violations(
     kind: str = "drc",
     grid: int = _DRC_GRID,
 ) -> list[DrcCluster]:
-    """Cluster signoff violations by ``(rule, region)`` → count.
+    """Group the violations of one ``kind`` by rule and place, largest group first.
 
-    Only violations of ``kind`` (default ``"drc"``) are clustered. ``region`` is
-    a coarse spatial bucket of each violation's ``location`` (a ``grid x grid``
-    grid over the violations' bounding box when coordinates are present, else the
-    raw location). Each :class:`Violation`'s own ``count`` is summed into its
-    cluster, so a single record standing for many same-rule hits aggregates
-    correctly. Returns clusters ranked by ``count`` descending (ties broken by
-    rule then region for stable, snapshot-safe output). A clean violation list
-    yields an empty list.
+    Violations with coordinates are grouped in a ``grid`` x ``grid`` raster over their
+    own extent, and ``region`` gives the range of coordinates in the group. Others are
+    grouped by their location text. The ``count`` of each record is summed.
     """
     selected = [v for v in violations if v.kind == kind]
-    bounds = _bounds(selected)
-    acc: dict[tuple[str, str], DrcCluster] = {}
+    cells = _cells({xy for v in selected if (xy := _xy(v.location))}, grid)
+    groups: dict[tuple, list[Violation]] = {}
     for v in selected:
-        rule = v.rule or "—"
-        region = _region_for(v.location, bounds, grid)
-        key = (rule, region)
-        cl = acc.get(key)
-        if cl is None:
-            cl = DrcCluster(
-                rule=rule, region=region, count=0, kind=v.kind, source=v.source
-            )
-            acc[key] = cl
-        cl.count += max(1, v.count)
-        if cl.source != v.source:
-            cl.source = None  # mixed sources within a cluster → don't claim one
-    clusters = list(acc.values())
-    clusters.sort(key=lambda c: (-c.count, c.rule, c.region))
-    return clusters
+        xy = _xy(v.location)
+        place = cells[xy] if xy else (v.location or "").strip() or "—"
+        groups.setdefault((v.rule or "—", place), []).append(v)
+
+    clusters = []
+    for (rule, place), members in groups.items():
+        if isinstance(place, tuple):
+            xs, ys = zip(*(_xy(v.location) for v in members))
+            place = f"{_span('x', xs)}, {_span('y', ys)} um"
+        sources = {v.source for v in members}
+        clusters.append(DrcCluster(
+            rule=rule, region=place, kind=kind,
+            count=sum(max(1, v.count) for v in members),
+            source=sources.pop() if len(sources) == 1 else None))
+    return sorted(clusters, key=lambda c: (-c.count, c.rule, c.region))
