@@ -33,8 +33,8 @@ reproduced. The harness already captures these in each run's typed provenance
 ## Release checklist
 
 1. Ensure `main` is green: `.venv/bin/pytest -q` (the full harness suite).
-2. Update [`CHANGELOG.md`](CHANGELOG.md): move `[Unreleased]` entries under a new
-   `[X.Y.Z] — YYYY-MM-DD` heading; update the compare/tag links at the bottom.
+2. Update [`CHANGELOG.md`](CHANGELOG.md): move the `Unreleased` entries under a new
+   `X.Y.Z — YYYY-MM-DD` heading.
 3. Set `__version__` in `src/mandalathread/__init__.py`.
 4. Record any toolchain/PDK version changes since the last release (and confirm the
    nix-eda / ciel pins).
@@ -44,10 +44,8 @@ reproduced. The harness already captures these in each run's typed provenance
 8. (Optional, once published to PyPI) build and upload:
    `python -m build && twine upload dist/*`.
 
-## Before the first public release
+## Before the next release
 
-- Make the repository public. Until then nobody else can `pip install` it or use the action.
-- Push the tags `v0.1.0` and `v0.2.0`, or remove the links to them from the changelog.
 - Try the action in a Tiny Tapeout project that fails, and put its commit in the examples.
 
 ## What is *not* part of a MandalaThread release

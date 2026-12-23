@@ -35,7 +35,7 @@ MandalaThread's recipes mutate flow-level OpenROAD/LibreLane variables that exis
 so the loop is PDK-agnostic in *mechanism* (D-010) — but actually *running* it needs
 LibreLane (Yosys/OpenROAD/Magic/KLayout/Netgen) **and the GF180 PDK present**. The toolchain
 half is no longer a blocker: host nix runs in-session as of 2026-06-17 (Determinate multi-user
-daemon; memory `tt-gate-local-runner`), so `nix-shell` and a live harden work from a normal
+daemon), so `nix-shell` and a live harden work from a normal
 session. What remains for (b) is **installing the GF180 PDK** (only sky130A is present via
 ciel today) — run (b) in-session once that PDK is in place, or on the self-hosted runner /
 a LibreLane Docker image.

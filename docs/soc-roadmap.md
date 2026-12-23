@@ -19,7 +19,7 @@
 >   can technically boot Zephyr but is ~kHz-effective — impractical for a usable RTOS.
 > - **Vehicle = Tiny Tapeout for silicon; full SoC sim/FPGA-validated; Caravel NO-GO** (D-012,
 >   **Accepted**). The ~$15k/run ChipFoundry Caravel path isn't justified when sim-tested output
->   meets the goal (data in D-012 + memory `chipfoundry-caravel-shuttle`, kept for a future
+>   meets the goal (data in D-012, kept for a future
 >   revisit). **What goes to silicon is a TT multi-tile CPU subsystem** (D-014), at TT cost.
 > - **Memory = external QSPI, no on-chip SRAM macros on the silicon path** (D-014). **QSPI flash
 >   for code + QSPI PSRAM for RAM** + small on-chip boot ROM/scratch. This is what shrinks the die
@@ -366,7 +366,7 @@ with correct wake-on-interrupt, clean through signoff; clean/mutant gate pairs g
   (D-012). FPGA is high-leverage but functional-only — LEC (O-7) is the bridge to the TT netlist.
 - **Prove the core in TT silicon:** S-5 hardens the **core + QSPI subsystem to a TT multi-tile**
   (~$150–300). **Caravel/full-chip is deferred (D-012 no-go)** — revisit only if budget/goal change
-  (ChipFoundry data in D-012 + memory `chipfoundry-caravel-shuttle`).
+  (ChipFoundry data in D-012).
 - **Honest scope boundaries:** **both flash and RAM are off-chip on QSPI** (D-014) — no on-chip SRAM
   macros on the silicon path; **QSPI RAM is slow, so RTOS-at-speed is a sim/FPGA story**, not the TT
   proof. Power is the **clock-domain subset** only (D-013 — no power-gating/retention).

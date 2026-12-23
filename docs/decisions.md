@@ -210,7 +210,7 @@ Caravel/SKY130 shuttle (Tiny Tapeout runs its own). Verified ChipFoundry numbers
 - **Caravel ~10 mm² user area + 38 GPIOs** (SKY130) — would fit ~16–32 KB on-chip SRAM + a core, but
   that on-chip SRAM is precisely what D-014 makes unnecessary.
 - **Demand-gated** (min ~20/run), ~**5-month** submit→chips; windows **CI2609 (~Sep 2026)** /
-  **CI2612 (~Dec 2026)** (deadlines unpublished). Full data in memory `chipfoundry-caravel-shuttle`.
+  **CI2612 (~Dec 2026)** (deadlines unpublished).
 
 **Conclusion: NO-GO for now.** ~$15k and ~50–100× a TT tile (~$150–300) is not warranted when the
 goal is *confirming functional intent*, which sim + FPGA + a TT CPU-subsystem proof already deliver.
@@ -544,5 +544,4 @@ LibreLane's own LVS report to say which net is open or shorted.
   Caravel/ChipFoundry for now** (D-012 Accepted). **Silicon validation stays on Tiny Tapeout** — a
   **CPU subsystem with external QSPI memory** (D-014) confirms the cores' functional intent in
   silicon at TT cost; the **full RTOS SoC is sim/FPGA-validated, not silicon**. ChipFoundry data
-  (~$14,950/run, ~10 mm² user area, CI2609/CI2612 windows) is recorded in D-012 + memory
-  `chipfoundry-caravel-shuttle` for a future revisit if budget/goal change. *(spec §2/§9.)*
+  (~$14,950/run, ~10 mm² user area, CI2609/CI2612 windows) is recorded in D-012 for a future revisit if budget/goal change. *(spec §2/§9.)*

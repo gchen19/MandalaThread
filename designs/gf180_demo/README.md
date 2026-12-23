@@ -14,7 +14,7 @@ that drive sky130 — no per-PDK code forks.
 ```
 
 (GF180MCU must be installed under `--pdk-root`. Live LibreLane runs are
-flaky/sandbox-only on the dev box — see memory `tt-gate-local-runner` — so the
+not part of the test suite, so the
 loop's PDK-agnostic behaviour is locked in deterministically by
 `tests/test_iterate.py::test_second_pdk_converges_through_same_loop`.)
 

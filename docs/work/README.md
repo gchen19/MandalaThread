@@ -18,8 +18,8 @@ Point the loop at one order at a time, e.g.:
 The loop re-reads the order each iteration, sees the checked boxes (progress is persisted
 **in the doc**), and continues from the first unchecked item. The **Local DoD** is what a
 single session can finish without hardware; the **Signoff DoD** needs a LibreLane `harden` run,
-which **now runs in-session** (host nix is a Determinate multi-user daemon as of 2026-06-17 —
-see memory `tt-gate-local-runner`; ~3 min/run) or on the self-hosted runner. The nine existing
+which **now runs in-session** (host nix is a Determinate multi-user daemon as of 2026-06-17;
+~3 min/run) or on the self-hosted runner. The nine existing
 orders' Signoff DoD was deferred under the *old* sandbox-only nix and is picked up by Arc O-0 in
 [`../observability-roadmap.md`](../observability-roadmap.md).
 
@@ -77,7 +77,7 @@ Tie off unused inputs with a `wire _unused = &{...}` line. Drive `uio_oe` per-bi
 this `uio` pin is an output, `0` = input. **Open-drain / bidirectional protocols (I²C, SPI
 slave, QSPI) drive `uio_oe` dynamically** — that is the capability being exercised.
 
-**Commands the loop runs** (from repo root; LibreLane steps need a nix shell — see NEXT.md):
+**Commands the loop runs** (from repo root; LibreLane steps need a nix shell):
 
 ```bash
 # lint (fast, local, no nix):

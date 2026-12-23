@@ -6,9 +6,7 @@
 #
 # Not yet tried on a real wafer.space run: the step was written from the template's source.
 #
-# Replace <commit-sha> with a full 40-character commit of the action. The repository
-# gchen19/MandalaThread must be public: GitHub cannot load an action from someone else's
-# private repository.
+# Replace <commit-sha> with a full 40-character commit of the action.
 jobs:
   chip:
     steps:

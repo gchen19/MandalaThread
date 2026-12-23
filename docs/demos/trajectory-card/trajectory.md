@@ -1,6 +1,6 @@
 # ✅ CONVERGED in 3 iterations — tt_um_tapewright_pwm
 
-*Illustrative: the iterate loop driven over a modeled congestion flow (no LibreLane run) so the card is deterministic. The live LibreLane convergence runs are documented in NEXT.md / mandalathread-spec.md §8.*
+*Illustrative: the iterate loop driven over a modeled congestion flow (no LibreLane run) so the card is deterministic. The live LibreLane convergence runs are documented in mandalathread-spec.md §8.*
 
 3 iteration(s) · DRC 12 → 0
 

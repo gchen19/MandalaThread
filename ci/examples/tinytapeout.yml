@@ -3,9 +3,7 @@
 # Two changes to the gds job of the template: the id on "Build GDS", and the step after
 # it. The precheck, gl_test and viewer jobs stay as they are.
 #
-# Replace <commit-sha> with a full 40-character commit of the action. The repository
-# gchen19/MandalaThread must be public: GitHub cannot load an action from someone else's
-# private repository.
+# Replace <commit-sha> with a full 40-character commit of the action.
 name: gds
 
 on:

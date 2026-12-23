@@ -6,7 +6,7 @@
 // DRC pressure that the `congestion_lower_util` recipe can relax step by step.
 //
 // This is NOT a Tiny Tapeout submission target — it exists purely to exercise
-// the closed loop on a congestion-prone design (NEXT.md action #3).
+// the closed loop on a congestion-prone design.
 module dotprod4 (
     input  wire        clk,
     input  wire        rst,
