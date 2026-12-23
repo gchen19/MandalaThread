@@ -14,7 +14,8 @@ auditable builds.
 
 **Please do not open a public issue for security vulnerabilities.**
 
-Report privately to **george@gctechnologyconsulting.com** with:
+Use GitHub's private form, [**Report a vulnerability**](https://github.com/gchen19/MandalaThread/security/advisories/new),
+or write to **george@gctechnologyconsulting.com**. Please include:
 
 - a description of the issue and its impact,
 - steps to reproduce (a minimal config/design or MCP call sequence if relevant),
@@ -22,9 +23,7 @@ Report privately to **george@gctechnologyconsulting.com** with:
 
 We will acknowledge receipt within a few business days, work with you on a fix and
 a coordinated disclosure timeline, and credit you in the changelog unless you
-prefer to remain anonymous. If you use GitHub, you may also use **private
-vulnerability reporting** ("Report a vulnerability" under the repository's
-Security tab) instead of email.
+prefer to remain anonymous.
 
 ## Scope notes
 

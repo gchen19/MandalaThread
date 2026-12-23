@@ -31,7 +31,8 @@ and test most of it without the toolchain installed:
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev,mcp]"
-.venv/bin/pytest -q          # the harness test suite
+.venv/bin/pytest -q                        # the test suite
+.venv/bin/ruff check src ci tests          # CI runs this first
 ```
 
 To exercise the live flow / iterate loop you also need the LibreLane toolchain
@@ -53,7 +54,11 @@ To exercise the live flow / iterate loop you also need the LibreLane toolchain
 4. **Match the surrounding style.** Type hints, terse docstrings that cite the
    spec section, and the existing module conventions.
 5. **Sign off your commits** (see below) and open the PR. CI
-   (`.github/workflows/ci.yml`) runs `pytest` on every push/PR.
+   (`.github/workflows/ci.yml`) runs `ruff`, the tests on three Python versions and the
+   GitHub action itself. For a pull request from outside the project it starts after a
+   maintainer approves the run.
+6. **Merging.** `main` takes changes only through a pull request whose required checks pass
+   and whose review threads are resolved. A maintainer merges it.
 
 ## Developer Certificate of Origin (DCO) — required on every commit
 

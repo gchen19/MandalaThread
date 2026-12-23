@@ -1,13 +1,7 @@
 # Custom PnR SDC for tt_um_sram_demo (work order docs/work/09-sram-macro.md).
 #
-# Identical to LibreLane's base.sdc, with ONE addition at the end: the SRAM macro's
-# .lib declares a 40 ps (max_transition: 0.04) limit on its pins. OpenROAD's
-# repair_design (32-openroad-repairdesignpostgpl) treats that as a hard target and
-# aborts with [RSZ-0090] "Max transition time from SDC is 0.040ns. Best achievable
-# transition time is 0.043ns" — no real cell can drive the macro input that fast at
-# minimum load. We relax the macro instance's pin-level max_transition back to the
-# design default so the resizer has an achievable goal; signoff timing is otherwise
-# unchanged. CONFIRMED on the in-session 3.0.4 flow (O-0, 2026-06-20).
+# Modified copy of LibreLane 3.0.4's librelane/scripts/base.sdc (Apache-2.0): messages and
+# warnings are left out, and the constraints are the same.
 
 set clock_port __VIRTUAL_CLK__
 if { [info exists ::env(CLOCK_PORT)] } {
@@ -66,6 +60,5 @@ if { [info exists ::env(OPENLANE_SDC_IDEAL_CLOCKS)] && $::env(OPENLANE_SDC_IDEAL
     set_propagated_clock [all_clocks]
 }
 
-# Note: the SRAM macro's own slew relief is handled in config.yaml via
-# RSZ_DONT_TOUCH_RX (set_dont_touch is an OpenROAD command, not legal in an SDC),
-# not here — this SDC is otherwise a faithful copy of LibreLane's base.sdc.
+# The SRAM macro's .lib allows only 40 ps on its pins, which no real cell can drive, so
+# repair_design would stop with RSZ-0090. RSZ_DONT_TOUCH_RX in config.yaml takes care of it.

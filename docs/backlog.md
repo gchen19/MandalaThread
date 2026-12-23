@@ -43,7 +43,7 @@ Invariants every loop must honor (learned this repo's way — see the memories b
 | **1 — First silicon (TTSKY26c)** | External tapeout | ☐ not started | Partial (scaffold/CI yes; submit/pay no) | Human web-app submit + payment; **deadline 2026-09-07** |
 | **2 — Live multi-PDK validation** | Flip P4b `validated` flags | ✅ **done (2026-06-20)** — GF180MCU #57 + IHP SG13G2 #58 | — | — (only a physical shuttle remains: #59) |
 | **3 — In-process LibreLane Step path** | Custom Steps, no subprocess | ✅ **done (2026-06-21)** — `inprocess.py` + tile-fit gate Step; live pwm harden (#72) | — | — |
-| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **DONE (2026-06-21)**, moved to `mandalathread-analog` (D-021) |
+| **4 — Analog / IHP BiCMOS** | Scope beyond digital | ✅ **DONE (2026-06-21)**, moved out (D-021) |
 | **5 — Release hygiene** | CHANGELOG backfill + tag | ◑ in progress | **Yes — fully** | Maintainer tag/release (human) |
 
 ---
@@ -205,7 +205,7 @@ in-env smoke to a Docker/runner pass.
 
 Sizing over corners, mixed-signal LVS and an RF pipeline were built in June 2026 (issue #73, pull
 requests #61 to #78). Automatic layout was closed as not feasible with open PDKs (D-019). The code,
-its demos and its documents moved to the `mandalathread-analog` repository in December 2026.
+its demos and its documents moved to a separate repository in December 2026, which is not public at present.
 
 ---
 

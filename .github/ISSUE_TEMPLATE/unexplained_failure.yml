@@ -1,0 +1,36 @@
+name: A failure it did not explain, or explained wrongly
+description: The most useful report. Each one can become a new rule.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: diagnosis
+    attributes:
+      label: What `mandalathread diagnose` said
+      description: Paste the whole output of `mandalathread diagnose <dir>`. Remove any path or name you do not want public.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: cause
+    attributes:
+      label: What was really wrong
+      description: The cause and the change that fixed it, if you found them. The tool's error code (such as GPL-0301) helps most.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: LibreLane version, PDK and target
+      placeholder: "3.0.4, sky130A, Tiny Tapeout 1x1"
+    validations:
+      required: true
+  - type: input
+    id: run
+    attributes:
+      label: Link to the run or project, if it is public
+  - type: checkboxes
+    id: fixture
+    attributes:
+      label: Test data
+      options:
+        - label: This run is mine, and the project may use its reports as a test under Apache-2.0.

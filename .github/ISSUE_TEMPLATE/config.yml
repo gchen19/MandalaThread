@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/gchen19/MandalaThread/security/advisories/new
+    about: Do not open a public issue. This form is private.
+  - name: LibreLane, OpenROAD or PDK problem
+    url: https://github.com/librelane/librelane/issues
+    about: If the flow itself misbehaves, and not our explanation of it, ask there.

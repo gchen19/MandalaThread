@@ -20,7 +20,7 @@ A reproducible release pins three layers:
 1. **The harness** — pure-Python, pinned by the git tag and its
    version. Runtime deps are intentionally minimal (`pyyaml`).
 2. **The toolchain** — LibreLane and all engines (Yosys, OpenROAD, Magic, KLayout,
-   Netgen) are pinned via **nix-eda** (LibreLane `3.0.4` on this machine; see
+   Netgen) are pinned via **nix-eda** (LibreLane `3.0.4`; see
    `docs/m0-setup.md`). The harness never builds or vendors these.
 3. **The PDK** — installed and pinned via **ciel** (SKY130A); never hand-installed.
    (See decisions D-002, D-006.)
@@ -38,8 +38,10 @@ reproduced. The harness already captures these in each run's typed provenance
 3. Set `__version__` in `src/mandalathread/__init__.py`.
 4. Record any toolchain/PDK version changes since the last release (and confirm the
    nix-eda / ciel pins).
-5. Commit (`-s` for DCO sign-off), then tag: `git tag -a vX.Y.Z -m "vX.Y.Z"`.
-6. Push the branch and the tag: `git push && git push --tags`.
+5. Commit (`-s` for DCO sign-off) on a branch and merge it through a pull request; `main`
+   takes no direct pushes.
+6. Tag the merged commit and push the tag: `git switch main && git pull`, then
+   `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`. A pushed `v*` tag cannot be moved or deleted.
 7. Create the GitHub release from the tag, pasting the changelog section.
 8. (Optional, once published to PyPI) build and upload:
    `python -m build && twine upload dist/*`.
@@ -51,5 +53,6 @@ reproduced. The harness already captures these in each run's typed provenance
 ## What is *not* part of a MandalaThread release
 
 The underlying engines, LibreLane, Tiny Tapeout tooling, and the PDKs are not
-redistributed by MandalaThread (see `NOTICE`); they are pinned dependencies installed
+redistributed by MandalaThread, apart from the few files that `NOTICE` lists; they are
+pinned dependencies installed
 separately. Their versions are referenced, not bundled.
