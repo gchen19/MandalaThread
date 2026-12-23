@@ -132,9 +132,16 @@ def test_run_tags_do_not_collide(tmp_path):
     assert r.new_run_tag() != first
 
 
-def test_timeout_stops_the_child_processes_too(tmp_path, monkeypatch):
+@pytest.mark.parametrize("child", [
+    "import time; time.sleep(60)",
+    # a tool that ignores the polite request, after its parent has already ended
+    "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print(1, flush=True); "
+    "time.sleep(60)",
+], ids=["polite", "stubborn"])
+def test_timeout_stops_the_child_processes_too(child, tmp_path, monkeypatch):
     body = ("import subprocess\n"
-            "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            f"p = subprocess.Popen([sys.executable, '-c', {child!r}],\n"
+            "                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)\n"
             f"pathlib.Path({str(tmp_path / 'pid')!r}).write_text(str(p.pid))\n"
             "time.sleep(60)\n")
     result = _runner(tmp_path, monkeypatch, body, timeout_s=2).run({})
