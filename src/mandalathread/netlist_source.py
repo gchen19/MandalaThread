@@ -51,6 +51,10 @@ class InspectError(ValueError):
     """The design cannot be shown. The message says why and what to do."""
 
 
+class NoYosys(InspectError):
+    """Nothing is wrong with the design, but the RTL cannot be read here."""
+
+
 @dataclass
 class Sources:
     """What Yosys needs to elaborate a design."""
@@ -190,7 +194,7 @@ def _elaborate(src: Sources, notes: Optional[list[str]]) -> dict[str, Any]:
         raise InspectError(f"{src.top!r} is not a valid top module name")
     yosys = shutil.which("yosys")
     if yosys is None:
-        raise InspectError(
+        raise NoYosys(
             "Yosys is not on PATH. Install it, run this inside the LibreLane "
             "environment, or give a run directory or a Yosys JSON netlist instead")
 
@@ -485,4 +489,14 @@ def load(path: str | Path, top: Optional[str] = None) -> Loaded:
         got.notes.insert(0, f"Read from the newest run, {runs[-1].name}.")
         return got
     notes: list[str] = []
-    return Loaded(elaborate(src, notes), RTL, src.top, notes, root=root)
+    try:
+        return Loaded(elaborate(src, notes), RTL, src.top, notes, root=root)
+    except NoYosys:
+        runs = find_runs(path) if path.is_dir() else []
+        run = next((r for r in reversed(runs) if run_netlist(r)), None)
+        if run is None:
+            raise
+    got = _load_run(run, top)
+    got.notes.insert(0, f"Read from the run {run.name}, because Yosys is not on PATH. Changes "
+                        "made to the sources after that run are not shown.")
+    return got

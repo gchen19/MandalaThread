@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import shutil
 from pathlib import Path
 
@@ -253,6 +254,38 @@ def test_yosys_error_is_passed_on(tmp_path):
     with pytest.raises(InspectError) as e:
         load_design(_project(tmp_path / "p", RTL_TEXT.replace("wire [3:0] m;", "wire [3:0 m;")))
     assert "syntax error" in str(e.value) and "top.v" in str(e.value)
+
+
+def _run_with_netlist(root: Path, tag: str, when: int, netlist: bool = True) -> Path:
+    run = root / "runs" / tag
+    n.write(run / "resolved.json", {"DESIGN_NAME": "soc", "VERILOG_FILES": [str(root / "top.v")]})
+    (run / "01-verilator-lint").mkdir()
+    if netlist:
+        n.write(run / "05-yosys-jsonheader" / "soc.h.json", n.SOC)
+    os.utime(run / "resolved.json", (when, when))
+    return run
+
+
+def test_without_yosys_a_design_directory_uses_its_newest_netlist(tmp_path, monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+    root = _project(tmp_path / "p")
+    with pytest.raises(InspectError, match="Yosys is not on PATH"):
+        load_design(root)
+    _run_with_netlist(root, "old", 1000)
+    _run_with_netlist(root, "good", 2000)
+    _run_with_netlist(root, "died_early", 3000, netlist=False)
+    d = load_design(root)
+    assert d.kind == RUN_HEADER
+    assert d.notes[0].startswith("Read from the run good, because Yosys is not on PATH.")
+
+
+def test_without_yosys_a_missing_source_is_still_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+    root = _project(tmp_path / "p")
+    _run_with_netlist(root, "good", 2000)
+    (root / "top.v").unlink()
+    with pytest.raises(InspectError, match="source files not found"):
+        load_design(root)
 
 
 @needs_yosys
