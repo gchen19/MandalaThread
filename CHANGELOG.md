@@ -7,6 +7,46 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## Unreleased
 
+We put one known fault at a time into working designs, hardened them, and compared what
+`diagnose` said with what we had done. These changes come from the cases it got wrong.
+
+### Added
+- **`diagnose` questions your own settings first.** If a setting that you changed from its usual
+  value can explain the failure (margins, `CORE_AREA`, routing adjustments and layers, cell padding,
+  IO delays, clock uncertainty, obstructions, power straps, a step switched off, ...), the first fix
+  is to go back, before a larger die, a slower clock or other RTL. Settings that act on the failed
+  step but match no rule are listed.
+- **Timing that nobody checked is no longer "clean".** The verdict is `incomplete` if registers have
+  no clock, no path has a setup or hold check, a macro has no timing model at some corner, or hold was
+  not analysed at a fast corner. The same holds if signoff timed a clock without its clock tree, or
+  if no checked path ends in a register. A latch, a false path that covers the whole clock and a
+  `set_case_analysis` that blocks the register paths are named.
+- **`diagnose` says when the config has changed since the run**, and which settings, by comparing
+  values and not only file times. It always shows which run it read and when that started. If such a
+  run did not fail, the GitHub action says that LibreLane probably made no new one.
+- **Yosys, lint, latch, disconnected-pin and routing checks name what they found**: the net, the
+  module, the source line, the macro pin or the layer, instead of "see the log".
+- Fixes for a setup multicycle path without its hold line, and for a top module that no source file
+  defines (it also says if the YAML config sets `VERILOG_FILES` twice).
+- Fixes for `PDN-0185`, `PDN-0233` between two straps, `RSZ-0060`, and unconnected macro pins.
+
+### Changed
+- Advice on `CLOCK_PERIOD` allows for input and output delays that grow with the period. Where a
+  slower clock cannot help or makes it worse, it says so instead. If an SDC file sets the period, the
+  advice is about that file.
+- No slower clock is proposed for a path between two clocks, or where the input and output delays of
+  an SDC file are far larger than the period.
+- A register that the cell library cannot provide is no longer called an unreadable design.
+- A signoff SDC file that is stricter than the one for place and route is named as the cause.
+- The iterate loop stops and asks when a setting of yours is in doubt.
+- `wns_ns` is empty, not 0, if no path was timed.
+
+### Fixed
+- A single error from a checker was left out of the output.
+- More deprecated setting names are recognised when a diff is made.
+- NaN and infinite numbers in a damaged run no longer stop `diagnose`, and characters that reverse
+  the direction of text are removed from its output.
+
 ## 0.3.0 — 2026-12-22
 
 The first release on PyPI, and the first under the name MandalaThread. The project is now a run

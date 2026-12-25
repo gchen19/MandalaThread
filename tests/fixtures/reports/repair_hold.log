@@ -1,0 +1,26 @@
+[INFO] Setting load to: 0.033442
+[INFO] Setting clock uncertainty to: 2.5
+[INFO] Setting clock transition to: 0.1499999999999999944488848768742172978818416595458984375
+[INFO] Setting timing derate to: 5%
++ repair_timing -verbose -setup -setup_margin 0.05000000000000000277555756156289135105907917022705078125 -max_buffer_percent 50
+[INFO RSZ-0100] Repair move sequence: UnbufferMove SizeUpMove SwapPinsMove BufferMove CloneMove SplitLoadMove 
+[INFO RSZ-0098] No setup violations found
++ repair_timing -verbose -hold -setup_margin 0.05000000000000000277555756156289135105907917022705078125 -hold_margin 0.1000000000000000055511151231257827021181583404541015625 -max_buffer_percent 50
+[INFO RSZ-0046] Found 66 endpoints with hold violations.
+Iteration | Resized | Buffers | Cloned Gates |   Area   |   WNS   |   TNS   | Endpoint
+--------------------------------------------------------------------------------------
+        0 |       0 |       0 |            0 |    +0.0% |  -2.221 | -143.464 | _360_/D
+       10 |       0 |      20 |            0 |    +5.6% |  -2.216 | -138.700 | _330_/D
+       20 |       0 |      41 |            0 |   +11.5% |  -2.194 | -132.877 | _362_/D
+       30 |       0 |      64 |            0 |   +17.9% |  -2.183 | -126.073 | _380_/D
+       40 |       0 |      88 |            0 |   +24.7% |  -2.162 | -119.013 | _376_/D
+       50 |       0 |     116 |            0 |   +32.5% |  -2.154 | -108.484 | _384_/D
+       60 |       0 |     148 |            0 |   +41.5% |  -2.150 | -96.702 | _348_/D
+       70 |       0 |     187 |            0 |   +52.4% |  -1.796 | -81.715 | _379_/D
+       80 |       0 |     227 |            0 |   +63.6% |  -1.472 | -71.138 | _333_/D
+    final |       0 |     263 |            0 |   +73.7% |  -1.432 | -60.706 | _351_/D
+--------------------------------------------------------------------------------------
+[WARNING RSZ-0064] Unable to repair all hold checks within margin.
+[INFO RSZ-0032] Inserted 263 hold buffers.
+[ERROR RSZ-0060] Max buffer count reached.
+Error: rsz_timing_postcts.tcl, 58 RSZ-0060

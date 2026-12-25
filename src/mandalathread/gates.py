@@ -9,7 +9,8 @@ run's metrics and *resolved* config, the way LibreLane does:
 * a timing check fails only at the corners its wildcards select
   (``*_VIOLATION_CORNERS``, falling back to ``TIMING_VIOLATION_CORNERS``); a
   violation at any other corner is a **warning**;
-* a metric nobody reported is **not_reported**, never a pass.
+* a metric nobody reported is **not_reported**, never a pass. The same goes for a setup or
+  hold count of zero when no path was timed, or hold was never looked at in a fast corner.
 
 Checker names, metrics and switches are copied from LibreLane's
 ``steps/checker.py`` (identical in 3.0.4, 3.0.19 and 3.1.0rc2);
@@ -21,6 +22,7 @@ Standard library only: this module is on the path of the CI doctor.
 from __future__ import annotations
 
 import fnmatch
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
@@ -147,9 +149,28 @@ def format_count(v: float) -> str:
 
 
 def is_number(v: Any) -> bool:
-    # 1e18 is far above any real metric; JSON allows integers that no float can hold
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and not (
+    # 1e18 is far above any real metric; JSON allows integers that no float can hold, and NaN
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and not (
         isinstance(v, int) and abs(v) > 10**18)
+
+
+def no_path(v: Any) -> bool:
+    """Whether a slack is OpenSTA's "there is no path": 1e39 (which LibreLane writes as a
+    long integer) or infinity."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) >= 1e18
+
+
+def untimed(metrics: dict[str, Any], kind: str) -> bool:
+    """Whether no corner had a single path with a ``setup``/``hold`` check. The count of
+    violations is then zero because there was nothing to count."""
+    base = f"timing__{kind}__ws"
+    slacks = [v for k, v in metrics.items() if k == base or k.startswith(f"{base}__corner:")]
+    return bool(slacks) and all(no_path(v) for v in slacks)
+
+
+#: how the corners in which hold fails first are called, by PDK family
+_FAST = re.compile(r"(?:^|_)(?:ff|fast)_")
+_KNOWN_CORNERS = ("sky130", "gf180mcu", "ihp-")
 
 
 def corner_match(corner: str, wildcards: list[str]) -> bool:
@@ -209,12 +230,14 @@ def worst_slack(metrics: dict[str, Any], kind: str,
     """
     var = f"{kind.upper()}_VIOLATION_CORNERS"
     vals = [v for c, v in by_corner(metrics, f"timing__{kind}__ws").items()
-            if counts_for_signoff(c, var, resolved or {}) and abs(v) < 1e300]
+            if counts_for_signoff(c, var, resolved or {}) and not no_path(v)]
     if vals:
         return min(vals)
+    if untimed(metrics, kind):
+        return None  # wns is 0 then, which looks like a path that just meets
     for key in (f"timing__{kind}__ws", f"timing__{kind}__wns"):
         v = metrics.get(key)
-        if is_number(v) and abs(v) < 1e300:
+        if is_number(v) and not no_path(v):
             return v
     return None
 
@@ -281,12 +304,47 @@ def _timing_gate(g: Gate, metrics: dict[str, Any], resolved: dict[str, Any]) -> 
     return r
 
 
+def set_untimed(r: GateResult, note: str) -> None:
+    """Take back a pass that rests on nothing. A violation that was found stays."""
+    if r.status in (PASS, WARN):
+        if r.status == PASS:
+            r.value, r.worst_slack_ns = None, None
+        r.status, r.note = NOT_REPORTED, note
+    elif r.status == NOT_REPORTED and not r.note:
+        r.note = note
+
+
+def _no_registers(metrics: dict[str, Any]) -> bool:
+    base = "design__instance__count__class:"
+    return any(k.startswith(base) for k in metrics) and not any(
+        metrics.get(base + c) for c in ("sequential_cell", "macro"))
+
+
+def _doubt_timing(results: list[GateResult], metrics: dict[str, Any],
+                  resolved: dict[str, Any]) -> None:
+    for r in results:
+        if r.check not in (SETUP_CHECK, HOLD_CHECK) or r.status not in (PASS, WARN):
+            continue
+        kind = "setup" if r.check == SETUP_CHECK else "hold"
+        if untimed(metrics, kind):
+            if _no_registers(metrics):
+                continue  # constant outputs, say: there is no path, and nothing is wrong
+            set_untimed(r, f"not one path has a {kind} check")
+        elif r.check == HOLD_CHECK:
+            corners = sorted(by_corner(metrics, r.metric))
+            if corners and str(resolved.get("PDK") or "").startswith(_KNOWN_CORNERS) \
+                    and not any(_FAST.search(c) for c in corners):
+                set_untimed(r, f"only {', '.join(corners)} was analysed, and hold fails first "
+                            "at a fast corner")
+
+
 def evaluate(metrics: dict[str, Any], resolved: Optional[dict[str, Any]] = None
              ) -> list[GateResult]:
     """Evaluate every gate. Order follows the flow."""
     resolved = resolved or {}
     out = [(_timing_gate if g.timing else _count_gate)(g, metrics, resolved)
            for g in GATES]
+    _doubt_timing(out, metrics, resolved)
     if resolved.get("RUN_MCSTA") is False:
         # The numbers left in the metrics are estimates from before routing.
         out = [GateResult(r.check, r.label, r.metric, NOT_REPORTED, control=r.control,
@@ -309,6 +367,8 @@ def evaluate(metrics: dict[str, Any], resolved: Optional[dict[str, Any]] = None
     return out
 
 
+SETUP_CHECK = "Checker.SetupViolations"
+HOLD_CHECK = "Checker.HoldViolations"
 #: LibreLane repairs and counts antenna violations but never fails for them
 ANTENNA = "antenna"
 #: a run with one of these is not clean

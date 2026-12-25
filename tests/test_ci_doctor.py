@@ -253,6 +253,33 @@ def test_a_passing_run_does_not_hide_preflight_errors(ws, act):
     assert "Project author cannot be empty" in r.summary
 
 
+def test_a_run_with_another_config_is_not_this_jobs_run(ws, act):
+    """LibreLane makes no run directory when it rejects the config."""
+    run = tt_run(ws, "clean")
+    os.utime(run / "resolved.json", (1.7e9, 1.7e9))
+    r = act()  # only the file times differ, as after a checkout
+    healthy(r)
+    assert r.commands[0].startswith("::notice ") and "no new run" not in r.summary
+    config = ws / "src" / "config.json"
+    config.write_text(re.sub(r'("CLOCK_PERIOD": )[\d.]+', r"\g<1>3", config.read_text()))
+    r = act()
+    healthy(r)
+    assert r.outputs["headline"] == ("LibreLane probably made no new run: the newest one had "
+                                     "another config (CLOCK_PERIOD).")
+    assert "It says: The flow finished" in r.summary and "✅" not in r.summary
+    assert not r.commands[0].startswith("::notice ")
+
+
+def test_a_linked_step_directory_does_not_hide_the_diagnosis(ws, act, tmp_path):
+    run = tt_run(ws, "setup_deferred")
+    sta = next(run.glob("*-openroad-stapostpnr"))
+    sta.rename(tmp_path / "outside")
+    sta.symlink_to(tmp_path / "outside")
+    r = act()
+    healthy(r)
+    assert "setup violation" in r.outputs["headline"]
+
+
 @pytest.mark.parametrize("inputs", [
     {}, {"run_dir": "nope"}, {"repo": "nope"}, {"target": "nonsense"},
     {"target": "tinytapeout"}, {"target": "wafer-space"}, {"preflight": "false"}])

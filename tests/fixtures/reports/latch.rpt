@@ -1,0 +1,3 @@
+
+14. Executing PROC_DLATCH pass (convert process syncs to latches).
+Latch inferred for signal `\gf180_counter.\target' from process `\gf180_counter.$proc$/work/src/gf180_counter.v:21$1': $auto$proc_dlatch.cc:432:proc_dlatch$15

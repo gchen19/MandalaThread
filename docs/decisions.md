@@ -545,6 +545,23 @@ contribution under the project's licence, and section 3 grants the patent licenc
 
 ---
 
+## D-023 — Doubt the author's settings first, and call unchecked timing incomplete
+**Status:** Proposed (2026-12-25) · **Affects:** `settings.py`, `reports.py`, `gates.py`, `rules.py`,
+`diagnose.py`
+
+**Context.** We put known faults into working designs. When a setting caused the failure, the doctor
+often asked for more area, a slower clock or other RTL. When registers had no clock, it said that
+signoff was clean.
+
+**Decision.** A changed setting that can explain the failure comes before any change to the design,
+as a question, and the loop does not apply it. A run whose registers, paths or macros were not timed
+is `incomplete`, although LibreLane passed it. It does not fail a job.
+
+**Consequence.** `settings.py` holds a copy of LibreLane defaults that has to follow new versions; a
+test compares it with a checkout. Runs that used to be `clean` can now be `incomplete`.
+
+---
+
 ## Open decisions (pending — resolve as you go)
 
 - ~~**O-A — Final project name.**~~ **Resolved (2026-06-13) → TapeWright** (see D-007).

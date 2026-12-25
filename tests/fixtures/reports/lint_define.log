@@ -1,0 +1,8 @@
+%Error: /work/src/gf180_counter.v:15:18: Define or directive not defined: '`CNT_W'
+   15 |     input  wire [`CNT_W-1:0] din,
+      |                  ^~~~~~
+        ... See the manual at https://verilator.org/verilator_doc.html?v=5.044 for more assistance.
+%Error: /work/src/gf180_counter.v:16:18: Define or directive not defined: '`CNT_W'
+   16 |     output reg  [`CNT_W-1:0] count,
+      |                  ^~~~~~
+%Error: Exiting due to 2 error(s)

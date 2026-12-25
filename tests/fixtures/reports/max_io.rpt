@@ -1,0 +1,44 @@
+
+===========================================================================
+report_checks -path_delay max (Setup)
+============================================================================
+======================= max_tt_025C_1v80 Corner ===================================
+
+Startpoint: uio_in[1] (input port clocked by clk)
+Endpoint: uio_out[4] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout         Cap        Slew       Delay        Time   Description
+---------------------------------------------------------------------------------------------
+                                  0.000000    0.000000   clock clk (rise edge)
+                                  0.000000    0.000000   clock network delay (propagated)
+                                 16.000000   16.000000 ^ input external delay
+     1    0.003193    0.021432    0.011738   16.011738 ^ uio_in[1] (in)
+                                                         uio_in[1] (net)
+                      0.021440    0.000000   16.011738 ^ input11/A (sky130_fd_sc_hd__dlygate4sd1_1)
+     2    0.017559    0.174690    0.277224   16.288961 ^ input11/X (sky130_fd_sc_hd__dlygate4sd1_1)
+                                                         net11 (net)
+                      0.174695    0.001199   16.290161 ^ fanout35/A (sky130_fd_sc_hd__buf_6)
+     7    0.051530    0.109359    0.184730   16.474892 ^ fanout35/X (sky130_fd_sc_hd__buf_6)
+                                                         net35 (net)
+                      0.109532    0.003057   16.477949 ^ _255_/S1 (sky130_fd_sc_hd__mux4_2)
+     1    0.010004    0.103385    0.338851   16.816799 v _255_/X (sky130_fd_sc_hd__mux4_2)
+                                                         net14 (net)
+                      0.103391    0.000867   16.817665 v output14/A (sky130_fd_sc_hd__buf_6)
+     1    0.035011    0.044629    0.163116   16.980782 v output14/X (sky130_fd_sc_hd__buf_6)
+                                                         uio_out[4] (net)
+                      0.044734    0.001879   16.982660 v uio_out[4] (out)
+                                             16.982660   data arrival time
+
+                                 20.000000   20.000000   clock clk (rise edge)
+                                  0.000000   20.000000   clock network delay (propagated)
+                                 -0.250000   19.750002   clock uncertainty
+                                  0.000000   19.750002   clock reconvergence pessimism
+                                -16.000000    3.750001   output external delay
+                                              3.750001   data required time
+---------------------------------------------------------------------------------------------
+                                              3.750001   data required time
+                                            -16.982660   data arrival time
+---------------------------------------------------------------------------------------------
+                                            -13.232659   slack (VIOLATED)

@@ -1,0 +1,45 @@
+┏━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┓
+┃ Macro/Instance ┃ Power Pins ┃ Disconnected ┃ Signal Pins      ┃ Disconnected ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━┩
+│ u_pwm          │ u_pwm/VGND │              │ u_pwm/ena        │ u_pwm/rst_n  │
+│                │ u_pwm/VPWR │              │ u_pwm/ui_in[0]   │              │
+│                │            │              │ u_pwm/ui_in[1]   │              │
+│                │            │              │ u_pwm/ui_in[2]   │              │
+│                │            │              │ u_pwm/ui_in[3]   │              │
+│                │            │              │ u_pwm/ui_in[4]   │              │
+│                │            │              │ u_pwm/ui_in[5]   │              │
+│                │            │              │ u_pwm/ui_in[6]   │              │
+│                │            │              │ u_pwm/ui_in[7]   │              │
+│                │            │              │ u_pwm/uio_in[0]  │              │
+│                │            │              │ u_pwm/uio_in[1]  │              │
+│                │            │              │ u_pwm/uio_in[2]  │              │
+│                │            │              │ u_pwm/uio_in[3]  │              │
+│                │            │              │ u_pwm/uio_in[4]  │              │
+│                │            │              │ u_pwm/uio_in[5]  │              │
+│                │            │              │ u_pwm/uio_in[6]  │              │
+│                │            │              │ u_pwm/uio_in[7]  │              │
+│                │            │              │ u_pwm/uio_oe[0]  │              │
+│                │            │              │ u_pwm/uio_oe[1]  │              │
+│                │            │              │ u_pwm/uio_oe[2]  │              │
+│                │            │              │ u_pwm/uio_oe[3]  │              │
+│                │            │              │ u_pwm/uio_oe[4]  │              │
+│                │            │              │ u_pwm/uio_oe[5]  │              │
+│                │            │              │ u_pwm/uio_oe[6]  │              │
+│                │            │              │ u_pwm/uio_oe[7]  │              │
+│                │            │              │ u_pwm/uio_out[0] │              │
+│                │            │              │ u_pwm/uio_out[1] │              │
+│                │            │              │ u_pwm/uio_out[2] │              │
+│                │            │              │ u_pwm/uio_out[3] │              │
+│                │            │              │ u_pwm/uio_out[4] │              │
+│                │            │              │ u_pwm/uio_out[5] │              │
+│                │            │              │ u_pwm/uio_out[6] │              │
+│                │            │              │ u_pwm/uio_out[7] │              │
+│                │            │              │ u_pwm/uo_out[0]  │              │
+│                │            │              │ u_pwm/uo_out[1]  │              │
+│                │            │              │ u_pwm/uo_out[2]  │              │
+│                │            │              │ u_pwm/uo_out[3]  │              │
+│                │            │              │ u_pwm/uo_out[4]  │              │
+│                │            │              │ u_pwm/uo_out[5]  │              │
+│                │            │              │ u_pwm/uo_out[6]  │              │
+│                │            │              │ u_pwm/uo_out[7]  │              │
+└────────────────┴────────────┴──────────────┴──────────────────┴──────────────┘

@@ -12,6 +12,9 @@ Ground rules, each learned from a real run where breaking it gave bad advice:
 * **Never propose a setting that cannot act.** ``FP_CORE_UTIL`` is ignored when
   ``FP_SIZING`` is ``absolute``; a target density below the utilization is raised
   back by the placer (``GPL-0302``).
+* **Question the author's own settings first.** A margin, an adjustment or an SDC file
+  that is far from the usual explains a failure better than "too big" or "too slow", and
+  while one is in play no other fix is applied automatically.
 * **A waiver is not a fix.** ``ERROR_ON_*``, ``RUN_LVS`` or narrower
   ``*_VIOLATION_CORNERS`` never appear here.
 * **Say how we know.** Every fix carries an evidence level and a source.
@@ -29,10 +32,21 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from . import settings as st
 from . import targets as tg
 from .edits import read_source
 from .evidence import Evidence, ToolError
-from .gates import FAIL, WAIVED, GateResult, by_corner, evaluate, is_number
+from .gates import (
+    FAIL,
+    HOLD_CHECK,
+    NOT_REPORTED,
+    SETUP_CHECK,
+    WAIVED,
+    GateResult,
+    by_corner,
+    evaluate,
+    is_number,
+)
 from .runstate import RunState
 
 # --- how sure are we? -------------------------------------------------------
@@ -66,6 +80,13 @@ HOLD_MARGIN_NS = 0.1
 AREA0_SAVING = 0.23
 #: below this the cells are not what fills the tile
 ROOMY_UTIL_PCT = 60.0
+#: below this a few routing errors are not crowding. Public Tiny Tapeout runs with some
+#: left were fuller; ours at 2 % had an obstruction over the macro's pins.
+SPARSE_UTIL_PCT = 30.0
+#: a config that changed more than this is better read than listed
+MAX_QUESTIONS = 3
+#: a clock change that gains less than this per ns is no fix
+MIN_CLOCK_GAIN = 0.1
 
 
 @dataclass
@@ -87,6 +108,11 @@ class Fix:
         d = {k: v for k, v in asdict(self).items() if v not in ("", {}, ())}
         d["auto"] = self.auto
         return d
+
+    @property
+    def questions_setting(self) -> bool:
+        """Whether this puts a value of the author's in doubt."""
+        return self.name.startswith("check_setting_")
 
     @property
     def rationale(self) -> str:
@@ -137,9 +163,19 @@ class Context:
 
     def num(self, key: str, default: float) -> float:
         try:
-            return float(self.cfg(key, default))
-        except (TypeError, ValueError):
+            v = float(self.cfg(key, default))
+        except (TypeError, ValueError, OverflowError):
             return default
+        return v if math.isfinite(v) else default
+
+    def changed(self, *topics: str) -> list[st.Changed]:
+        """The author's settings that can do harm to ``topics`` and that act in this run."""
+        found = st.changed(self.resolved, self.target, *topics)
+        if not {st.SETUP, st.HOLD, st.SLEW} & set(topics):
+            return found
+        sdc = st.constraints(self.resolved, self.target.repo_root,
+                             "PNR" if self.aborted else "SIGNOFF")
+        return [c for c in found if st.reaches_timing(c.key, sdc)]
 
     def failed(self, check: str) -> Optional[GateResult]:
         return next((g for g in self.gates
@@ -220,6 +256,14 @@ def propose(ctx: Context) -> list[Fix]:
             for rule in _CHECK_RULES.get(gate.check, []):
                 out += rule(ctx, gate)
     out += _general(ctx)
+    ignored = _die_area_ignored(ctx)
+    if ignored:
+        out.insert(0, ignored)
+    if any(f.questions_setting for f in out):
+        # The value may be deliberate, and then again it may be the whole problem. Either
+        # way it is the author's turn, not the loop's.
+        for f in out:
+            f.auto = False
     seen: set[str] = set()
     uniq = []
     for f in out:
@@ -230,12 +274,100 @@ def propose(ctx: Context) -> list[Fix]:
     return uniq
 
 
+# --- the author's own settings ----------------------------------------------
+
+def _question(ctx: Context, c: st.Changed, why: str = "") -> Fix:
+    """Put one setting in doubt. It is a CONFIG fix where there is a usual value to go
+    back to, and otherwise something to look at."""
+    tried = c.setting.tried and str(ctx.cfg("PDK", "")).startswith("sky130")
+    where = "Your config" if ctx.target.config_path() else "This run"
+    common = dict(evidence=MEASURED if tried else INFERRED,
+                  validated_pdks=("sky130",) if tried else (),
+                  caution="If you chose this value on purpose, the design has to change instead.")
+    why = f"{where} sets it to {st.show(c.value)}. {c.setting.effect}" + (f" {why}" if why else "")
+    if c.usual is None:
+        return Fix(f"check_setting_{c.key.lower()}", f"Check {c.key}, or remove it.", why,
+                   INSPECT, **common)
+    return Fix(f"check_setting_{c.key.lower()}",
+               f"Set {c.key} back to {st.show(c.usual)}.", why, CONFIG, {c.key: c.usual}, **common)
+
+
+def _questions(ctx: Context, *topics: str, why: str = "") -> list[Fix]:
+    return [_question(ctx, c, why) for c in ctx.changed(*topics)
+            if c.setting.suspect][:MAX_QUESTIONS]
+
+
+def _small_core(ctx: Context) -> tuple[Optional[st.CoreLoss], list[Fix]]:
+    """The author's margins or CORE_AREA made the core much smaller than the die allows."""
+    loss = st.usual_core(ctx.resolved, ctx.metrics, ctx.target)
+    if loss is None:
+        return None, []
+    usual = {k: st.usual_value(st.BY_KEY[k], ctx.resolved, ctx.target)[1] for k in loss.keys}
+    keys = ", ".join(loss.keys[:-1]) + " and " + loss.keys[-1] if loss.keys[1:] else loss.keys[0]
+    by_area = loss.keys == ["CORE_AREA"]
+    title = "Remove CORE_AREA, or make it match the die." if by_area else (
+        f"Set {keys} back to {', '.join(st.show(v) for v in usual.values())}.")
+    util = _util_in(ctx, loss.usual_um2)
+    w, h = loss.now_size
+    return loss, [Fix(
+        "check_setting_core", title,
+        f"{keys} leave{'s' if len(loss.keys) == 1 else ''} a core of {w:.0f} x {h:.0f} µm, "
+        f"{100 * loss.now_um2 / loss.usual_um2:.0f} % of what this die has with the usual "
+        "margins." + (f" With those the cells would fill {util:.0f} %." if util else "")
+        + ("" if by_area else " Margins count cell rows and cell widths, not µm."),
+        INSPECT if by_area else CONFIG, {} if by_area else usual, MEASURED,
+        LL + "scripts/openroad/floorplan.tcl", validated_pdks=("sky130",))]
+
+
+def _util_in(ctx: Context, core_um2: float) -> Optional[float]:
+    """Utilization if the core had this size."""
+    util, core, ev = ctx.util_pct, ctx.core_um2, ctx.evidence
+    if not core and is_number(ctx.metrics.get("design__instance__area")):
+        return 100 * ctx.metrics["design__instance__area"] / core_um2
+    if not util or not core:
+        return None
+    if ev.placement_movable_um2 is None:
+        return util * core / core_um2
+    free = core_um2 - (ev.placement_fixed_um2 or 0)
+    return 100 * ev.placement_movable_um2 / free if free > 0 else None
+
+
+def _die_area_ignored(ctx: Context) -> Optional[Fix]:
+    """DIE_AREA without FP_SIZING: absolute does nothing, and LibreLane does not say so."""
+    named = st.config_keys(ctx.target.config_path())
+    if ctx.target.fixed_die or not ctx.cfg("DIE_AREA") or not (named and "DIE_AREA" in named):
+        return None
+    if not ctx.aborted and not any(g.status in (FAIL, WAIVED) for g in ctx.gates):
+        return None
+    if ctx.step_id and ctx.step_id.startswith(("Verilator.", "Yosys.", "Checker.Lint",
+                                               "Checker.Yosys", "Checker.Netlist")):
+        return None  # stopped before there was a die
+    size = _die_size(ctx)
+    return Fix(
+        "check_setting_fp_sizing", "Set FP_SIZING to \"absolute\", or remove DIE_AREA.",
+        "The config sets DIE_AREA, but FP_SIZING is relative, so LibreLane ignored DIE_AREA "
+        f"and sized the die from FP_CORE_UTIL ({ctx.num('FP_CORE_UTIL', 50):g} %)"
+        + (f": it is {size[0]:.0f} x {size[1]:.0f} µm" if size else "") + ". This may not be "
+        "what stopped the run, but the layout is not the one you asked for.",
+        CONFIG, {"FP_SIZING": "absolute"}, MEASURED, LL + "scripts/openroad/floorplan.tcl",
+        validated_pdks=("sky130",))
+
+
+def _die_size(ctx: Context) -> Optional[tuple[float, float]]:
+    try:
+        x0, y0, x1, y1 = (float(v) for v in str(ctx.metrics["design__die__bbox"]).split())
+    except (KeyError, ValueError):
+        return None
+    return x1 - x0, y1 - y0
+
+
 # --- area: the design does not fit ------------------------------------------
 
-def _core_scale(ctx: Context, goal_pct: float) -> Optional[float]:
+def _core_scale(ctx: Context, goal_pct: float, util: Optional[float], core: Optional[float]
+                ) -> Optional[float]:
     """How many times larger the core has to be for ``goal_pct`` utilization. Macros keep
     their size, so with them this is not simply the ratio of the two percentages."""
-    util, core, ev = ctx.util_pct, ctx.core_um2, ctx.evidence
+    ev = ctx.evidence
     if not util:
         return None
     if not core or ev.placement_movable_um2 is None:
@@ -247,7 +379,13 @@ def _need_area_fixes(ctx: Context) -> list[Fix]:
     """More room, by whatever means this target allows."""
     util, core = ctx.util_pct, ctx.core_um2
     t = ctx.target
-    out: list[Fix] = []
+    margins = tg.core_margins(ctx.metrics)
+    loss, out = _small_core(ctx)
+    if loss:
+        # What follows is about the core that the die has room for, not the one it got.
+        util, core, margins = _util_in(ctx, loss.usual_um2), loss.usual_um2, loss.margins
+        if util is None or util <= TARGET_UTIL_PCT:
+            return out
 
     if t.key == tg.TINYTAPEOUT:
         advice = None
@@ -255,13 +393,14 @@ def _need_area_fixes(ctx: Context) -> list[Fix]:
             movable = ctx.evidence.placement_movable_um2
             advice = tg.suggest_tiles(
                 util / 100 * core if movable is None else movable, t.tile_table,
-                tg.core_margins(ctx.metrics), t.tiles,
+                margins, t.tiles,
                 fixed_um2=0 if movable is None else ctx.evidence.placement_fixed_um2 or 0)
         if advice and advice.tiles:
             out.append(Fix(
                 "tt_more_tiles", f"Use tiles: \"{advice.tiles}\" in info.yaml"
                 + (f" (now {t.tiles})" if t.tiles else "") + ".",
-                f"The cells need {util:.0f} % of {_free_space(ctx, 'the current tile')}. "
+                f"The cells need {util:.0f} % of {_free_space(ctx, 'the current tile')}"
+                + (" even with the usual margins" if loss else "") + ". "
                 f"On {advice.tiles} "
                 f"they would fill about {advice.projected_util_pct:.0f} %.",
                 INFO_YAML, {"tiles": advice.tiles}, MEASURED,
@@ -291,7 +430,7 @@ def _need_area_fixes(ctx: Context) -> list[Fix]:
                 and not ctx.cfg("CORE_AREA") and not ctx.cfg("FP_DEF_TEMPLATE")):
             try:
                 x0, y0, x1, y1 = (float(v) for v in die)
-                k = max(1.05, _core_scale(ctx, tg.COMFORTABLE_UTIL_PCT) or 0)
+                k = max(1.05, _core_scale(ctx, tg.COMFORTABLE_UTIL_PCT, util, core) or 0)
                 changes = {"DIE_AREA": [x0, y0, x1, float(math.ceil(y0 + (y1 - y0) * k))]}
             except (TypeError, ValueError):
                 changes = {}
@@ -304,7 +443,7 @@ def _need_area_fixes(ctx: Context) -> list[Fix]:
     else:
         cur = ctx.num("FP_CORE_UTIL", 50)
         if util and util > TARGET_UTIL_PCT:
-            new = math.floor(cur / (_core_scale(ctx, TARGET_UTIL_PCT) or 1))
+            new = math.floor(cur / (_core_scale(ctx, TARGET_UTIL_PCT, util, core) or 1))
         else:
             new = int(cur) - 10
         new = max(MIN_CORE_UTIL, min(int(cur) - 5, new))
@@ -321,13 +460,14 @@ def _need_area_fixes(ctx: Context) -> list[Fix]:
     if synth:
         # A free setting that may be enough comes before one that costs tiles.
         enough = util is not None and util * (1 - AREA0_SAVING) <= TARGET_UTIL_PCT
-        out.insert(0, synth) if enough else out.append(synth)
+        out.insert(len(out) and out[0].questions_setting, synth) if enough else out.append(synth)
     return out
 
 
 def _free_space(ctx: Context, whole: str) -> str:
     fixed, core = ctx.evidence.placement_fixed_um2, ctx.core_um2
-    macros = bool(fixed and core and fixed > 0.15 * core)  # tap cells take a few percent
+    # Tap cells take a few percent. A keep-out region counts as fixed too, but is no macro.
+    macros = bool(fixed and core and fixed > 0.15 * core and not ctx.cfg("FP_OBSTRUCTIONS"))
     return "the space that the macros leave free" if macros else whole
 
 
@@ -367,13 +507,28 @@ def _density_fix(ctx: Context, why: str, evidence: str = OBSERVED) -> list[Fix]:
 
 @for_code("GPL-0301")
 def _over_100(ctx: Context, err: ToolError) -> list[Fix]:
-    return _need_area_fixes(ctx)
+    area = _need_area_fixes(ctx)
+    keep_out = [_question(ctx, c) for c in ctx.changed(st.PLACE) if c.key == "FP_OBSTRUCTIONS"]
+    return keep_out + _questions(ctx, st.SPREAD) + area
+
+
+def _repair_topics(step: str) -> tuple[str, ...]:
+    """What asks for buffers in timing repair, as far as the flow has come."""
+    after_routing = "ResizerTimingPostGRT" in step
+    return ((st.REPAIR,) if "PostCTS" in step or "PostGRT" in step else ()) + (
+        (st.ROUTED_REPAIR,) if after_routing else ()) + (
+        (st.HOLD,) if "ResizerTiming" in step else ())
 
 
 @for_code("DPL-0036")
 def _detailed_placement(ctx: Context, err: ToolError) -> list[Fix]:
-    out: list[Fix] = []
-    if "PostGRT" not in (ctx.step_id or ""):
+    step = ctx.step_id or ""
+    # Timing repair adds buffers, so what asks for them counts too.
+    out = _questions(ctx, st.PLACE, *_repair_topics(step))
+    util = ctx.util_pct
+    if out and (util is None or util < tg.COMFORTABLE_UTIL_PCT):
+        return out + _small_core(ctx)[1]
+    if "PostGRT" not in step:
         out += _density_fix(ctx, "Cells inserted after placement found no legal spot.")
     return out + _need_area_fixes(ctx)
 
@@ -400,8 +555,16 @@ def _macro_too_big(ctx: Context, err: ToolError) -> list[Fix]:
 
 @for_code("GRT-0116")
 def _congestion(ctx: Context, err: ToolError) -> list[Fix]:
-    out = _density_fix(ctx, "The global router ran out of tracks.")
+    hint = next((x for x in ctx.evidence.tail if "GRT-0704" in x), "")
+    m = re.search(r"layer adjustment from (\d+)% to (\d+)%", hint)
+    ours = _small_core(ctx)[1] + _questions(
+        ctx, st.ROUTE, st.GLOBAL_ROUTE,
+        why=f"The router itself suggests lowering a layer's adjustment from {m.group(1)} % to "
+        f"{m.group(2)} %." if m else "")
     util = ctx.util_pct
+    if ours and (util is None or util < tg.COMFORTABLE_UTIL_PCT):
+        return ours
+    out = ours + _density_fix(ctx, "The global router ran out of tracks.")
     if util is None or util >= ROOMY_UTIL_PCT:
         return out + _need_area_fixes(ctx)
     # Plenty of empty core: wires are the problem, and a bigger tile may not exist.
@@ -474,9 +637,46 @@ def _no_lef(ctx: Context, err: ToolError) -> list[Fix]:
         caution="If it is meant to be ordinary logic, its source file is missing instead.")]
 
 
+def _power_settings(ctx: Context, *skip: str) -> list[Fix]:
+    ours = [c for c in ctx.changed(st.POWER) if c.key not in skip]
+    return _small_core(ctx)[1] + [_question(ctx, c) for c in ours][:MAX_QUESTIONS]
+
+
+@for_code("PDN-0185")
+def _pdn_no_room(ctx: Context, err: ToolError) -> list[Fix]:
+    m = re.search(r"Insufficient width \(([\d.]+) um\).* on layer (\S+) in", err.message)
+    n = re.search(r"total strap width ([\d.]+) um and offset ([\d.]+) um", err.message)
+    flat = bool(m) and m.group(2) == ctx.cfg("PDN_HORIZONTAL_LAYER")
+    var, side = ("PDN_HOFFSET", "high") if flat else ("PDN_VOFFSET", "wide")
+    fits = float(m.group(1)) - float(n.group(1)) if m and n else 0.0
+    why = (f"The core is only {float(m.group(1)):g} µm {side}. The first straps on {m.group(2)} "
+           f"start at {float(n.group(2)):g} µm and are {float(n.group(1)):g} µm wide together, "
+           "so they do not fit." if m and n else "The core is too small for the power straps.")
+    ours = _power_settings(ctx, "PDN_MULTILAYER")  # without it there are fewer straps, not more
+    if any(f.name == "check_setting_core" for f in ours):
+        return ours  # the straps would fit, and then the cells would not
+    return ours + [Fix(
+        "core_too_small_for_straps", "Make the core larger"
+        + (f", or lower {var} to less than {fits:.1f}." if fits > 0.1 else "."), why, INSPECT,
+        source=LL + "scripts/openroad/pdn.tcl")]
+
+
 @for_code("PDN-0233")
 def _pdn_not_connected(ctx: Context, err: ToolError) -> list[Fix]:
-    return [Fix(
+    missed = st.missed_macro(ctx.resolved, ctx.metrics, ctx.target.repo_root)
+    if missed and ctx.cfg("PDN_MULTILAYER", True):
+        at = ", ".join(f"{y:.0f}" for y in missed.straps[:6])
+        return _power_settings(ctx) + [Fix(
+            "straps_miss_macro", "Lower PDN_HPITCH and PDN_HOFFSET so that a pair of "
+            f"horizontal straps crosses {missed.instance}.",
+            f"{missed.instance} lies between y = {missed.bottom:.0f} and {missed.top:.0f} µm. "
+            f"With PDN_HPITCH {ctx.num('PDN_HPITCH', 0):g} and PDN_HOFFSET "
+            f"{ctx.num('PDN_HOFFSET', 0):g} the straps on {ctx.cfg('PDN_HORIZONTAL_LAYER')} lie "
+            f"at y = {at} µm, so no pair of power and ground crosses it.", INSPECT,
+            evidence=MEASURED, source=LL + "scripts/openroad/common/pdn_cfg.tcl",
+            validated_pdks=("sky130",),
+            caution=f"A pitch below {(missed.top - missed.bottom) / 2:.0f} always gives a pair.")]
+    return _power_settings(ctx) + [Fix(
         "macro_pins_meet_no_strap", "Give the macro's power pins a strap they can connect to.",
         "The power grid generator found nothing to join to the macro's supply. Compare the "
         "layer of the power pins in its LEF with PDN_VERTICAL_LAYER and "
@@ -486,7 +686,7 @@ def _pdn_not_connected(ctx: Context, err: ToolError) -> list[Fix]:
 
 @for_code("PDN-0179")
 def _pdn_channel(ctx: Context, err: ToolError) -> list[Fix]:
-    return [Fix(
+    return _power_settings(ctx) + [Fix(
         "macro_power", "Move the macro so that power straps cross it, or widen the gap "
         "beside it.", "The power grid could not be completed around a macro.", INSPECT,
         evidence=OBSERVED)]
@@ -507,12 +707,103 @@ def _pdn_grid(ctx: Context, err: ToolError) -> list[Fix]:
 
 # --- timing -----------------------------------------------------------------
 
-def _period_needed(ctx: Context, slack: float) -> Optional[float]:
-    period = ctx.num("CLOCK_PERIOD", 0)
-    if period <= 0:
+def _period_needed(period: float, slack: float, gain: float = 1.0) -> Optional[float]:
+    """The period that would do. ``gain`` is what the slack gains per ns of it."""
+    if period <= 0 or gain < MIN_CLOCK_GAIN:
         return None
-    need = (period - slack) * 1.05
+    need = (period - slack / gain) * 1.05
+    if not need < 1e9:  # damaged input
+        return None
     return math.ceil(round(need * 10, 6)) / 10
+
+
+def _clock_gain(ctx: Context, sdc: Optional[st.Constraints], period: float) -> float:
+    """How much slack the worst path gains per ns of clock period. The input and output
+    delays are a share of the period, so a path from or to a pin gains less than 1, and
+    with IO_DELAY_CONSTRAINT above 50 a path from pin to pin *loses*."""
+    path = ctx.evidence.setup_path
+    if path is None or period <= 0 or sdc is None or not sdc.delays_follow:
+        return 1.0
+    return 1.0 - path.external_ns / period
+
+
+def _ns_lost(ctx: Context, c: st.Changed, kind: str) -> Optional[float]:
+    """How much slack a changed timing setting costs the worst path. None: can't tell."""
+    if not is_number(c.value) or not is_number(c.usual):
+        return None
+    more, period = c.value - c.usual, ctx.num("CLOCK_PERIOD", 0)
+    path = ctx.evidence.setup_path
+    if c.key == "CLOCK_UNCERTAINTY_CONSTRAINT":
+        return more
+    if kind != st.SETUP or path is None:
+        return None  # the delays of a hold path have nothing to do with the period
+    if c.key == "IO_DELAY_CONSTRAINT":
+        return period * more / 100 * (path.from_input + path.to_output)
+    if c.key == "TIME_DERATING_CONSTRAINT":  # a failing path fills what the chip has
+        return max(0.0, period - path.external_ns) * more / 100
+    return None
+
+
+def _timing_settings(ctx: Context, kind: str, slack: float) -> list[Fix]:
+    """Settings and SDC files that explain at least half of the miss."""
+    out: list[Fix] = []
+    miss = max(-slack, 0.001)
+    path = ctx.evidence.setup_path
+    gap = st.stricter_signoff(ctx.resolved, ctx.target.repo_root, kind,
+                              path.clock if path and kind == st.SETUP else None)
+    if gap and gap.ns >= miss / 2:
+        out.append(Fix(
+            "check_setting_sdc", f"Make {gap.file} ask for the same timing in place and route "
+            "and at signoff.",
+            "; ".join(gap.what) + f". That costs {gap.ns:.2f} ns of slack that no step tried to "
+            f"win back, and {kind} misses by {-slack:.2f} ns.", INSPECT, evidence=MEASURED,
+            source=LL + "steps/openroad.py", validated_pdks=("sky130",),
+            caution="If the numbers in the file are the right ones, set PNR_SDC_FILE to it as "
+            "well, so that place and route works towards them."))
+    for c in ctx.changed(kind):
+        if c.setting.worse == st.OFF:
+            out.append(_question(ctx, c))
+            continue
+        lost = _ns_lost(ctx, c, kind)
+        if lost is None and c.key == "TIME_DERATING_CONSTRAINT" and c.value >= 25:
+            out.append(_question(ctx, c))  # not a margin any more, whatever it costs here
+            continue
+        if lost is not None and lost >= miss / 2:
+            out.append(_question(ctx, c, f"That costs the worst path {lost:.2f} ns, and {kind} "
+                                 f"misses by {-slack:.2f} ns."))
+    return out
+
+
+@for_code("RSZ-0060")
+def _too_many_buffers(ctx: Context, err: ToolError) -> list[Fix]:
+    """Timing repair gave up. Its last table shows for which kind of check."""
+    tail = "\n".join(ctx.evidence.tail)
+    hold = tail.rfind("RSZ-0046") > tail.rfind("RSZ-0094") or "hold buffers" in tail
+    kind = st.HOLD if hold else st.SETUP
+    routed = "PostGRT" in (ctx.step_id or "")
+    var = f"{'GRT' if routed else 'PL'}_RESIZER_{kind.upper()}_MAX_BUFFER_PCT"
+    out = _questions(ctx, kind, *((st.ROUTED_REPAIR,) if routed else ()))
+    sdc = st.constraints(ctx.resolved, ctx.target.repo_root, "PNR")
+    if hold and sdc is not None and sdc.setup_multicycle:
+        out.insert(0, Fix(
+            "multicycle_without_hold", f"Add the matching -hold line in {sdc.name}.",
+            f"\"{sdc.setup_multicycle}\" moves the hold check by whole clock periods too, unless "
+            "a second set_multicycle_path with -hold, one less than the setup number, moves it "
+            "back.", INSPECT, evidence=MEASURED, validated_pdks=("sky130",)))
+    m = re.search(r"Found (\d+) endpoints with hold violations", tail)
+    wns = [float(x) for x in re.findall(r"\|\s+(-\d+\.\d+) \|\s+-?\d+\.\d+ \|", tail)]
+    count = f"{m.group(1)} registers" if m and hold else "The design"
+    by = f" It was {-wns[0]:.2f} ns short at first and {-wns[-1]:.2f} ns at the end." if wns else ""
+    out.append(Fix(
+        "repair_ran_out_of_buffers", f"Find out why so many {kind} buffers are needed.",
+        f"{count} missed {kind} after {'global routing' if routed else 'clock tree synthesis'}, "
+        f"and repair stopped at its limit ({var}).{by} "
+        + ("A miss that large does not come from short wires. Look for a multicycle path "
+           "without its -hold line, a large clock uncertainty, a second clock, or logic in the "
+           "clock path." if hold else
+           "Buffers cannot shorten a path that is simply too long for the clock."),
+        INSPECT))
+    return out
 
 
 @for_check("Checker.SetupViolations")
@@ -522,11 +813,23 @@ def _setup(ctx: Context, gate: GateResult) -> list[Fix]:
     slack = gate.worst_slack_ns
     if slack is None or slack >= 0:
         return []
-    out: list[Fix] = []
     period = ctx.num("CLOCK_PERIOD", 0)
-    need = _period_needed(ctx, slack)
+    sdc = st.constraints(ctx.resolved, ctx.target.repo_root, "SIGNOFF")
+    path = ctx.evidence.setup_path
+    fixed = sdc is not None and sdc.custom and not sdc.follows_config and bool(sdc.clocks)
+    if sdc and sdc.custom and sdc.clocks > 1:
+        # Which clock fails decides which number to change.
+        own = sdc.periods.get(path.clock) if path else None
+        fixed = fixed or own is not None
+        period = own or 0.0
+    elif fixed and sdc:
+        period = sdc.period or 0.0
+    gain = _clock_gain(ctx, sdc, period)
+    out = _timing_settings(ctx, st.SETUP, slack)
+    need = _period_needed(period, slack, gain)
     declared = 1e9 / ctx.clock_hz if ctx.clock_hz else None
-    if declared and period and declared > period * 1.01 and need and declared >= need:
+    if declared and period and declared > period * 1.01 and need and declared >= need \
+            and not fixed:
         out.append(Fix(
             "clock_matches_info", f"Set CLOCK_PERIOD to {declared:.2f}.",
             f"info.yaml says the clock is {ctx.clock_hz / 1e6:g} MHz, which is "
@@ -542,17 +845,59 @@ def _setup(ctx: Context, gate: GateResult) -> list[Fix]:
             CONFIG, {"RUN_POST_GRT_RESIZER_TIMING": True}, MEASURED,
             LL + "flows/classic.py", auto=True, validated_pdks=("sky130",),
             caution="LibreLane marks this step experimental: it can run long or crash."))
-    if need:
+    where = sdc.name if sdc and sdc.custom else "the timing constraints"
+    if path and path.clock and path.from_clock and path.clock != path.from_clock:
+        out.append(Fix(
+            "path_between_clocks", f"Check the path from {path.from_clock} to {path.clock} in the "
+            "RTL first.",
+            f"It starts at {path.start} and ends at {path.end}. If the two clocks are unrelated, no "
+            "period makes it safe: it needs a synchronizer in the RTL, and after that "
+            f"set_clock_groups -asynchronous in {where}. If they are related, it misses by "
+            f"{-slack:.2f} ns.", INSPECT))
+    elif path and sdc and sdc.custom and 0 < 2 * period < path.external_ns \
+            and not any(f.questions_setting for f in out):
+        out.append(Fix(
+            "io_delays_exceed_period", f"Correct the input and output delays in {sdc.name}.",
+            f"They take {path.external_ns:g} ns of a {period:g} ns period on the path from "
+            f"{path.start} to {path.end}, so no logic can meet it. SDC files for these PDKs count in "
+            "ns, not ps.", INSPECT))
+    elif sdc and (fixed or not period and sdc.clocks > 1):
+        now = f" from {period:g}" if period else ""
+        which = "the clock period" if sdc.clocks < 2 else (
+            f"the period of {path.clock}" if period and path else
+            "the period of the failing path's clock")
+        out.append(Fix(
+            "relax_sdc_clock", f"Raise {which} in {sdc.name}{now}"
+            + (f" to about {need:g}" if need else "") + ", or shorten the failing path.",
+            f"The slowest path misses by {-slack:.2f} ns. {sdc.name} sets the clock period "
+            "itself, so changing CLOCK_PERIOD would not help.", INSPECT, evidence=DOCUMENTED,
+            source=LL + "scripts/base.sdc",
+            caution="This changes what the chip does, so it is your decision."))
+    elif not need and gain < MIN_CLOCK_GAIN and path:
+        if not any(f.questions_setting for f in out):
+            acts = st.reaches_timing("IO_DELAY_CONSTRAINT", sdc)
+            what = "IO_DELAY_CONSTRAINT" if acts or sdc is None else (
+                f"the input and output delays in {sdc.name}")
+            out.append(Fix(
+                "io_delays_fill_period", f"Lower {what}, or put a register in the path.",
+                f"The path from {path.start} to {path.end} loses {path.external_ns:g} ns of the "
+                f"{period:g} ns period to delays outside the chip. They grow with the period, so "
+                "a slower clock does not help.", INSPECT, evidence=DOCUMENTED,
+                source=LL + "scripts/base.sdc"))
+    elif need:
         also = " Change clock_hz in info.yaml to match." \
             if ctx.target.key == tg.TINYTAPEOUT else ""
         out.append(Fix(
             "relax_clock", f"Raise CLOCK_PERIOD from {period:g} to about {need:g}, "
             "or shorten the failing path.",
             f"The slowest path misses by {-slack:.2f} ns. The new value is an estimate "
-            f"with 5 % to spare ({1000 / need:.1f} MHz).{also}",
+            f"with 5 % to spare ({1000 / need:.1f} MHz)."
+            + (f" The path uses a pin, and the delay reserved outside the chip grows with the "
+               f"period, so each ns gains only {gain:.1f} ns." if gain < 1 else "") + also,
             CONFIG, {"CLOCK_PERIOD": need}, OBSERVED,
-            caution="This changes what the chip does, so it is your decision. It only "
-            "works if a custom SDC file reads CLOCK_PERIOD."))
+            caution="This changes what the chip does, so it is your decision."
+            + (" It only works if a custom SDC file reads CLOCK_PERIOD."
+               if sdc is None else "")))
     return out
 
 
@@ -566,13 +911,14 @@ def _hold(ctx: Context, gate: GateResult) -> list[Fix]:
     # An author who went below the default had a reason: more margin adds buffers, and
     # one public design no longer fitted at the default.
     lowered = margin < HOLD_MARGIN_NS
+    ours = _timing_settings(ctx, st.HOLD, slack)
     out: list[Fix] = []
     if new <= 1.0 and ctx.cfg("RUN_POST_CTS_RESIZER_TIMING", True):
         out.append(Fix(
             "raise_hold_margin",
             f"Raise PL_RESIZER_HOLD_SLACK_MARGIN from {margin:g} to {new:g}.",
-            f"Hold misses by {-slack:.3f} ns. A larger margin makes the resizer add "
-            "more delay after clock tree synthesis.",
+            f"Hold misses by {-slack:.3f} ns. A larger margin asks the resizer for more delay "
+            "after clock tree synthesis.",
             CONFIG, {"PL_RESIZER_HOLD_SLACK_MARGIN": new}, DOCUMENTED,
             LL + "steps/openroad.py", auto=not lowered,
             caution="Each hold buffer takes area; a nearly full design may stop fitting."))
@@ -584,7 +930,7 @@ def _hold(ctx: Context, gate: GateResult) -> list[Fix]:
             CONFIG, {"RUN_POST_GRT_RESIZER_TIMING": True}, OBSERVED,
             LL + "flows/classic.py",
             caution="LibreLane marks this step experimental: it can run long or crash."))
-    return out
+    return ours + out
 
 
 @for_check("Checker.SetupViolations", "Checker.HoldViolations",
@@ -603,6 +949,26 @@ def _bad_wildcard(ctx: Context, gate: GateResult) -> list[Fix]:
 
 @for_check("Checker.TrDRC")
 def _routing_drc(ctx: Context, gate: GateResult) -> list[Fix]:
+    ours = _small_core(ctx)[1] + _questions(ctx, st.ROUTE, st.DETAILED_ROUTE)
+    left, util = ctx.evidence.route, ctx.evidence.placement_util_pct
+    if left and left.on_obstruction * 2 >= left.total:
+        blocked = [f for f in ours if f.name in (
+            "check_setting_routing_obstructions", "check_setting_grt_macro_extension",
+            "check_setting_drt_opt_iters")]
+        return blocked + [Fix(
+            "wires_hit_obstruction", "Look at what blocks the wires at "
+            f"{left.example or 'the first error'}.",
+            f"{left.on_obstruction} of the {left.total} routing errors are wires that touch an "
+            f"obstruction on {', '.join(k for k, _ in left.layers.most_common(2))}. That is a "
+            "blocked area from a macro's LEF or from the config, not crowding.", INSPECT)]
+    if ours and (util is None or util < tg.COMFORTABLE_UTIL_PCT):
+        return ours
+    if left and util is not None and util < SPARSE_UTIL_PCT:
+        return [Fix(
+            "routing_errors_in_place", f"Look at the layout at {left.example or 'the errors'}.",
+            f"The cells fill only {util:.0f} % of the core, so this is not crowding. The router "
+            f"left {left.text}. Errors in one spot usually mean a pin it cannot reach.",
+            INSPECT)]
     # At the end of a run "utilization" counts fill cells, so only the placer's own
     # number says whether spreading can help.
     if ctx.evidence.placement_util_pct is None:
@@ -611,8 +977,8 @@ def _routing_drc(ctx: Context, gate: GateResult) -> list[Fix]:
                         "The detailed router left errors, which usually means the area "
                         "is too crowded.", INSPECT)]
         return _lower_util_step(ctx)
-    return _density_fix(ctx, "The detailed router left errors, which usually means "
-                        "crowding.") or _need_area_fixes(ctx)
+    return ours + (_density_fix(ctx, "The detailed router left errors, which usually means "
+                                "crowding.") or _need_area_fixes(ctx))
 
 
 def _lower_util_step(ctx: Context) -> list[Fix]:
@@ -629,11 +995,48 @@ def _lower_util_step(ctx: Context) -> list[Fix]:
 
 @for_check("Checker.DisconnectedPins")
 def _disconnected(ctx: Context, gate: GateResult) -> list[Fix]:
-    return [Fix(
+    out: list[Fix] = []
+    macros = ctx.cfg("MACROS")
+    placed = {str(i): str(name) for name, m in macros.items() if isinstance(m, dict)
+              for i in (m.get("instances") or {})} if isinstance(macros, dict) else {}
+    design = str(ctx.cfg("DESIGN_NAME", ""))
+    own = [p for p in ctx.evidence.open_pins if p.instance in ("", design)]
+    for p in ctx.evidence.open_pins:
+        if p in own:
+            continue
+        what = f"the macro {placed[p.instance]}" if p.instance in placed else "an instance"
+        if p.power:
+            out.append(Fix(
+                "connect_macro_power", f"Connect the power pins of {p.instance}: "
+                f"{', '.join(p.power[:4])}.",
+                f"No supply net reaches them. {p.instance} is {what}. A power pin is connected by "
+                f"name to {ctx.cfg('VDD_PIN', 'the power pin')} and "
+                f"{ctx.cfg('GND_PIN', 'the ground pin')} of the cells, so a macro whose pins have "
+                "other names needs an entry in PDN_MACRO_CONNECTIONS. If the names should be "
+                "the same, compare its LEF with its netlist.", INSPECT,
+                evidence=DOCUMENTED, source=LL + "config/flow.py"))
+        if p.signal:
+            out.append(Fix(
+                "connect_macro_pins", f"Connect {', '.join(p.signal[:4])}"
+                + (" and the others" if len(p.signal) > 4 else "") + f" of {p.instance} in the RTL.",
+                f"{p.instance} is {what}, and nothing drives these pins. Look at the place where "
+                "the RTL instantiates it.", RTL))
+    if out and not own:
+        return out
+    named = ", ".join(x for p in own for x in p.signal[:6])
+    return out + [Fix(
         "unused_inputs", "Check that the logic behind these pins survived synthesis.",
-        "Inputs end up unconnected when nothing uses them. If nearly every input is "
+        (f"Unconnected: {named}. " if named else "")
+        + "Inputs end up unconnected when nothing uses them. If nearly every input is "
         "listed, the whole design was optimised away, often because an output is "
         "constant or a clock or reset is not wired.", RTL, evidence=OBSERVED)]
+
+
+@for_check("Checker.LVS", "Checker.MagicDRC", "Checker.KLayoutDRC",
+           "Checker.PowerGridViolations", "Checker.KLayoutDensity")
+def _step_turned_off(ctx: Context, gate: GateResult) -> list[Fix]:
+    """A layout check that fails because the config left a step out."""
+    return [_question(ctx, c) for c in ctx.changed(st.LAYOUT) if c.setting.worse == st.OFF]
 
 
 @for_check("Checker.LVS")
@@ -650,7 +1053,7 @@ def _lvs(ctx: Context, gate: GateResult) -> list[Fix]:
         return [Fix(
             "open_in_layout" if extra > 0 else "short_in_layout",
             f"Look at {nets} in the layout: "
-            + ("it is in pieces." if extra > 0 else "it is joined to another net."),
+            + ("something is not connected." if extra > 0 else "it is joined to another net."),
             why + " Pins that Netgen lists as mismatched often only follow from this. If the "
             "net belongs to a macro, compare the macro's pins and power connections first.",
             INSPECT)]
@@ -686,9 +1089,10 @@ def _slew_cap(ctx: Context, gate: GateResult) -> list[Fix]:
     var = "DESIGN_REPAIR_MAX_SLEW_PCT" if "Slew" in gate.check \
         else "DESIGN_REPAIR_MAX_CAP_PCT"
     cur = ctx.num(var, 20)
+    ours = _questions(ctx, st.SLEW)
     if cur >= 50:
-        return []
-    return [Fix("raise_repair_margin", f"Raise {var} from {cur:g} to {cur + 10:g}.",
+        return ours
+    return ours + [Fix("raise_repair_margin", f"Raise {var} from {cur:g} to {cur + 10:g}.",
                 "The repair step then aims further inside the limit, which leaves room "
                 "for what routing adds.", CONFIG, {var: cur + 10}, DOCUMENTED,
                 LL + "steps/openroad.py", caution="It adds buffers, which take area.")]
@@ -713,7 +1117,90 @@ def _rtl_problem(ctx: Context, gate: GateResult) -> list[Fix]:
             "The standard-cell library has no cell for something in the design, often a "
             "latch or a flip-flop with both set and reset."),
     }[gate.check]
-    return [Fix(what[0], what[1], what[2], RTL, evidence=OBSERVED)]
+    found = ctx.evidence.findings.get(gate.check, [])
+    if not found:
+        return [Fix(what[0], what[1], what[2], RTL, evidence=OBSERVED)]
+    name, title, why = what
+    first = found[0]
+    at = f" at {first.where}" if first.where else ""
+    more = f" (and {len(found) - 1} more)" if len(found) > 1 else ""
+    if gate.check == "Checker.LintErrors":
+        special = _missing_module(first) or _hidden_define(ctx, found) or _missing_top(ctx, first)
+        if special:
+            return [special]
+        title = f"Fix the RTL error{at}{more}."
+        why = f"Verilator says: {first.message}"
+    elif gate.check == "Checker.LintTimingConstructs":
+        title = f"Remove the delay or event wait{at}{more}, or put it inside an `ifdef."
+    elif gate.check == "Checker.YosysUnmappedCells":
+        title = f"Remove the {first.message}{at}{more}."
+        why = ("A signal that keeps its value in some branch of a combinational block needs a "
+               "latch, and the standard-cell library has none to map it to. Assign it in every "
+               "branch.")
+    elif "loop" in first.message:
+        title = f"Break the combinational loop{at}{more}."
+        why = f"Yosys found a {first.message} A signal depends on itself without a register."
+    elif "more than one driver" in first.message:
+        title = f"Drive {first.message.split(' has more')[0]} from one place only{more}."
+        why = ("Two always blocks, assignments or module outputs drive it, so they fight in "
+               "hardware.")
+    elif "nothing drives" in first.message:
+        title = f"Drive {first.message.split(' is used')[0]}{more}."
+        why = "It is used, but no assignment or output sets it, so its value is undefined."
+    else:
+        why = f"Yosys says: {first.message}"
+    return [Fix(name, title, why, RTL, evidence=OBSERVED)]
+
+
+def _missing_top(ctx: Context, e: ToolError) -> Optional[Fix]:
+    m = re.search(r"Specified --top-module '([^']+)' was not found", e.message)
+    if not m:
+        return None
+    files = ctx.cfg("VERILOG_FILES")
+    names = [str(f).rsplit("/", 1)[-1] for f in files] if isinstance(files, list) else []
+    twice = st.set_twice(ctx.target.config_path())
+    return Fix(
+        "top_not_found", f"Add the file that defines {m.group(1)} to VERILOG_FILES, or correct "
+        "DESIGN_NAME.",
+        f"No file that this run read defines the module {m.group(1)}."
+        + (f" It read {', '.join(names[:5])}{' and more' if names[5:] else ''}." if names else "")
+        + (" The config sets VERILOG_FILES twice, and only the last one counts."
+           if "VERILOG_FILES" in twice else ""), CONFIG, evidence=DOCUMENTED,
+        source=LL + "steps/verilator.py")
+
+
+def _missing_module(e: ToolError) -> Optional[Fix]:
+    m = re.match(r"MODMISSING: .*module: '([^']+)'", e.message)
+    if not m:
+        return None
+    return Fix(
+        "add_missing_source", f"Add the file that defines {m.group(1)} to the source list.",
+        f"{e.where or 'The RTL'} uses the module {m.group(1)}, and no source file of this run "
+        "defines it. Either its file is missing from the list, or the module has another name "
+        "there.", RTL, evidence=OBSERVED)
+
+
+def _defines(v: Any) -> set[str]:
+    return {str(x).split("=", 1)[0].strip() for x in v} if isinstance(v, (list, tuple)) else set()
+
+
+def _hidden_define(ctx: Context, found: list[ToolError]) -> Optional[Fix]:
+    """LINTER_DEFINES replaces VERILOG_DEFINES for the linter; it does not add to it."""
+    lint, synth = ctx.cfg("LINTER_DEFINES"), ctx.cfg("VERILOG_DEFINES")
+    if not lint or not synth:
+        return None
+    missing = [m.group(1) for e in found
+               for m in [re.search(r"directive not defined: '`(\w+)'", e.message)] if m]
+    hidden = [x for x in dict.fromkeys(missing) if x in _defines(synth) - _defines(lint)]
+    if not hidden:
+        return None
+    return Fix(
+        "check_setting_linter_defines", f"Add {', '.join(hidden)} to LINTER_DEFINES, or remove "
+        "LINTER_DEFINES.",
+        f"VERILOG_DEFINES sets {', '.join(hidden)}, but the linter does not see it: when "
+        "LINTER_DEFINES is set, the linter uses that instead of VERILOG_DEFINES.", CONFIG,
+        {"LINTER_DEFINES": [*synth, *(x for x in lint if x not in synth)]}, DOCUMENTED,
+        LL + "steps/verilator.py")
 
 
 # --- rules about the step rather than a code --------------------------------
@@ -767,12 +1254,35 @@ def _def_template(ctx: Context) -> list[Fix]:
 
 
 @for_step
+def _missing_view(ctx: Context) -> list[Fix]:
+    """The step stopped before its tool ran. LibreLane does that when an input is missing,
+    and the usual reason is that the step which makes it was turned off."""
+    if ctx.evidence.log_path or ctx.evidence.errors or "Checker" in (ctx.step_id or "Checker"):
+        return []
+    return [_question(ctx, c, f"{ctx.step_id} stopped before its tool ran, which happens when "
+                      "something it reads was never made.")
+            for c in ctx.changed(st.VIEWS) if c.setting.worse == st.OFF]
+
+
+@for_step
 def _elaboration(ctx: Context) -> list[Fix]:
     if ctx.step_id not in ("Yosys.JsonHeader", "Yosys.Synthesis", "Verilator.Lint",
                            "Yosys.VHDLSynthesis"):
         return []
     if not ctx.evidence.errors:
         return []
+    said = " ".join(e.message for e in ctx.evidence.errors)
+    if "cannot be legalized" in said:
+        if "async set and reset" in said:
+            return [Fix("flip_flop_with_set_and_reset", "Give each register one asynchronous "
+                        "control, a set or a reset, but not both.",
+                        "Yosys found no flip-flop with both in the cell library. Loading a signal under an "
+                        "asynchronous reset needs both too.", RTL)]
+        return [Fix("no_cell_for_register", "Find out why the library has no flip-flop for this "
+                    "register.",
+                    "Yosys read the design, but found no cell for one kind of register. Either the "
+                    "config excludes the cells (EXTRA_EXCLUDED_CELLS), or the library does not have "
+                    "that kind.", INSPECT)]
     return [Fix("fix_rtl_error", "Fix the RTL error shown above.",
                 "The tool could not read the design. Layout never started, so no config "
                 "change will help.", RTL, evidence=OBSERVED)]
@@ -795,10 +1305,82 @@ def _silent_repair(ctx: Context) -> list[Fix]:
 
 # --- things that are wrong whatever the checks say --------------------------
 
+def _untimed(ctx: Context) -> list[Fix]:
+    """Say why signoff timing looked at nothing, where the files show it."""
+    ev, root = ctx.evidence, ctx.target.repo_root
+    gate = next((g for g in ctx.gates if g.check in (SETUP_CHECK, HOLD_CHECK)
+                 and g.status == NOT_REPORTED and g.note), None)
+    if gate is None or ctx.cfg("RUN_MCSTA", True) is False:
+        return []
+    sdc = st.constraints(ctx.resolved, root, "SIGNOFF")
+    port = ctx.cfg("CLOCK_PORT")
+    port = port[0] if isinstance(port, list) and port else port
+    if ev.coverage.unclocked:
+        if ev.latches and ev.coverage.unclocked <= 4 * len(ev.latches) and not ev.clock_nets:
+            first = ev.latches[0]
+            return [Fix("latch_not_timed", f"Remove the {first.message}"
+                        + (f" at {first.where}" if first.where else "")
+                        + (f" (and {len(ev.latches) - 1} more)" if ev.latches[1:] else "") + ".",
+                        "Synthesis made a latch, because a signal keeps its value in some branch "
+                        "of a combinational block. No clock drives it, so its timing is not "
+                        "checked. Assign the signal in every branch.", RTL)]
+        regs = ctx.metrics.get("design__instance__count__class:sequential_cell")
+        every = is_number(regs) and ev.coverage.unclocked >= 0.9 * regs
+        nets = f"The registers are clocked by {', '.join(ev.clock_nets)}. " if ev.clock_nets else ""
+        if sdc is not None and sdc.custom:
+            title = f"Define the missing clock in {sdc.name}."
+        elif not port:
+            title = "Set CLOCK_PORT to the clock input of the design."
+        elif every:
+            title = "Set CLOCK_PORT to the port that clocks the registers."
+        else:
+            title = "Clock these registers with the main clock, or define their clock in an SDC file."
+        defined = "" if (sdc is not None and sdc.custom) else (
+            f"The constraints define a clock on {port!r} only. " if port else
+            "CLOCK_PORT is not set, so the constraints define no clock in the design. ")
+        return [Fix("clock_the_registers", title,
+                    f"{nets}{defined}\"0 violations\" says nothing about them.", CONFIG if not port else INSPECT, evidence=MEASURED,
+                    source=LL + "scripts/base.sdc", validated_pdks=("sky130",))]
+    if ev.untimed_macros:
+        name = next(iter(ev.untimed_macros.values()))
+        return [Fix("macro_without_timing", f"Give {name} a lib file for every corner under MACROS.",
+                    "Without one the timing tool treats the macro as an empty box. A netlist (nl) "
+                    "together with parasitics (spef) for every corner also works.", INSPECT, evidence=MEASURED,
+                    source=LL + "common/toolbox.py", validated_pdks=("sky130",))]
+    if ctx.resolved.get("STA_CORNERS") and "analysed" in gate.note:
+        return [Fix("check_setting_sta_corners", "Remove STA_CORNERS from the config, or add the "
+                    "fast and slow corners.",
+                    "Timing repair uses the same corners as the check, so it did not look at the "
+                    "others either.", INSPECT, evidence=DOCUMENTED,
+                    source=LL + "config/flow.py")]
+    if ev.ideal_clocks and "ideal clock" in gate.note:
+        where = sdc.name if sdc is not None and sdc.custom else "the signoff SDC file"
+        return [Fix("propagate_clocks", f"Add \"set_propagated_clock [all_clocks]\" to {where}.",
+                    "LibreLane adds this line itself, but not if the file has the word "
+                    "set_propagated_clock anywhere, even in a comment.", INSPECT,
+                    evidence=MEASURED, source=LL + "scripts/openroad/common/io.tcl",
+                    validated_pdks=("sky130",))]
+    if ev.no_register_ends and sdc is not None and sdc.case_analysis:
+        return [Fix("case_analysis_blocks_paths", f"Check \"{sdc.case_analysis}\" in {sdc.name}.",
+                    "It fixes a signal at one value, and the timing tool then drops every path "
+                    "that this value blocks. A reset has to be fixed at its inactive level.",
+                    INSPECT, evidence=MEASURED, validated_pdks=("sky130",))]
+    why = f"This run left out what matters most: {gate.note}." if ev.no_register_ends else (
+        f"This run timed nothing: {gate.note}.")
+    if sdc is not None and sdc.false_from_clock:
+        return [Fix("false_path_too_wide", f"Narrow the false path in {sdc.name}.",
+                    f"{why} \"{sdc.false_from_clock}\" excludes every path that starts at a "
+                    "register.", INSPECT, evidence=MEASURED, validated_pdks=("sky130",))]
+    return [Fix("no_timed_paths", "Check the clock and the exceptions in "
+                + (sdc.name if sdc is not None and sdc.custom else "the timing constraints") + ".",
+                why, INSPECT)]
+
+
 def _general(ctx: Context) -> list[Fix]:
     out: list[Fix] = []
     if ctx.aborted:
         return out
+    out += _untimed(ctx)
     n = ctx.metrics.get("design__instance__count")
     if is_number(n) and 0 <= n < SUSPICIOUS_INSTANCE_COUNT:
         out.append(Fix(
@@ -817,7 +1399,7 @@ def _general(ctx: Context) -> list[Fix]:
         if changes:
             out.append(Fix(
                 "antenna_repair_effort", "Let the antenna repair try harder.",
-                f"{int(ant)} nets still collect too much charge during manufacturing. "
+                f"{ant:.0f} nets still collect too much charge during manufacturing. "
                 "More repair passes and a wider margin are the first thing to try.",
                 CONFIG, changes, DOCUMENTED, LL + "steps/openroad.py", auto=True))
         elif not ctx.cfg("RUN_HEURISTIC_DIODE_INSERTION"):
