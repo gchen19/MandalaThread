@@ -1,0 +1,13 @@
+%Error-MODMISSING: /work/src/tt_um_uart.v:102:5: Cannot find file containing module: 'uart_rx'
+  102 |     uart_rx u_rx (
+      |     ^~~~~~~
+                   ... For error description see https://verilator.org/warn/MODMISSING?v=5.044
+                   ... This may be because there's no search path specified with -I<dir>.
+                   ... Looked in:
+                        uart_rx
+                        uart_rx.v
+                        uart_rx.sv
+                        obj_dir/uart_rx
+                        obj_dir/uart_rx.v
+                        obj_dir/uart_rx.sv
+%Error: Exiting due to 1 error(s)

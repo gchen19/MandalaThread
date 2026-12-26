@@ -25,15 +25,17 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
 from . import evidence as ev_mod
 from . import gates as gt
 from . import runstate as rs
+from . import settings as st
 from . import targets as tg
 from .edits import current_value, same_value, suggest_diff
-from .rules import CONFIG, INFO_YAML, Fix, build_context, propose
+from .rules import CONFIG, INFO_YAML, Context, Fix, build_context, propose
 
 #: bump when a key of :meth:`Diagnosis.to_dict` changes meaning
 SCHEMA_VERSION = 1
@@ -75,6 +77,13 @@ class Diagnosis:
     fixes: list[Fix] = field(default_factory=list)
     diffs: dict[str, str] = field(default_factory=dict)  # fix name -> unified diff
     advice: list[str] = field(default_factory=list)
+    #: the author's settings that act on what failed and that no fix mentions
+    settings: list[str] = field(default_factory=list)
+    run_time: Optional[str] = None  # when the run started, local time
+    #: project files that changed since then, so the run does not show what they do now
+    newer_files: list[str] = field(default_factory=list)
+    #: settings in the config file that this run certainly did not have
+    config_changes: list[str] = field(default_factory=list)
 
     @property
     def failed(self) -> bool:
@@ -103,9 +112,105 @@ class Diagnosis:
             "fixes": [f.to_dict() | ({"diff": self.diffs[f.name]}
                                      if f.name in self.diffs else {})
                       for f in self.fixes],
-            "advice": self.advice,
+            "advice": self.advice, "settings": self.settings,
+            "run_time": self.run_time, "newer_files": self.newer_files,
+            "config_changes": self.config_changes,
         }
         return {k: v for k, v in d.items() if v not in (None, [], {})}
+
+
+def stale_note(d: Diagnosis) -> str:
+    """Said right after the headline: a run from before the last edit explains nothing
+    about it, and when LibreLane rejects a config it leaves no new run behind."""
+    if not d.config_changes:
+        return ""
+    return (f"The config has changed since this run ({_some(d.config_changes)}), so the run does "
+            "not show what the project does now. If you ran LibreLane after that change, it "
+            "stopped before it made a new run, and the reason is in its own output.")
+
+
+def _some(names: list[str]) -> str:
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+
+#: the clock of a file system can be this coarse, and a script can write config and run at once
+_SAME_TIME_S = 2.0
+
+
+def newer_files(run_dir: Path, tgt: tg.Target, resolved: dict[str, Any]) -> list[str]:
+    """The config and source files that are newer than the run. Their content may be the
+    same: a checkout renews the times."""
+    root = tgt.repo_root
+    try:
+        started = (run_dir / "resolved.json").stat().st_mtime + _SAME_TIME_S
+        top = root.resolve() if root else None
+    except OSError:
+        return []
+    if top is None:
+        return []
+    files = [tgt.config_path()]
+    for key in ("VERILOG_FILES", "VHDL_FILES", "PNR_SDC_FILE", "SIGNOFF_SDC_FILE",
+                "FALLBACK_SDC_FILE", "IO_PIN_ORDER_CFG", "PDN_CFG", "MACRO_PLACEMENT_CFG"):
+        value = resolved.get(key)
+        for v in (value if isinstance(value, list) else [value])[:500]:
+            files.append(st.find_file(v, top))
+    out = []
+    for f in files:
+        try:
+            if f is None or not f.is_file() or f.stat().st_mtime <= started:
+                continue
+            name = str(f.resolve().relative_to(top))
+        except (OSError, ValueError):
+            continue
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def _run_time(run_dir: Path) -> Optional[str]:
+    try:
+        t = (run_dir / "resolved.json").stat().st_mtime
+        return datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+#: what a step or a check is about, so which settings can be behind it
+_TOPICS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("resizertimingpostcts", (st.PLACE, st.REPAIR, st.SETUP, st.HOLD)),
+    ("resizertimingpostgrt", (st.PLACE, st.ROUTED_REPAIR, st.SETUP, st.HOLD)),
+    ("repairdesign", (st.PLACE, st.SLEW)), ("globalplacement", (st.CORE, st.SPREAD)),
+    ("placement", (st.CORE, st.PLACE)), ("floorplan", (st.CORE,)),
+    ("generatepdn", (st.CORE, st.POWER)), ("globalrouting", (st.CORE, st.ROUTE, st.GLOBAL_ROUTE)),
+    ("detailedrouting", (st.ROUTE, st.DETAILED_ROUTE)),
+    ("trdrc", (st.ROUTE, st.DETAILED_ROUTE)), ("openroad-cts", (st.PLACE, st.HOLD)),
+    ("setupviolations", (st.SETUP,)), ("holdviolations", (st.HOLD,)),
+    ("maxslew", (st.SLEW,)), ("maxcap", (st.SLEW,)),
+    ("powergrid", (st.POWER, st.LAYOUT)), ("disconnectedpins", (st.POWER,)),
+    ("irdrop", (st.POWER,)), ("lvs", (st.LAYOUT, st.POWER)), ("drc", (st.LAYOUT,)),
+    ("xor", (st.LAYOUT,)), ("magic-", (st.VIEWS,)), ("klayout-", (st.VIEWS,)),
+)
+
+
+def _settings(state: rs.RunState, d: Diagnosis, ctx: Context) -> list[str]:
+    """The author's settings that act on what failed, minus those a fix already names."""
+    names = [r.check.replace(".", "-").lower() for r in d.failed_checks]
+    step = state.aborted_step
+    if step is not None:
+        names.append(step.name)
+    topics = {t for n in names for part, ts in _TOPICS if part in n for t in ts}
+    slew = ("Checker.MaxSlewViolations", "Checker.MaxCapViolations")
+    if not topics and any(g.check in slew and g.status == gt.WARN for g in ctx.gates):
+        # Not enforced, but a step that was left out makes them more than a detail.
+        return [c.text for c in ctx.changed(st.SLEW) if c.setting.worse == st.OFF]
+    said = " ".join(f"{f.title} {f.why}" for f in d.fixes)
+    out = [c.text for c in ctx.changed(*topics) if c.key not in said] \
+        if topics else []
+    if step is not None and not d.fixes and not out and not step.is_checker:
+        root = ctx.target.repo_root
+        out = [f"{k} is {ev_mod.shorten(st.show(v), root.resolve() if root else None)}." for k, v
+               in st.other_keys(rs.load_json(step.path / "config.json"), ctx.target)]
+    return out[:6]
 
 
 def _checker_dir(check: str) -> str:
@@ -120,6 +225,7 @@ def run_gates(state: rs.RunState, evidence: ev_mod.Evidence,
       numbers from half-way through are not signoff numbers.
     * ``error.log`` fills in checks whose metric is missing (a partial artifact).
     * A checker that never finished did fail, whatever the metric says.
+    * Zero timing violations count only if signoff timing looked at the design.
     """
     results = gt.evaluate(state.metrics() if metrics is None else metrics, state.resolved)
     if state.status == rs.ABORTED:
@@ -144,7 +250,29 @@ def run_gates(state: rs.RunState, evidence: ev_mod.Evidence,
             results.append(gt.GateResult(check, _plain_check_name(check), "", gt.FAIL))
         elif hit.status != gt.FAIL:
             hit.status = gt.FAIL
+    blind = "" if state.status == rs.ABORTED else _blind_spot(evidence)
+    for r in results:
+        if blind and r.check in (gt.SETUP_CHECK, gt.HOLD_CHECK):
+            gt.set_untimed(r, blind)
     return results
+
+
+def _blind_spot(evidence: ev_mod.Evidence) -> str:
+    n = evidence.coverage.unclocked
+    if n:
+        return (f"{n} register clock pins have no clock, so nothing checks their timing" if n > 1
+                else "1 register clock pin has no clock, so nothing checks its timing")
+    if evidence.untimed_macros:
+        inst, macro = next(iter(evidence.untimed_macros.items()))
+        more = len(evidence.untimed_macros) - 1
+        return (f"{macro} has no timing model at some corner, so nothing checks the paths through "
+                f"{inst}" + (f" and {more} more" if more else ""))
+    if evidence.no_register_ends:
+        return "not one path that ends in a register was checked"
+    if evidence.ideal_clocks:
+        return (f"signoff timed {', '.join(evidence.ideal_clocks)} as an ideal clock, without the "
+                "delay and skew of the real clock tree")
+    return ""
 
 
 def run_verdict(state: rs.RunState, results: list[gt.GateResult]) -> str:
@@ -186,6 +314,11 @@ def diagnose(run_dir: str | Path, target: str = "auto",
         peak_memory=evidence.peak_memory, log_path=evidence.log_path,
         placement_util_pct=evidence.placement_util_pct,
     )
+    d.run_time = _run_time(run_dir)
+    d.newer_files = newer_files(run_dir, tgt, state.resolved)
+    config = tgt.config_path()
+    if config and any(f == config.name or f.endswith("/" + config.name) for f in d.newer_files):
+        d.config_changes = st.config_drift(config, state.resolved)
     if state.status == rs.NOT_STARTED:
         d.headline = "LibreLane stopped before its first step."
         d.advice.append("There is nothing in the run directory to read. The reason is in "
@@ -203,8 +336,21 @@ def diagnose(run_dir: str | Path, target: str = "auto",
             d.log_tail = evidence.tail
         if not d.errors and evidence.error_log.other:
             d.errors = [ev_mod.ToolError(x) for x in evidence.error_log.other[:5]]
+    _show_findings(d, state, evidence)
     d.fixes = propose(ctx)
+    d.settings = _settings(state, d, ctx)
     d.warnings = _warnings(results, metrics, state)
+    if d.newer_files and not d.config_changes:
+        d.warnings.append(f"{_some(d.newer_files)} {'are' if d.newer_files[1:] else 'is'} newer "
+                          "than this run. After a change to the content, the run does not show it.")
+    loose = evidence.coverage.unconstrained
+    if loose and not evidence.coverage.unclocked and not any(f.name in (
+            "false_path_too_wide", "no_timed_paths") for f in d.fixes):
+        d.warnings.append(f"{loose} endpoint{'s have' if loose > 1 else ' has'} no timing "
+                          "constraint, so no check covers "
+                          f"{'them' if loose > 1 else 'it'}. That is right for a false path. "
+                          "checks.rpt of the signoff timing step names "
+                          f"{'them' if loose > 1 else 'it'}.")
     d.headline = _headline(state, d, results, evidence)
     covered = {f.name for f in d.fixes}
     for r in d.failed_checks:
@@ -212,7 +358,8 @@ def diagnose(run_dir: str | Path, target: str = "auto",
             d.advice.append(f"{r.check}: {r.note}.")
         if r.check in CHECK_ADVICE and not covered:
             d.advice.append(CHECK_ADVICE[r.check])
-    if state.status == rs.ABORTED and not d.errors and not d.failed_checks:
+    skipped = any(f.name.startswith("check_setting_run_") for f in d.fixes)
+    if state.status == rs.ABORTED and not d.errors and not d.failed_checks and not skipped:
         d.advice.append(
             "The tool stopped without an error message. Common reasons are running out "
             "of memory and hitting the CI job's time limit."
@@ -222,6 +369,18 @@ def diagnose(run_dir: str | Path, target: str = "auto",
     return d
 
 
+def _show_findings(d: Diagnosis, state: rs.RunState, evidence: ev_mod.Evidence) -> None:
+    """For a failed check, the errors are what the step that counted wrote."""
+    if state.status == rs.ABORTED and not (state.aborted_step and state.aborted_step.is_checker):
+        return
+    checks = [r.check for r in d.failed_checks if r.check in evidence.findings]
+    if not checks:
+        return
+    d.errors = [e for c in checks for e in evidence.findings[c]]
+    d.log_tail = []
+    d.log_path = evidence.finding_logs[checks[0]]
+
+
 def _warnings(results: list[gt.GateResult], metrics: dict[str, Any],
               state: rs.RunState) -> list[str]:
     out = []
@@ -229,7 +388,7 @@ def _warnings(results: list[gt.GateResult], metrics: dict[str, Any],
         if r.status == gt.WAIVED:
             out.append(f"{r.text}: {r.control} stops this from failing the run, but it is "
                        "still there.")
-        elif r.status == gt.WARN and r.other_corners:
+        elif r.status in (gt.WARN, gt.NOT_REPORTED) and r.other_corners:
             if r.check in ("Checker.SetupViolations", "Checker.HoldViolations"):
                 out.append(f"{r.text} at {', '.join(r.other_corners)}, which this flow "
                            "does not enforce.")
@@ -282,6 +441,14 @@ def _headline(state: rs.RunState, d: Diagnosis, results: list[gt.GateResult],
         return ("The flow passed only because checks were turned off or narrowed: "
                 + "; ".join(r.text for r in waived) + ".")
     if d.verdict == gt.INCOMPLETE:
+        notes = [r.note for r in results if r.status == gt.NOT_REPORTED and r.note
+                 and r.check in (gt.SETUP_CHECK, gt.HOLD_CHECK)]
+        if notes:
+            rest = [m for m in gt.missing_evidence(results)
+                    if m not in {r.label for r in results if r.note}]
+            return ("The flow finished, but its timing was not really checked: "
+                    + "; ".join(dict.fromkeys(notes)) + "."
+                    + (f" There is also no result for {', '.join(rest)}." if rest else ""))
         return ("No check failed, but there is no result for "
                 + ", ".join(gt.missing_evidence(results)) + ".")
     loose = [r.label for r in results if r.status == gt.WARN and r.other_corners
@@ -352,7 +519,9 @@ def to_text(d: Diagnosis) -> str:
                         d.tiles and f"{d.tiles} tiles") if x]
     if meta:
         out.append("  " + _plain(", ".join(str(x) for x in meta)))
-    if len(d.errors) > 1:
+    if stale_note(d):
+        out += ["", _plain(stale_note(d))]
+    if _list_errors(d):
         out += ["", "Errors:"] + [f"  {_plain(e.text)}" for e in d.errors[:8]]
     if d.log_tail:
         out += ["", "Last lines of the log:"] + [f"  {_plain(x)}" for x in d.log_tail[-12:]]
@@ -363,6 +532,8 @@ def to_text(d: Diagnosis) -> str:
         out.append(f"  Evidence: {_EVIDENCE_TEXT[f.evidence]}.")
         if f.name in d.diffs:
             out += [f"    {_plain(x)}" for x in d.diffs[f.name].splitlines()]
+    if d.settings:
+        out += ["", _SETTINGS_TITLE + ":"] + [f"  {_plain(x)}" for x in d.settings]
     if d.advice:
         out += [""] + [_plain(a) for a in d.advice]
     if d.warnings:
@@ -371,12 +542,25 @@ def to_text(d: Diagnosis) -> str:
         out += ["", "No known fix matches this failure."]
     if d.log_path:
         out += ["", _plain(f"Full log: {Path(d.run_dir) / d.log_path}")]
+    elif d.run_time:
+        out += ["", _plain(f"Run: {d.run_dir}, started {d.run_time}")]
     return "\n".join(out) + "\n"
 
 
+_SETTINGS_TITLE = "Your settings that act here"
+
+
+def _list_errors(d: Diagnosis) -> bool:
+    """One error of a tool is in the headline already. What a check objects to is not."""
+    return len(d.errors) > 1 or bool(d.errors) and (
+        d.status != rs.ABORTED or "-checker-" in (d.stopped_step or ""))
+
+
 def _plain(s: str) -> str:
-    """Drop control characters, so a log line cannot drive the reader's terminal."""
-    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", str(s)).replace("\n", " ")
+    """Drop control characters, so a log line cannot drive the reader's terminal or
+    show its text in another order."""
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", "",
+                  str(s)).replace("\n", " ")
 
 
 def _code(s: str) -> str:
@@ -403,7 +587,9 @@ def to_markdown(d: Diagnosis, title: str = "LibreLane doctor") -> str:
     """A GitHub job summary: the answer first, then the evidence."""
     icon = "❌" if d.failed else ("⚠️" if d.verdict != gt.CLEAN else "✅")
     out = [f"## {icon} {_md(title)}", "", _md(d.headline)]
-    if len(d.errors) > 1:
+    if stale_note(d):
+        out += ["", f"**Note:** {_md(stale_note(d))}"]
+    if _list_errors(d):
         out += ["", "**Errors**", ""] + [f"- {_code(e.text)}" for e in d.errors[:8]]
     for i, f in enumerate(d.fixes, 1):
         out += ["", f"### Fix {i}: {_md(f.title)}", "", _md(f.why)]
@@ -420,6 +606,8 @@ def to_markdown(d: Diagnosis, title: str = "LibreLane doctor") -> str:
         out += ["", f"<sub>Evidence: {_EVIDENCE_TEXT[f.evidence]}{src}.</sub>"]
     if d.failed and not d.fixes and d.is_run and d.status != rs.NOT_STARTED:
         out += ["", "No known fix matches this failure."]
+    if d.settings:
+        out += ["", f"**{_SETTINGS_TITLE}**", ""] + [f"- {_md(x)}" for x in d.settings]
     for a in d.advice:
         out += ["", _md(a)]
     if d.warnings:
@@ -445,6 +633,8 @@ def github_annotation(d: Diagnosis) -> str:
     """One workflow command, so the answer shows on the pull request's checks page."""
     level = "error" if d.failed else ("notice" if d.verdict == gt.CLEAN else "warning")
     text = d.headline
+    if d.config_changes:
+        text += f" (The config has changed since this run: {_some(d.config_changes)}.)"
     if d.fixes:
         text += f" Fix: {d.fixes[0].title}"
     text = _plain(text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")

@@ -128,11 +128,15 @@ on the `PATH` or `LIBRELANE_REPO`, and `PDK_ROOT` if the PDK is not in `~/.ciel`
 *inferred*. If no rule matches, it says so and shows the evidence; it does not guess.
 
 **It never suggests switching a check off** (`ERROR_ON_*`, narrower corners) as a fix, and it
-reports a run that passed only that way. A missing result is "incomplete", never "clean".
+reports a run that passed only that way. A missing result is "incomplete", never "clean", and so is
+timing that was not really checked, for example because registers have no clock.
+
+**It doubts your settings before your design.** If a value that you changed can explain the failure,
+that comes first, as a question: you may have chosen it on purpose.
 
 | | Tested with |
 |---|---|
-| Diagnosis | 18 hardens of our own (sky130A, LibreLane 3.0.4) and 41 failed public Tiny Tapeout runs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l; LibreLane 3.0.x, 3.1.0.dev3 and 3.1.0rc1) |
+| Diagnosis | 18 hardens of our own (sky130A, LibreLane 3.0.4), 132 single faults that we put into working designs (sky130A, gf180mcuD, ihp-sg13g2; LibreLane 3.0.4), and 41 failed public Tiny Tapeout runs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l; LibreLane 3.0.x, 3.1.0.dev3 and 3.1.0rc1) |
 | Check table | Compared with the LibreLane 3.0.4, 3.0.19 and 3.1.0rc2 source |
 | Running the flow | LibreLane 3.0.4 through Nix on sky130A, gf180mcuD and ihp-sg13g2; through its container on sky130A |
 | GitHub action | Its script, on all of those runs in a simulated runner; the action in a real Tiny Tapeout project that failed in two ways (sky130A) |

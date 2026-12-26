@@ -199,8 +199,10 @@ def examine(repo: Path, wanted: str, target: str, want_preflight: bool,
 
     # A run that did not fail cannot explain a failed job. Errors in the project files can,
     # unless the project does not use the Tiny Tapeout action, whose run is always "wokwi".
-    old_run = d is not None and not d.failed and bool(errors) and (
-        pre.target != TINYTAPEOUT or run.name == "wokwi")
+    # The same goes for a run with another config: LibreLane makes no new one when it
+    # rejects the config. (File times alone say nothing here: a checkout renews them.)
+    old_run = d is not None and not d.failed and (bool(d.config_changes) or bool(errors) and (
+        pre.target != TINYTAPEOUT or run.name == "wokwi"))
     if d is not None and d.status != rs.NOT_STARTED and not old_run:
         r.status, r.verdict, r.headline = d.status, d.verdict, d.headline
         r.first_fix = d.fixes[0].title if d.fixes else ""
@@ -235,9 +237,13 @@ def examine(repo: Path, wanted: str, target: str, want_preflight: bool,
                 body.append("The newest run did not fail, so it is probably from an "
                             f"earlier job. It says: {d.headline}")
         else:
-            r.headline = d.headline if d else (
+            r.headline = (
+                "LibreLane probably made no new run: the newest one had another config "
+                f"({dg._some(d.config_changes)})." if old_run else d.headline if d else
                 f"{no_run} The job probably failed before LibreLane started.")
             body = [r.headline]
+            if old_run:
+                body.append(f"That run did not fail. It says: {d.headline}")
             if wanted and d is None:
                 body.append(f"The doctor looked for a run in {wanted}.")
             if not (d and d.errors):

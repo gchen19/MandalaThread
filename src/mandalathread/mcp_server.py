@@ -218,6 +218,9 @@ def violations(run: Path, kind: Optional[str] = None, limit: int = 20) -> dict[s
         out["checks"] = [r.to_dict() for status in order for r in results
                          if r.status == status]
         out["not_reported"] = [r.check for r in results if r.status == gates.NOT_REPORTED]
+        why = {r.check: r.note for r in results if r.status == gates.NOT_REPORTED and r.note}
+        if why:
+            out["not_reported_because"] = why
         antenna = state.metrics().get("route__antenna_violation__count")
         if antenna is not None:
             out["antenna_violations"] = antenna

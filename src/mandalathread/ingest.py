@@ -33,7 +33,7 @@ from .models import (
     Violation,
 )
 from . import runstate
-from .gates import counts_for_signoff
+from .gates import counts_for_signoff, untimed
 from .timing_paths import parse_failing_paths
 
 # STA "no path / infinite slack" sentinel (IEEE-754 double max).
@@ -91,7 +91,7 @@ def _num(metrics: dict[str, Any], key: str) -> Optional[float]:
 
 def _int(metrics: dict[str, Any], key: str) -> Optional[int]:
     value = _num(metrics, key)
-    return None if value is None else int(value)
+    return None if value is None or value != value else int(value)
 
 
 def _wns(value: Optional[float]) -> Optional[float]:
@@ -101,7 +101,7 @@ def _wns(value: Optional[float]) -> Optional[float]:
 
 def timing_from_metrics(metrics: dict[str, Any]) -> Timing:
     return Timing(
-        wns_ns=_wns(_num(metrics, "timing__setup__wns")),
+        wns_ns=None if untimed(metrics, "setup") else _wns(_num(metrics, "timing__setup__wns")),
         tns_ns=_num(metrics, "timing__setup__tns"),
         setup_violations=_int(metrics, "timing__setup_vio__count"),
         hold_violations=_int(metrics, "timing__hold_vio__count"),
@@ -377,7 +377,7 @@ def ingest_run(
     if clk is not None:
         try:
             timing.clock_period_ns = float(clk)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pass
     # Upgrade the WNS/TNS scalars with the actual failing paths (arc O-4), parsed
     # from the run's report_checks STA report. Best-effort: a missing/clean report

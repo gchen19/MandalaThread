@@ -11,11 +11,15 @@ LibreLane's ``error.log`` is the first place to look and often not enough:
 So the stopped step's log is read as well, and an ``error.log`` line is attributed
 to that step only if the step's log (when there is one) contains it.
 
+A checker is the exception: it only compares a count, so what it objects to is read from
+the step that counted (:mod:`~mandalathread.reports`).
+
 Standard library only: this module is on the path of the CI doctor.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -23,8 +27,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from .gates import GATE_BY_DESCRIPTION
-from .runstate import RunState, StepDir, load_json, step_dirs
+from . import reports
+from .gates import GATE_BY_DESCRIPTION, by_corner, counts_for_signoff, is_number, no_path
+from .runstate import ABORTED, RunState, StepDir, load_json, step_dirs
 
 MAX_LOG_BYTES = 2_000_000  # read at most this much from the end of a log
 MAX_LINE = 400
@@ -115,6 +120,19 @@ class Evidence:
     placement_movable_um2: Optional[float] = None
     density_raised: bool = False  # GPL-0302: target density was below the minimum
     lvs: Optional[LvsReport] = None  # only if layout and netlist differ
+    #: checker id -> what the step that counted named, and the file it is in
+    findings: dict[str, list[ToolError]] = field(default_factory=dict)
+    finding_logs: dict[str, str] = field(default_factory=dict)
+    open_pins: list[reports.OpenPins] = field(default_factory=list)
+    route: Optional[reports.RouteErrors] = None
+    setup_path: Optional[reports.SetupPath] = None  # the worst, if setup is violated
+    # What signoff timing did not look at.
+    coverage: reports.Coverage = field(default_factory=reports.Coverage)
+    clock_nets: list[str] = field(default_factory=list)  # what drives the unclocked pins
+    latches: list[ToolError] = field(default_factory=list)  # which are unclocked by nature
+    untimed_macros: dict[str, str] = field(default_factory=dict)  # instance -> macro
+    ideal_clocks: list[str] = field(default_factory=list)  # timed without their clock tree
+    no_register_ends: bool = False  # every path that was checked ends at an output
 
     def codes(self) -> set[str]:
         return {e.code for e in self.errors if e.code}
@@ -306,6 +324,189 @@ def read_lvs(steps: list[StepDir]) -> Optional[LvsReport]:
     return report
 
 
+def _project_of(run_dir: Path) -> Optional[Path]:
+    from .targets import _root_of
+
+    return _root_of(Path(run_dir).resolve())
+
+
+def shorten(where: Optional[str], root: Optional[Path]) -> Optional[str]:
+    """``/abs/project/src/a.v:3`` as ``src/a.v:3``."""
+    prefix = f"{root}/" if root else ""
+    return where[len(prefix):] if where and prefix and where.startswith(prefix) else where
+
+
+MAX_NETLIST_BYTES = 40_000_000
+MAX_REPORT = 64_000_000  # of a timing report that lists every register
+
+
+def _netlist(state: RunState, *places: str) -> str:
+    for place in places:
+        for p in sorted(state.run_dir.glob(place)):
+            text = read_tail(p, MAX_NETLIST_BYTES)
+            if text:
+                return text
+    return ""
+
+
+def _read_findings(ev: Evidence, state: RunState, metrics: dict[str, Any]) -> None:
+    """For each failed check, what the step that counted wrote about it."""
+    root = _project_of(state.run_dir)
+    raised = [s.name for s in [*state.deferred_steps, state.aborted_step] if s is not None]
+
+    def failed(check: str, metric: str) -> bool:
+        v = metrics.get(metric)
+        slug = "-" + check.replace(".", "-").lower()
+        return (is_number(v) and v > 0) or any(n.endswith(slug) for n in raised)
+
+    def report(step_suffix: str, name: str) -> Optional[Path]:
+        step = _find_step(state.steps, step_suffix)
+        if step is None:
+            return None
+        return step_log(step.path) if not name else next(iter(sorted(step.path.glob(name))), None)
+
+    def keep(check: str, path: Path, found: list[ToolError]) -> None:
+        if found:
+            ev.findings[check] = [
+                ToolError(clip(e.message), e.code, shorten(e.where, root))
+                for e in found[:MAX_ERRORS]]
+            ev.finding_logs[check] = _rel(path, state.run_dir)
+
+    lint = report("-verilator-lint", "")
+    for check, metric, delays in (
+        ("Checker.LintErrors", "design__lint_error__count", False),
+        ("Checker.LintTimingConstructs", "design__lint_timing_construct__count", True),
+    ):
+        if lint is not None and failed(check, metric):
+            found = parse_step_log(read_tail(lint))
+            keep(check, lint, [e for e in found
+                               if e.message.startswith("NEEDTIMINGOPT") == delays])
+    for check, metric, name, reader in (
+        ("Checker.YosysSynthChecks", "synthesis__check_error__count",
+         "reports/pre_synth_chk.rpt", reports.yosys_checks),
+        ("Checker.YosysUnmappedCells", "design__instance_unmapped__count",
+         "reports/latch.rpt", reports.latches),
+    ):
+        path = report("-yosys-synthesis", name) if failed(check, metric) else None
+        if path is not None:
+            keep(check, path, [ToolError(m, where=w) for m, w in reader(read_tail(path))])
+    check, metric = "Checker.DisconnectedPins", "design__critical_disconnected_pin__count"
+    path = report("-odb-reportdisconnectedpins", "full_disconnected_pins_table.txt") \
+        if failed(check, metric) else None
+    if path is not None:
+        ev.open_pins = reports.disconnected_pins(read_tail(path))
+        lines = []
+        for p in ev.open_pins:
+            for kind, pins in (("power", p.power), ("signal", p.signal)):
+                if pins:
+                    more = f" and {len(pins) - 8} more" if len(pins) > 8 else ""
+                    lines.append(ToolError(f"{p.instance}: {kind} pins not connected: "
+                                           f"{', '.join(pins[:8])}{more}"))
+        keep(check, path, lines)
+    if failed("Checker.TrDRC", "route__drc_errors"):
+        path = report("-openroad-detailedrouting", "*.drc")
+        found = reports.route_errors(read_tail(path)) if path else reports.RouteErrors()
+        if path is not None and found.total:
+            ev.route = found
+            keep("Checker.TrDRC", path, [ToolError(f"routing: {found.text}")])
+
+
+def _read_timing(ev: Evidence, state: RunState, metrics: dict[str, Any]) -> None:
+    """The worst setup path, and what signoff timing did not look at."""
+    sta = _find_step(state.steps, "-openroad-stapostpnr")
+    if sta is None:
+        return
+    slacks = {c: v for c, v in by_corner(metrics, "timing__setup__ws").items()
+              if v < 0 and not no_path(v)}
+    counted = [c for c in slacks
+               if counts_for_signoff(c, "SETUP_VIOLATION_CORNERS", state.resolved)]
+    if slacks:
+        worst = min(counted or slacks, key=lambda c: slacks[c])
+        # the first path is the worst one, so the start of the file is enough
+        ev.setup_path = reports.worst_path(_read_head(sta.path / _plain_name(worst) / "max.rpt"))
+    for p in sorted(sta.path.glob("*/checks.rpt")):
+        # Not the tail: two lists of every register can be long, and the count is above them.
+        c = reports.coverage(_read_head(p, MAX_REPORT))
+        if (c.unclocked, c.unconstrained) > (ev.coverage.unclocked, ev.coverage.unconstrained):
+            ev.coverage = c
+    if ev.coverage.unclocked:
+        # Synthesis names nets as the RTL does; later steps put buffers in front.
+        text = _netlist(state, "*-yosys-synthesis/*.nl.v")
+        ev.clock_nets = reports.clock_nets(ev.coverage.unclocked_pins, text)
+        synth = _find_step(state.steps, "-yosys-synthesis")
+        root = _project_of(state.run_dir)
+        if synth is not None:
+            ev.latches = [ToolError(clip(m), where=shorten(w, root)) for m, w in
+                          reports.latches(read_tail(synth.path / "reports" / "latch.rpt"))]
+    for p in sorted(sta.path.glob("*/unpropagated.rpt"))[:1]:
+        # A virtual clock only times the ports, and has no tree to leave out.
+        virtual = reports.virtual_clocks(_read_head(p.with_name("clock.rpt"), MAX_REPORT))
+        ev.ideal_clocks = [clip(x, 80) for x in _read_head(p, 10_000).split()
+                           if x not in virtual][:5]
+    regs = metrics.get("design__instance__count__class:sequential_cell")
+    if is_number(regs) and regs > 0:
+        ends = [reports.endpoints(_read_head(p, MAX_REPORT))
+                for name in ("max.rpt", "min.rpt") for p in sorted(sta.path.glob(f"*/{name}"))[:1]]
+        # LibreLane lists the worst 1000 paths, so only a shorter list is complete.
+        ev.no_register_ends = len(ends) == 2 and all(
+            0 < total < 1000 and total == at_output for total, at_output in ends)
+    ev.untimed_macros = _untimed_macros(state, sorted(
+        p.parent.name for p in sta.path.glob("*/checks.rpt")), sta.path)
+
+
+def _plain_name(s: str) -> str:
+    return re.sub(r"[^\w.-]", "_", s)
+
+
+def _read_head(path: Path, limit: int = 400_000) -> str:
+    try:
+        with open(path, "rb") as f:
+            return f.read(limit).decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _untimed_macros(state: RunState, corners: list[str], sta: Path) -> dict[str, str]:
+    """Macros with signals that some corner had no timing model for: no lib, and no
+    netlist with parasitics instead. OpenSTA then knows nothing about paths through them.
+    Its log says so too, which also covers macros that are not under MACROS."""
+    if not corners:
+        return {}
+    text = None
+    out = {}
+    cells = str(state.resolved.get("STD_CELL_LIBRARY") or "")
+    for c in corners:
+        boxes = reports.black_boxes(_read_head(sta / c / "sta.log", 4_000_000))
+        for inst, module in list(boxes.items())[:50]:
+            if inst in out or cells and module.startswith(cells):
+                continue
+            if text is None:
+                text = _netlist(state, "final/nl/*.nl.v", "*-yosys-synthesis/*.nl.v")
+            if reports.instance_has_nets(inst, text):
+                out[inst] = module
+    macros = state.resolved.get("MACROS")
+    if out or not isinstance(macros, dict) or state.resolved.get("EXTRA_LIBS"):
+        return out
+    for name, macro in macros.items():
+        if not isinstance(macro, dict) or not isinstance(macro.get("instances"), dict):
+            continue
+
+        def covers(view: str, corner: str) -> bool:
+            files = macro.get(view)
+            if not isinstance(files, dict):
+                return bool(files)
+            return any(v and fnmatch.fnmatch(corner, str(k)) for k, v in files.items())
+
+        if all(covers("lib", c) or (macro.get("nl") and covers("spef", c)) for c in corners):
+            continue
+        if text is None:
+            text = _netlist(state, "final/nl/*.nl.v", "*-yosys-synthesis/*.nl.v")
+        for inst in macro["instances"]:
+            if reports.instance_has_nets(str(inst), text):
+                out[str(inst)] = str(name)
+    return out
+
+
 def collect(state: RunState) -> Evidence:
     """Gather the evidence for one run. Never raises on missing files."""
     ev = Evidence()
@@ -315,6 +516,10 @@ def collect(state: RunState) -> Evidence:
     _read_placement(ev, state.steps)
     if state.metrics().get("design__lvs_error__count"):
         ev.lvs = read_lvs(state.steps)
+    metrics = state.metrics()
+    _read_findings(ev, state, metrics)
+    if state.status != ABORTED:
+        _read_timing(ev, state, metrics)
 
     if state.aborted_step is None:
         ev.earlier = list(ev.error_log.alerts)

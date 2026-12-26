@@ -5,15 +5,17 @@
 ```
 run directory ─► runstate   passed, failed checks, aborted, or never started
                  gates      each LibreLane check: pass, fail, warn, waived, not reported
-                 evidence   error.log, the stopped step's own log, memory, utilization
+                 evidence   error.log, the stopped step's own log, memory, utilization, and
+                            through `reports` what the step before a checker wrote
                  targets    Tiny Tapeout, wafer.space or generic; what the author may change
                     │
+                 settings   what the author changed, and SDC files that differ
                  rules      which change may fix it, and how we know
                     │
                  diagnose   text, Markdown, JSON, GitHub annotation
 ```
 
-These six modules use only the standard library, because the CI action runs them on a bare
+These eight modules use only the standard library, because the CI action runs them on a bare
 Python. Everything else that needs to know whether a run is good (`classify`, the iterate
 loop, the report card, the regression guard, the MCP tools) asks them.
 
@@ -35,6 +37,29 @@ These facts are easy to get wrong, and earlier versions did:
   what it then skips counts as waived.
 - A resumed run (`--last-run --from`) keeps the directory of the step that failed before. Only
   the last attempt at a step counts.
+
+- A path that is not there has a slack of 1e39 or infinity, and `timing__setup__wns` is then 0.
+  Registers without a clock count nowhere: only `checks.rpt` of the signoff timing step has them.
+- LibreLane checks the config before it makes a run directory. After a rejected config the newest
+  run is an old one. File times do not show that, because a checkout renews them, so the values in
+  the config are compared with `resolved.json`.
+- Signoff timing uses `PNR_SDC_FILE` if `SIGNOFF_SDC_FILE` is not set.
+- A 0 in `GRT_LAYER_ADJUSTMENTS` means the value of `GRT_ADJUSTMENT`, not "no adjustment".
+
+### The author's own settings come first
+
+`settings.py` lists the settings that can cause a failure by themselves, with LibreLane's default
+and the direction that does harm. A rule asks `ctx.changed(topic)` and puts such a setting before
+any change to the design. Some limits keep this from becoming a guess:
+
+- Only a key that the config file names counts. PDKs and newer versions have other defaults.
+- A timing setting is blamed only if it explains at least half of the miss.
+- What a shuttle's own template sets is not the author's, and a small core inside a pad ring is
+  no mistake.
+
+A fix whose name starts with `check_setting_` switches `auto` off for all fixes of that run: the
+value may be deliberate, so the loop asks. `tests/test_settings.py` compares the table with a
+LibreLane checkout.
 
 ### Fixed-size dies
 
@@ -80,5 +105,7 @@ def _macro_too_big(ctx, err):
 ## Tests
 
 `pytest` needs no EDA tools. `tests/fixtures/runs/` holds trimmed captures of four real
-hardens, one per outcome. To check the gate table against a LibreLane checkout, set
+hardens, one per outcome. `tests/fixtures/reports/` holds pieces of
+reports from the fault-injection runs. To check the gate and settings tables against a LibreLane
+checkout, set
 `LIBRELANE_REPO` to it.
