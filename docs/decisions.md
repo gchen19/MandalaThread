@@ -546,7 +546,7 @@ contribution under the project's licence, and section 3 grants the patent licenc
 ---
 
 ## D-023 — Doubt the author's settings first, and call unchecked timing incomplete
-**Status:** Proposed (2026-12-25) · **Affects:** `settings.py`, `reports.py`, `gates.py`, `rules.py`,
+**Status:** Accepted (2026-12-25) · **Affects:** `settings.py`, `reports.py`, `gates.py`, `rules.py`,
 `diagnose.py`
 
 **Context.** We put known faults into working designs. When a setting caused the failure, the doctor
