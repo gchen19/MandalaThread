@@ -1,4 +1,4 @@
-"""Check a shuttle project before hardening it.
+"""Check a project before hardening it.
 
 Many failed Tiny Tapeout jobs never reach LibreLane: an empty title in
 ``info.yaml`` or a source file that is not there stops ``tt_tool.py`` first, and no
@@ -8,7 +8,10 @@ that fails).
 
 The rules are those of tt-support-tools ``project_info.py`` and ``project.py``
 (a329b99, 2026-12-10). For wafer.space, only what the project template itself shows
-is checked: the files its Makefile and config refer to.
+is checked: the files its Makefile and config refer to. For any other LibreLane project,
+the rules are those of LibreLane 3.0.4 ``config/config.py`` and ``variable.py``: it refuses
+a config, and makes no run directory, for a file that is not there, and in YAML also for a
+switch that is not true or false and for a key it does not know.
 
 Two promises:
 
@@ -22,14 +25,18 @@ Standard library only: this module is on the path of the CI doctor.
 
 from __future__ import annotations
 
+import difflib
 import json
+import os
 import re
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from os.path import exists, isdir, isfile  # unlike Path's, these never raise
 from pathlib import Path
 from typing import Any, Optional
 
 from .diagnose import _code, _md, _plain
+from .known_settings import KNOWN_IN, NAMES, SWITCHES
 from .targets import GENERIC, TARGETS, TINYTAPEOUT, WAFER_SPACE, Target
 from .targets import read_tile_table, tile_family
 
@@ -462,6 +469,8 @@ class Problem:
     line: Optional[int]
     message: str
     fix: str = ""
+    #: a warning that is the likely reason if LibreLane made no run at all
+    may_stop: bool = False
 
     @property
     def where(self) -> str:
@@ -470,17 +479,23 @@ class Problem:
 
 @dataclass
 class Preflight:
-    target: str  # targets.GENERIC: not a project this can check
+    target: str  # targets.*
+    config: str = ""  # the LibreLane config of a project that is for no shuttle
     problems: list[Problem] = field(default_factory=list)
     not_checked: list[str] = field(default_factory=list)
 
     @property
     def is_project(self) -> bool:
-        return self.target != GENERIC
+        return self.target != GENERIC or bool(self.config)
 
     @property
     def errors(self) -> list[Problem]:
         return [p for p in self.problems if p.level == ERROR]
+
+    @property
+    def stoppers(self) -> list[Problem]:
+        """What can have kept LibreLane from making a run, most certain first."""
+        return self.errors + [p for p in self.problems if p.may_stop and p.level != ERROR]
 
     @property
     def ok(self) -> bool:
@@ -493,7 +508,7 @@ class Preflight:
     @property
     def headline(self) -> str:
         if not self.is_project:
-            return "This is not a Tiny Tapeout or wafer.space project."
+            return "This is not a Tiny Tapeout, wafer.space or LibreLane project."
         if not self.errors:
             return f"The {self.title} preflight check found no errors."
         first = self.errors[0]
@@ -504,7 +519,7 @@ class Preflight:
     def to_dict(self) -> dict[str, Any]:
         return {"schema_version": SCHEMA_VERSION, "target": self.target, "ok": self.ok,
                 "headline": self.headline,
-                "problems": [{k: v for k, v in asdict(p).items() if v not in (None, "")}
+                "problems": [{k: v for k, v in asdict(p).items() if v not in (None, "", False)}
                              for p in self.problems],
                 "not_checked": self.not_checked}
 
@@ -553,10 +568,26 @@ class _Check:
                 continue
             rel = v[len("dir::"):]
             if not re.search(r"[*?\[]", rel) and not exists(self.root / base / rel):
+                start = f"to {base}/" if base else "to the config file"
                 self.add(ERROR, file, line_of(key),
                          f"{key} points to {rel}, which does not exist",
-                         f"The path is relative to {base}/. LibreLane stops when it "
+                         f"The path is relative {start}. LibreLane stops when it "
                          "reads the config.")
+
+    def json_error(self, rel: str, text: str, e: json.JSONDecodeError) -> None:
+        if text.startswith("\ufeff"):
+            self.add(ERROR, rel, 1, f"{rel} starts with an invisible byte order mark, which JSON "
+                     "does not allow", "Save it as UTF-8 without BOM.")
+            return
+        self.add(ERROR, rel, e.lineno, f"{rel} is not valid JSON: {e.msg}", _conflict(text) or
+                 "A missing comma, or a comma after the last entry, is the usual cause.")
+
+
+def _conflict(text: str) -> str:
+    m = re.search(r"^<{7} ", text, re.M)
+    return "" if m is None else (
+        f"Line {text.count(chr(10), 0, m.start()) + 1} has a git merge conflict marker. Keep one "
+        "side and delete the marker lines.")
 
 
 # ------------------------------------------------------------- Tiny Tapeout
@@ -892,7 +923,9 @@ def _check_tt_config(c: _Check, clock_hz: Optional[Node]) -> None:
         own = next((n for n in ("config.yaml", "config.json") if exists(c.root / n)), None)
         c.add(ERROR, rel, None, f"{rel} is missing",
               "Copy it from the Tiny Tapeout template for your shuttle."
-              + (f" The Tiny Tapeout action does not read {own}." if own else ""))
+              + (f" The Tiny Tapeout action does not read {own}." if own else "")
+              + (" src/config.tcl is of the old template and is not read any more. Move your own "
+                 "settings over." if exists(c.root / "src" / "config.tcl") else ""))
         return
     text = c.text(rel)
     if text is None:
@@ -900,8 +933,7 @@ def _check_tt_config(c: _Check, clock_hz: Optional[Node]) -> None:
     try:
         config = json.loads(text)
     except json.JSONDecodeError as e:
-        c.add(ERROR, rel, e.lineno, f"{rel} is not valid JSON: {e.msg}",
-              "A missing comma, or a comma after the last entry, is the usual cause.")
+        c.json_error(rel, text, e)
         return
     except (ValueError, RecursionError):
         c.skip(f"{rel}: it cannot be read")
@@ -927,6 +959,8 @@ def _check_tt_config(c: _Check, clock_hz: Optional[Node]) -> None:
               "FP_CORE_UTIL has no effect, because the tile size is fixed",
               "To get more room, set more tiles in info.yaml.")
     c.config_files(config, "src", rel, line_of)
+    _typing(c, rel, {k: (json.dumps(v), line_of(k) or 1) for k, v in config.items()
+                     if isinstance(v, str)}, strict=False)
     _check_clock(c, config, rel, line_of("CLOCK_PERIOD"), clock_hz)
 
 
@@ -985,7 +1019,7 @@ def _wafer_space(c: _Check) -> None:
     try:
         node = read_yaml(text_or_none)
     except YamlError as e:
-        c.add(ERROR, rel, e.line, f"{rel} is not valid YAML: {e.message}")
+        c.add(ERROR, rel, e.line, f"{rel} is not valid YAML: {e.message}", _conflict(text_or_none))
         return
     except YamlUnsure as e:
         c.skip(f"{rel}: line {e.line} uses YAML that this check does not read")
@@ -1017,6 +1051,154 @@ def _wafer_space(c: _Check) -> None:
               "FP_CORE_UTIL has no effect, because the slot size is fixed")
 
 
+# ------------------------------------------------- any other LibreLane project
+
+CONFIG_NAMES = ("config.yaml", "config.yml", "config.json")
+
+
+def find_config(root: Path) -> str:
+    """The one LibreLane config of a project; empty if there is none, or a choice."""
+    found = []
+    for name in CONFIG_NAMES:
+        try:
+            if isfile(root / name) and re.search(
+                    r"^\s*DESIGN_NAME\s*:|\"DESIGN_NAME\"\s*:", (root / name).read_text(
+                        encoding="utf-8", errors="replace")[:1_000_000], re.M):
+                found.append(name)
+        except OSError:
+            continue
+    return found[0] if len(found) == 1 else ""
+
+
+def _librelane(c: _Check) -> None:
+    rel = c.out.config
+    c.skip("whether the RTL compiles, and files named under MACROS or by a pattern")
+    text = c.text(rel)
+    if text is None:
+        return
+    if len(text) > 1_000_000:
+        c.skip(f"{rel}: too large")
+        return
+    config: dict[str, Node] = {}
+    # A YAML config is typed strictly, a JSON config only if it says "meta": {"version": 2}.
+    if rel.endswith(".json"):
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as e:
+            c.json_error(rel, text, e)
+            return
+        except (ValueError, RecursionError):
+            c.skip(f"{rel}: it cannot be read")
+            return
+        if not isinstance(data, dict):
+            c.add(ERROR, rel, None, f"{rel} must contain a JSON object")
+            return
+        lines = {}
+        for i, ln in enumerate(text.splitlines(), 1):
+            m = re.match(r'\s*"([^"]+)"\s*:', ln)
+            if m:
+                lines[m[1]] = i
+        config = {k: Node([Node(x, lines.get(k, 1)) for x in v] if isinstance(v, list) else v,
+                          lines.get(k, 1)) for k, v in data.items()}
+        meta = data.get("meta")
+        strict = isinstance(meta, dict) and meta.get("version") == 2
+        written = {k: (json.dumps(v), lines.get(k, 1)) for k, v in data.items()}
+    else:
+        try:
+            node = read_yaml(text)
+            if isinstance(node.value, dict):
+                config = node.value
+        except YamlError as e:
+            c.add(ERROR, rel, e.line, f"{rel} is not valid YAML: {e.message}", _conflict(text))
+            return
+        except YamlUnsure as e:
+            c.skip(f"{rel}: the files it names, because line {e.line} uses YAML that this check "
+                   "does not read")
+        meta_lines: list[str] = []
+        for ln in text.splitlines():
+            if ln.startswith("meta:") or meta_lines and ln[:1] in (" ", "\t"):
+                meta_lines.append(ln[:200])
+            elif meta_lines:
+                break
+        strict = not re.search(r"\bversion: *1\b", " ".join(meta_lines[:200]))
+        # Read as written: YAML 1.1, which info.yaml uses, takes "yes" for true.
+        line_of_key = re.compile(r"([A-Za-z]\w*)[ \t]*:(?=[ \t]|$)[ \t]*(\"[^\"]*\"|'[^']*'|[^#]*)")
+        written = {m[1]: (m[2].strip(), i) for i, m in enumerate(
+            (line_of_key.match(ln) for ln in text.split("\n")), 1) if m}
+    _typing(c, rel, written, strict)
+    files = config.get("VERILOG_FILES")
+    for f in (files.value if files is not None and isinstance(files.value, list) else
+              [files] if files is not None else []):
+        v = f.value
+        if isinstance(v, str) and v.startswith("dir::") and not re.search(r"[*?\[$]", v) \
+                and not exists(c.root / v[5:]):
+            if len(c.out.errors) >= 20:
+                c.skip("more files that VERILOG_FILES lists")
+                break
+            c.add(ERROR, rel, f.line, f"VERILOG_FILES lists {v[5:]}, which does not exist",
+                  _other_case(c.root, c.root / v[5:]) or "The path is relative to the config file.")
+    c.config_files({k: n.value for k, n in config.items()}, "", rel, lambda key: config[key].line)
+
+
+#: refused for a switch: always, and only with strict typing
+_NO_SWITCH = re.compile(r"(?i)(['\"]?)(?:yes|no|on|off|y|n)\1")
+_LOOSE_SWITCH = re.compile(r"(?i)(['\"]?)[01]\1|(['\"])(?:true|false)\2")
+
+
+def _typing(c: _Check, rel: str, written: dict[str, tuple[str, int]], strict: bool) -> None:
+    unknown = 0
+    for key, (value, line) in written.items():
+        if key in SWITCHES and (_NO_SWITCH.fullmatch(value)
+                                or strict and _LOOSE_SWITCH.fullmatch(value)):
+            on = value.strip("'\"").lower() in ("yes", "on", "y", "1", "true")
+            c.add(ERROR, rel, line, f"{key} must be true or false, not {value}",
+                  f"Write {key}: {'true' if on else 'false'}." if not rel.endswith(".json") else
+                  f"Write {'true' if on else 'false'}, without quotes.")
+        elif strict and key not in NAMES and key != "meta" and "_OPT" not in key \
+                and re.fullmatch(r"[A-Za-z]\w{0,99}", key) and unknown < 20:
+            unknown += 1
+            near = difflib.get_close_matches(key, sorted(NAMES), 1, 0.85)
+            c.out.problems.append(Problem(
+                WARNING, rel, line, f"{key} is not a setting of LibreLane {KNOWN_IN}",
+                (f"Did you mean {near[0]}? " if near else "")
+                + "LibreLane refuses a config with a key it does not know, unless a plugin or "
+                "another version defines it.", may_stop=True))
+
+
+def _other_case(root: Path, path: Path) -> str:
+    try:
+        if not path.parent.resolve().is_relative_to(root.resolve()):
+            return ""
+        names = sorted(p.name for p in path.parent.iterdir())[:5000]
+    except (OSError, RuntimeError):
+        return ""
+    same = [n for n in names if n.lower() == path.name.lower()]
+    return f"The file is called {same[0]}. Upper and lower case count." if same else ""
+
+
+def _library(c: _Check, pdk: Optional[str], env: Mapping[str, str]) -> None:
+    """LibreLane takes STD_CELL_LIBRARY from the environment if the config has none."""
+    library = env.get("STD_CELL_LIBRARY", "")
+    file = {TINYTAPEOUT: "src/config.json", WAFER_SPACE: "librelane/config.yaml"}.get(
+        c.out.target, c.out.config)
+    try:
+        text = (c.root / file).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    if not library or re.search(r"^\s*\"?STD_CELL_LIBRARY\"?\s*:", text, re.M):
+        return
+    m = re.search(r"^\s*\"?PDK\"?\s*:\s*[\"']?([\w-]+)", text, re.M)
+    pdk = m[1] if m else pdk or env.get("PDK")
+    ours = next((f for start, f in (("sky130_", "sky130"), ("gf180mcu_", "gf180mcu"),
+                                    ("sg13g2_", "ihp-sg13g2"), ("sg13cmos5l_", "ihp-sg13cmos5l"))
+                 if library.startswith(start)), None)
+    if ours and tile_family(pdk) and tile_family(pdk) != ours:
+        c.out.problems.append(Problem(
+            WARNING, "environment", None,
+            f"STD_CELL_LIBRARY is set to {library[:80]}, but the PDK is {pdk}",
+            "LibreLane uses this variable. Run: unset STD_CELL_LIBRARY", may_stop=True))
+
+
 # -------------------------------------------------------------- entry points
 
 def detect_project(root: Path) -> str:
@@ -1036,8 +1218,8 @@ def detect_project(root: Path) -> str:
     return GENERIC
 
 
-def preflight(repo_root: str | Path, target: str = "auto",
-              pdk: Optional[str] = None) -> Preflight:
+def preflight(repo_root: str | Path, target: str = "auto", pdk: Optional[str] = None,
+              env: Optional[Mapping[str, str]] = None) -> Preflight:
     """Check a project tree. Reads files only; never raises on a broken project."""
     root = Path(repo_root)
     if target in ("", "auto"):
@@ -1051,6 +1233,12 @@ def preflight(repo_root: str | Path, target: str = "auto",
         _tinytapeout(c, _pdk_name(pdk) if pdk else guess_pdk(root))
     elif target == WAFER_SPACE:
         _wafer_space(c)
+    elif isdir(root):
+        c.out.config = find_config(root)
+        if c.out.config:
+            _librelane(c)
+    if c.out.is_project:
+        _library(c, pdk, os.environ if env is None else env)
     order = {ERROR: 0, WARNING: 1, NOTE: 2}
     c.out.problems.sort(key=lambda p: order[p.level])  # stable: file order within a level
     return c.out
@@ -1106,9 +1294,10 @@ def cmd_preflight(args: Any) -> int:
 
 def register_cli(subparsers: Any) -> None:
     sp = subparsers.add_parser(
-        "preflight", help="check a Tiny Tapeout or wafer.space project before hardening")
+        "preflight", help="check a project before hardening it")
     sp.add_argument("repo", nargs="?", default=".", help="the project directory (default: .)")
-    sp.add_argument("--target", choices=["auto", TINYTAPEOUT, WAFER_SPACE], default="auto")
+    sp.add_argument("--target", choices=["auto", TINYTAPEOUT, WAFER_SPACE, GENERIC],
+                    default="auto")
     sp.add_argument("--pdk", help="PDK, for the list of tile sizes (default: read it from "
                                   "the project's workflow)")
     sp.add_argument("--format", choices=["text", "json", "markdown"], default="text")

@@ -189,7 +189,7 @@ def examine(repo: Path, wanted: str, target: str, want_preflight: bool,
         confine_reads([root, repo / wanted])
     d = dg.diagnose(run, target=target, repo_root=root) if run is not None else None
     pre = None
-    if want_preflight and target != "generic":
+    if want_preflight:
         pdk = (d.pdk if d else None) or os.environ.get("PDK") or None
         pre = pf.preflight(root, target=target, pdk=str(pdk) if pdk else None)
         real_run = d is not None and d.status != rs.NOT_STARTED
@@ -241,6 +241,10 @@ def examine(repo: Path, wanted: str, target: str, want_preflight: bool,
                 "LibreLane probably made no new run: the newest one had another config "
                 f"({dg._some(d.config_changes)})." if old_run else d.headline if d else
                 f"{no_run} The job probably failed before LibreLane started.")
+            likely = pre.stoppers if pre and d is None else []
+            if likely:
+                r.headline = f"{no_run} A possible reason: {likely[0].message} ({likely[0].where})."
+                r.first_fix = likely[0].fix
             body = [r.headline]
             if old_run:
                 body.append(f"That run did not fail. It says: {d.headline}")

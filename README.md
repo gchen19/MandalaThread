@@ -63,7 +63,7 @@ Leave out `[mcp]` if you do not need the MCP server. Python 3.10 or newer, Linux
 | Command | What it does |
 |---|---|
 | `diagnose <dir>` | Why a run failed and what can fix it. Exit code 0 fine, 1 failed, 2 no run found. |
-| `preflight <repo>` | Checks a Tiny Tapeout project before you spend time hardening it. |
+| `preflight <repo>` | Checks the project files of a Tiny Tapeout, wafer.space or plain LibreLane project before you spend time hardening it. |
 | `inspect <dir>` | Blocks and how they connect, clocks and resets, as text, HTML, SVG, Mermaid or DOT. |
 | `path <run>` | The worst failing timing path, drawn through the blocks it crosses. |
 | `handoff <run>` | A script that opens the run in OpenROAD, for OpenROAD-MCP or by hand. |

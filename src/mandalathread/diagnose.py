@@ -84,6 +84,8 @@ class Diagnosis:
     newer_files: list[str] = field(default_factory=list)
     #: settings in the config file that this run certainly did not have
     config_changes: list[str] = field(default_factory=list)
+    #: without a run: what the project files say (a preflight.Preflight)
+    project: Optional[Any] = None
 
     @property
     def failed(self) -> bool:
@@ -115,6 +117,7 @@ class Diagnosis:
             "advice": self.advice, "settings": self.settings,
             "run_time": self.run_time, "newer_files": self.newer_files,
             "config_changes": self.config_changes,
+            "preflight": self.project.to_dict() if self.project else None,
         }
         return {k: v for k, v in d.items() if v not in (None, [], {})}
 
@@ -287,17 +290,49 @@ def _plain_check_name(check: str) -> str:
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).lower()
 
 
+def _no_run(path: Path, target: str, root: Optional[Path]) -> Diagnosis:
+    """LibreLane makes the run directory only after it has accepted the config, so a
+    project without one often has the reason in its own files."""
+    from . import preflight as pf  # which imports this module
+
+    d = Diagnosis(str(path), rs.NOT_A_RUN, gt.INCOMPLETE,
+                  f"{path} is not a LibreLane run directory.",
+                  advice=["Point at runs/<tag>, the directory that holds resolved.json and the "
+                          "numbered step directories."])
+    if root is None:
+        inside = next((p for p in (path, *path.parents[:2]) if p.name == "runs"), None)
+        root = inside.parent if inside is not None else path
+        root = root.parent if root.name == "librelane" else root
+    if target in ("", "auto") and pf.find_config(root) \
+            and not (root / "src" / "config.json").exists() \
+            and pf.detect_project(root) == tg.TINYTAPEOUT:
+        target = tg.GENERIC  # it has an info.yaml, but its config is one for LibreLane itself
+    pre = pf.preflight(root, target)
+    if not pre.is_project:
+        return d
+    d.project, d.target = pre, pre.target
+    found = pre.stoppers
+    if found:
+        sure = found[0].level == pf.ERROR
+        d.headline = ("There is no LibreLane run here. "
+                      + ("An error in the project files stops a run before it starts: "
+                         if sure else "A possible reason: ")
+                      + f"{found[0].message} ({found[0].where}).")
+        d.advice = []
+    else:
+        d.headline = "There is no LibreLane run here."
+        d.advice = ["If LibreLane was started, it stopped before it made a run directory. The "
+                    "reason is in the last lines that it printed."]
+    return d
+
+
 def diagnose(run_dir: str | Path, target: str = "auto",
              repo_root: Optional[str | Path] = None) -> Diagnosis:
     """Explain one run directory. Never raises on partial or damaged input."""
     run_dir = Path(run_dir)
     state = rs.inspect_run(run_dir)
     if state.status == rs.NOT_A_RUN:
-        return Diagnosis(
-            str(run_dir), state.status, gt.INCOMPLETE,
-            f"{run_dir} is not a LibreLane run directory.",
-            advice=["Point at runs/<tag>, the directory that holds resolved.json and the "
-                    "numbered step directories."])
+        return _no_run(run_dir, target, Path(repo_root) if repo_root else None)
 
     tgt = tg.detect(run_dir, state.resolved, target,
                     Path(repo_root) if repo_root else None)
@@ -540,6 +575,10 @@ def to_text(d: Diagnosis) -> str:
         out += ["", "Also:"] + [f"  {_plain(w)}" for w in d.warnings]
     if d.failed and not d.fixes and d.is_run and d.status != rs.NOT_STARTED:
         out += ["", "No known fix matches this failure."]
+    if d.project:
+        from .preflight import to_text as project_text
+
+        out += ["", project_text(d.project).rstrip("\n")]
     if d.log_path:
         out += ["", _plain(f"Full log: {Path(d.run_dir) / d.log_path}")]
     elif d.run_time:
@@ -624,6 +663,10 @@ def to_markdown(d: Diagnosis, title: str = "LibreLane doctor") -> str:
         meta.append(_md(d.pdk))
     if d.librelane_version:
         meta.append(f"LibreLane {_md(d.librelane_version)}")
+    if d.project:
+        from .preflight import to_markdown as project_markdown
+
+        out += ["", project_markdown(d.project, heading=False).rstrip("\n")]
     if meta:
         out += ["", "<sub>" + " · ".join(meta) + "</sub>"]
     return "\n".join(out) + "\n"

@@ -30,6 +30,13 @@ We put one known fault at a time into working designs, hardened them, and compar
   defines (it also says if the YAML config sets `VERILOG_FILES` twice).
 - Fixes for `PDN-0185`, `PDN-0233` between two straps, `RSZ-0060`, and unconnected macro pins.
 
+- **`diagnose` on a project without a run checks the project files.** LibreLane makes no run directory
+  when it refuses a config, so there was nothing to explain. Now the error in the files is named, or a
+  possible reason.
+- **`preflight` checks plain LibreLane projects**: files that do not exist, a switch that is not true or
+  false (`yes`, `1`), names that are not LibreLane settings, merge conflict markers, a byte order mark, and
+  a `STD_CELL_LIBRARY` in the environment that belongs to another PDK. The CI doctor uses it too.
+
 ### Changed
 - Advice on `CLOCK_PERIOD` allows for input and output delays that grow with the period. Where a
   slower clock cannot help or makes it worse, it says so instead. If an SDC file sets the period, the
