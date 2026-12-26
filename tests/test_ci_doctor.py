@@ -499,3 +499,14 @@ def test_cap_markdown_closes_what_it_cuts():
     assert len(out) < 700 and "\n````\n" in out[-120:] and "</details>" in out
     assert cap_markdown("short") == "short"
     assert len(cap_markdown("é" * 10_000, 501).encode()) < 700
+
+
+@pytest.mark.parametrize("line, says, fix", [
+    ("RUN_CTS: yes", "RUN_CTS must be true or false, not yes", "Write RUN_CTS: true."),
+    ("SYNTH_STRATERGY: 1", "A possible reason: SYNTH_STRATERGY", "Did you mean SYNTH_STRATEGY?")])
+def test_no_run_of_a_plain_librelane_project(ws, act, line, says, fix):
+    (ws / "a.v").write_text("module a; endmodule\n")
+    (ws / "config.yaml").write_text(f"DESIGN_NAME: a\nVERILOG_FILES: [dir::a.v]\n{line}\n")
+    r = act()
+    assert says in r.outputs["headline"] and fix in r.outputs["first-fix"]
+    assert fix.split()[-1].rstrip("?") in r.summary

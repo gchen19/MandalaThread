@@ -90,7 +90,7 @@ def _macro_too_big(ctx, err):
 
 | Module | Role |
 |---|---|
-| `preflight` | Checks a Tiny Tapeout project before hardening |
+| `preflight` | Checks the project files before hardening |
 | `netlist*` | Yosys JSON or a gate-level netlist to a model of blocks, clocks and resets |
 | `views*`, `render*` | That model and the timing path as text, HTML, SVG, Mermaid, DOT |
 | `handoff` | Load script and call list for OpenROAD-MCP |
