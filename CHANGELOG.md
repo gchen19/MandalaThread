@@ -5,6 +5,8 @@ All notable changes to MandalaThread are documented here. The format is based on
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches
 `1.0.0` (pre-1.0, minor/patch semantics are best-effort).
 
+## Unreleased
+
 ## 0.4.0 — 2026-12-26
 
 We put one known fault at a time into working designs, hardened them, and compared what
