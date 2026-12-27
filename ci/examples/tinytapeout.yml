@@ -3,7 +3,7 @@
 # Two changes to the gds job of the template: the id on "Build GDS", and the step after
 # it. The precheck, gl_test and viewer jobs stay as they are.
 #
-# The action is pinned to the commit that was tested for 0.3.0. To update it, use the full
+# The action is pinned to the commit that was tested for 0.4.0. To update it, use the full
 # 40-character commit of a newer release.
 name: gds
 
@@ -31,6 +31,6 @@ jobs:
       - name: LibreLane doctor
         if: failure() && steps.gds.outcome == 'failure'
         continue-on-error: true
-        uses: gchen19/MandalaThread@abc0ed7258761ce750c2fff60b60b99525918833  # 0.3.0
+        uses: gchen19/MandalaThread@92bbf596db71f79e32a955d0f3a5f949ef36223f  # 0.4.0
         with:
           target: tinytapeout

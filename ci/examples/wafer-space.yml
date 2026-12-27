@@ -6,7 +6,7 @@
 #
 # Not yet tried on a real wafer.space run: the step was written from the template's source.
 #
-# The action is pinned to the commit that was tested for 0.3.0. To update it, use the full
+# The action is pinned to the commit that was tested for 0.4.0. To update it, use the full
 # 40-character commit of a newer release.
 jobs:
   chip:
@@ -24,7 +24,7 @@ jobs:
       - name: LibreLane doctor
         if: failure() && steps.implement.outcome == 'failure'
         continue-on-error: true
-        uses: gchen19/MandalaThread@abc0ed7258761ce750c2fff60b60b99525918833  # 0.3.0
+        uses: gchen19/MandalaThread@92bbf596db71f79e32a955d0f3a5f949ef36223f  # 0.4.0
         with:
           target: wafer-space
 
