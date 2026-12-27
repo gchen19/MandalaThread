@@ -43,6 +43,7 @@ SPREAD = "spread"  # how wide global placement takes the cells to be
 REPAIR = "repair"  # what timing repair after CTS adds
 ROUTED_REPAIR = "routed repair"  # the same after global routing
 POWER = "power"
+DIODES = "diodes"  # antenna diodes put in before routing
 SETUP = "setup"
 HOLD = "hold"
 SLEW = "slew"  # slew, capacitance and fanout
@@ -101,6 +102,9 @@ SETTINGS: tuple[Setting, ...] = (
             "The repair step then adds more buffers."),
     Setting("DESIGN_REPAIR_MAX_CAP_PCT", 20, HIGHER, (PLACE,),
             "The repair step then adds more buffers."),
+    Setting("HEURISTIC_ANTENNA_THRESHOLD", _pdk(90, 130, 90), LOWER, (DIODES,),
+            "Every net that is longer than this, in µm, gets antenna diodes, and they take room.",
+            True),
     # routing
     Setting("GRT_ADJUSTMENT", 0.3, HIGHER, (ROUTE,),
             "It is the share of the routing tracks that the router may not use."),
@@ -317,7 +321,7 @@ def config_drift(path: Optional[Path], resolved: dict[str, Any]) -> list[str]:
                 out.append(key)
             continue
         now, then = data[key] if is_json else current_value(path, key), resolved[name]
-        if not _plain_value(now) or not _plain_value(then) or isinstance(now, list) \
+        if not plain_value(now) or not plain_value(then) or isinstance(now, list) \
                 is not isinstance(then, list):
             continue
         if not same_value(now, then):
@@ -325,7 +329,7 @@ def config_drift(path: Optional[Path], resolved: dict[str, Any]) -> list[str]:
     return out
 
 
-def _plain_value(v: Any) -> bool:
+def plain_value(v: Any) -> bool:
     """A number, a switch, a name or a list of numbers. Not a path or an expression, which
     a run records in another form."""
     if isinstance(v, list):
@@ -397,6 +401,8 @@ def _acts(s: Setting, value: Any, usual: Any, resolved: dict[str, Any]) -> bool:
             for v, u in zip(value, usual))
     if s.key == "GRT_ADJUSTMENT" and isinstance(layers, (list, tuple)) and layers:
         return any(v == 0 for v in layers)
+    if DIODES in s.topics:
+        return bool(resolved.get("RUN_HEURISTIC_DIODE_INSERTION"))
     if CORE in s.topics:
         return not _pad_ring(resolved)
     if s.key in ("RT_MAX_LAYER", "PDN_MULTILAYER") and resolved.get("PDN_MULTILAYER") is False:

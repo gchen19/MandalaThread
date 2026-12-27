@@ -524,13 +524,76 @@ def _repair_topics(step: str) -> tuple[str, ...]:
 def _detailed_placement(ctx: Context, err: ToolError) -> list[Fix]:
     step = ctx.step_id or ""
     # Timing repair adds buffers, so what asks for them counts too.
-    out = _questions(ctx, st.PLACE, *_repair_topics(step))
+    out = _questions(ctx, st.PLACE, *_repair_topics(step),
+                     *((st.DIODES,) if step == "Odb.HeuristicDiodeInsertion" else ()))
     util = ctx.util_pct
     if out and (util is None or util < tg.COMFORTABLE_UTIL_PCT):
         return out + _small_core(ctx)[1]
     if "PostGRT" not in step:
         out += _density_fix(ctx, "Cells inserted after placement found no legal spot.")
     return out + _need_area_fixes(ctx)
+
+
+#: the routing layers of each PDK family, lowest to highest
+_LAYERS = {"sky130": "met1 to met5", "gf180mcu": "Metal1 to Metal5",
+           "ihp-sg13g2": "Metal1 to Metal5, TopMetal1 and TopMetal2",
+           "ihp-sg13cmos5l": "Metal1 to Metal4 and TopMetal1"}
+
+
+@for_code("GRT-0005")
+def _no_such_layer(ctx: Context, err: ToolError) -> list[Fix]:
+    m = re.match(r"Layer (\S+) not found", err.message)
+    keys = [k for k, v in ctx.resolved.items() if m and v == m[1] and "LAYER" in k]
+    if not keys:
+        return []
+    pdk = ctx.cfg("PDK", "this PDK")
+    layers = _LAYERS.get(tg.tile_family(pdk) or "")
+    return [Fix("layer_of_another_pdk", f"Set {' and '.join(keys[:3])} to a layer of {pdk}, or "
+                f"remove {'them' if keys[1:] else 'it'}.",
+                f"{pdk} has no layer {m[1]}." + (f" Its layers are {layers}." if layers else "")
+                + " Without the setting, the PDK's own value is used.", INSPECT,
+                evidence=MEASURED, validated_pdks=("ihp-sg13g2",))]
+
+
+@for_code("GRT-0028")
+def _pins_outside(ctx: Context, err: ToolError) -> list[Fix]:
+    outside = ctx.evidence.pins_outside
+    if not outside:
+        return []
+    inst = max(outside, key=lambda k: outside[k])
+    macros = ctx.cfg("MACROS")
+    at = next((i[inst].get("location") for m in (macros.values() if isinstance(macros, dict) else ())
+               if isinstance(m, dict) and isinstance(i := m.get("instances"), dict)
+               and isinstance(i.get(inst), dict)), None)
+    die = ctx.cfg("DIE_AREA")
+    return [Fix("macro_outside_die", f"Move {inst} so that all of it lies inside the die.",
+                f"{outside[inst]} pin{'s' if outside[inst] > 1 else ''} of {inst} "
+                f"{'lie' if outside[inst] > 1 else 'lies'} outside."
+                + (f" Its location under MACROS is {st.show(at)}, which is the lower left corner of "
+                   "the macro." if at else "")
+                + (f" DIE_AREA is {st.show(die)}." if die else ""), INSPECT)]
+
+
+@for_code("RSZ-0090")
+def _slope_too_strict(ctx: Context, err: ToolError) -> list[Fix]:
+    m = re.search(r"SDC is ([\d.]+) ?ns\. Best achievable transition time is ([\d.]+) ?ns", err.message)
+    ours = ctx.num("MAX_TRANSITION_CONSTRAINT", 0)
+    why = (f"Something asks for signals that rise or fall within {m[1]} ns, and the fastest buffer "
+           f"needs {m[2]} ns. " if m else "")
+    if m and 0 < ours <= 1.5 * float(m[1]):
+        return [Fix("raise_max_transition", "Raise MAX_TRANSITION_CONSTRAINT, or remove it.", why.strip(),
+                    INSPECT)]
+    macros = ctx.cfg("MACROS")
+    names = ", ".join(list(macros)[:3]) if isinstance(macros, dict) and macros else ""
+    if not names:
+        return [Fix("max_transition_source", "Look for set_max_transition in your SDC file.", why.strip(),
+                    INSPECT)]
+    return [Fix("macro_lib_max_transition", f"Look for max_transition in the lib file of {names}.",
+                why + f"MAX_TRANSITION_CONSTRAINT is {ours:g} ns, so the limit is not from there. A copy "
+                "of the lib file with a limit that a buffer can meet, named under MACROS, got our "
+                "SRAM design past this step.", INSPECT, evidence=MEASURED, validated_pdks=("sky130",),
+                caution="Take the new limit from the macro's data sheet. A number that only silences "
+                "the error hides a slow signal.")]
 
 
 @for_code("GPL-0305")
@@ -913,6 +976,20 @@ def _hold(ctx: Context, gate: GateResult) -> list[Fix]:
     lowered = margin < HOLD_MARGIN_NS
     ours = _timing_settings(ctx, st.HOLD, slack)
     out: list[Fix] = []
+    if ctx.evidence.clock_gate:
+        gate_cell, start = ctx.evidence.clock_gate
+        return ours + [Fix(
+            "clock_gate_in_logic", f"Look at what gates the clock at {gate_cell}.",
+            f"The worst hold path goes from {start} to a clock gate made of ordinary logic, and the "
+            f"enable can change while the clock is high ({-slack:.2f} ns too early). That cuts the "
+            "clock short. Use the data enable of the registers instead, or a clock gating cell of "
+            "the library. More hold buffers do not help.", RTL)]
+    if -slack > 1 and not ours:
+        return [Fix("hold_miss_from_clock", "Look at the clocks of the worst hold path in min.rpt of "
+                    "the signoff timing step.",
+                    f"Hold misses by {-slack:.2f} ns, and short wires do not cost that much. Look for a "
+                    "multicycle path without its -hold line, a large clock uncertainty, a second "
+                    "clock, or logic in the clock path.", INSPECT)]
     if new <= 1.0 and ctx.cfg("RUN_POST_CTS_RESIZER_TIMING", True):
         out.append(Fix(
             "raise_hold_margin",
@@ -922,7 +999,8 @@ def _hold(ctx: Context, gate: GateResult) -> list[Fix]:
             CONFIG, {"PL_RESIZER_HOLD_SLACK_MARGIN": new}, DOCUMENTED,
             LL + "steps/openroad.py", auto=not lowered,
             caution="Each hold buffer takes area; a nearly full design may stop fitting."))
-    if not ctx.cfg("RUN_POST_GRT_RESIZER_TIMING"):
+    # It works towards the same constraints, so it cannot make up for one that is in doubt.
+    if not ctx.cfg("RUN_POST_GRT_RESIZER_TIMING") and not ours:
         out.insert(0 if lowered else len(out), Fix(
             "hold_repair_after_routing", "Set RUN_POST_GRT_RESIZER_TIMING to true.",
             f"Hold misses by {-slack:.3f} ns. This repairs hold again with routing-aware "
@@ -938,7 +1016,7 @@ def _hold(ctx: Context, gate: GateResult) -> list[Fix]:
 def _bad_wildcard(ctx: Context, gate: GateResult) -> list[Fix]:
     if gate.corners or "matches no corner" not in gate.note:
         return []
-    return [Fix("fix_corner_wildcard", f"Correct {gate.control} so it names a real "
+    return [Fix("fix_corner_wildcard", f"Correct {gate.note.split()[0]} so it names a real "
                 "corner.", "LibreLane stops when a corner pattern matches nothing, "
                 "because the check would cover nothing. Corners in this run: "
                 + (", ".join(sorted(by_corner(ctx.metrics, gate.metric))) or "none") + ".",
@@ -1286,6 +1364,96 @@ def _elaboration(ctx: Context) -> list[Fix]:
     return [Fix("fix_rtl_error", "Fix the RTL error shown above.",
                 "The tool could not read the design. Layout never started, so no config "
                 "change will help.", RTL, evidence=OBSERVED)]
+
+
+@for_step
+def _constraints_file(ctx: Context) -> list[Fix]:
+    e = next((e for e in ctx.evidence.errors if e.where and ".sdc:" in e.where), None)
+    if e is None or not (ctx.step_id or "").startswith("OpenROAD."):
+        return []
+    file, _, line = e.where.rpartition(":")
+    empty = "empty ports/pins/nets" in e.message
+    return [Fix("fix_sdc_line", f"Correct line {line} of {file}.", f"The timing tool says: {e.message}."
+                + (" Synthesis renames registers and most nets, so the name in the RTL is not in the "
+                   "netlist. Ports keep their names." if empty else ""), INSPECT)]
+
+
+@for_step
+def _no_threads(ctx: Context) -> list[Fix]:
+    if not any("unable to allocate necessary resources for OMP" in e.message
+               for e in ctx.evidence.errors):
+        return []
+    return [Fix("machine_limit", "Give the job more memory or threads, or lower DRT_THREADS.",
+                "The tool could not start its threads. That is a limit of the machine, the container "
+                "or the shell (ulimit), and not of the design.", INSPECT)]
+
+
+@for_step
+def _no_macro_instance(ctx: Context) -> list[Fix]:
+    name = next((m[1] for e in ctx.evidence.errors
+                 if (m := re.match(r"No macro instance (\S+) found", e.message))), None)
+    if name is None:
+        return []
+    macros = ctx.cfg("MACROS")
+    macro = next((k for k, m in macros.items() if isinstance(m, dict)
+                  and isinstance(m.get("instances"), dict) and name in m["instances"]), None) \
+        if isinstance(macros, dict) else None
+    real = [x for x in ctx.evidence.macro_instances.get(str(macro), []) if x != name]
+    if real:
+        return [Fix("macro_instance_name", f"Write {real[0]} instead of {name} under MACROS.",
+                    f"The netlist has no instance {name}. Its instances of {macro} are called "
+                    f"{', '.join(real)}.", INSPECT)]
+    return [Fix("macro_instance_missing", f"Check the instance name {name} under MACROS.",
+                "The netlist has no instance of that name. It has to be the full name in the RTL, with "
+                "the instances around it, and synthesis must not have removed it.", INSPECT)]
+
+
+def _lines(path: Optional[Path]) -> list[str]:
+    try:
+        return [x.strip() for x in read_source(path).splitlines()] if path else []
+    except (OSError, UnicodeDecodeError):
+        return []
+
+
+@for_step
+def _too_many_pins(ctx: Context) -> list[Fix]:
+    m = next((m for e in ctx.evidence.errors if (m := re.match(
+        r"The (\S+) side of the floorplan doesn't have enough slots.*?(\d+) pins/(\d+) slots",
+        e.message))), None)
+    if m is None:
+        return []
+    path = st.find_file(ctx.cfg("IO_PIN_ORDER_CFG"), ctx.target.repo_root)
+    apart = next((x for x in _lines(path) if re.match(r"@\s*min_distance\s*=", x)), None)
+    if apart:
+        return [Fix("pin_distance", f"Remove {apart} from {path.name}, or make it smaller.",
+                    f"It sets how far apart the pins are at least, in µm. That leaves side {m[1]} room for "
+                    f"{m[3]} pins, and the file puts {m[2]} there.", INSPECT, evidence=DOCUMENTED,
+                    source=LL + "scripts/odbpy/io_place.py")]
+    return [Fix("move_pins", f"Move at least {int(m[2]) - int(m[3])} pins from side {m[1]} to another "
+                f"side in {path.name if path else 'the pin order file'}, or make that side longer.",
+                f"Side {m[1]} has room for {m[3]} pins and the file puts {m[2]} there.", INSPECT)]
+
+
+@for_step
+def _pin_order(ctx: Context) -> list[Fix]:
+    missing = [m[1] for e in ctx.evidence.errors
+               if (m := re.match(r"(\S+) not found in config but found in design", e.message))]
+    if not missing:
+        return []
+    path = st.find_file(ctx.cfg("IO_PIN_ORDER_CFG"), ctx.target.repo_root)
+    name = path.name if path else "the pin order file"
+    lines = set(_lines(path))
+    pin = next((p for p in missing if "[" in p and p in lines), None)
+    if pin:
+        right = pin.replace("[", "\\[").replace("]", "\\]")
+        return [Fix("escape_pin_brackets", f"Write {right} instead of {pin} in {name}, and so on for "
+                    "every bus.", "Each line is a regular expression. There [0] stands for the character "
+                    f"0, so {pin} does not match the pin of that name.", INSPECT, evidence=DOCUMENTED,
+                    source=LL + "scripts/odbpy/io_place.py")]
+    return [Fix("add_missing_pins", f"Add {missing[0]}"
+                + (f" and {ctx.evidence.error_count - 1} more pins" if missing[1:] else "")
+                + f" to {name}.", "Every pin of the design has to match a line of this file.", INSPECT,
+                evidence=DOCUMENTED, source=LL + "scripts/odbpy/io_place.py")]
 
 
 @for_step

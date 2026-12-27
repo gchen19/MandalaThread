@@ -219,9 +219,13 @@ def examine(repo: Path, wanted: str, target: str, want_preflight: bool,
         if extra:
             r.text += f"\n{extra}\n"
             r.markdown += f"\n{extra}\n"
-        if errors:
+        if pre and pre.problems:  # a warning can be the whole answer: a wrong clock passes
             r.text += "\n" + pf.to_text(pre)
             r.markdown += "\n" + pf.to_markdown(pre, heading=False)
+            if not errors:
+                p = pre.problems[0]
+                note = dg._plain(f" The project files: {p.message} ({p.where}).").replace("%", "%25")
+                r.annotation = re.sub(r"^::notice ", "::warning ", r.annotation) + note
     else:
         r.status = d.status if d else rs.NOT_STARTED if pre else rs.NOT_A_RUN
         r.verdict = d.verdict if d else gt.INCOMPLETE

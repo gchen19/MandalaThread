@@ -132,6 +132,8 @@ class GateResult:
 
     @property
     def text(self) -> str:
+        if not self.corners and "matches no corner" in self.note:
+            return f"the check for {self.label} covers no corner"
         n = "" if self.value is None else f"{format_count(self.value)} "
         label = self.label
         if self.value == 1 and label.endswith("s"):
@@ -192,6 +194,13 @@ def enforced_wildcards(var: str, resolved: dict[str, Any]) -> list[str]:
         return [wild]
     # anything but a list is damage: enforce everywhere rather than hide a violation
     return [str(w) for w in wild] if isinstance(wild, (list, tuple)) else ["*"]
+
+
+def wildcard_setting(var: str, resolved: dict[str, Any]) -> str:
+    """The setting that :func:`enforced_wildcards` takes the wildcards from."""
+    wild = resolved.get(var) if var in resolved else _DEFAULT_CORNERS.get(var)
+    return var if wild or not resolved.get("TIMING_VIOLATION_CORNERS") \
+        else "TIMING_VIOLATION_CORNERS"
 
 
 def _selects_any(wild: list[str]) -> bool:
@@ -295,7 +304,7 @@ def _timing_gate(g: Gate, metrics: dict[str, Any], resolved: dict[str, Any]) -> 
     if unmatched:
         # LibreLane raises for this too: the check would silently cover nothing.
         r.status = FAIL
-        r.note = (f"{g.control} matches no corner of this run: "
+        r.note = (f"{wildcard_setting(var, resolved)} matches no corner of this run: "
                   + ", ".join(unmatched))
     elif r.corners:
         r.status = FAIL if enforced else WAIVED

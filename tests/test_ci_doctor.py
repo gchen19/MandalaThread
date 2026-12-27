@@ -510,3 +510,17 @@ def test_no_run_of_a_plain_librelane_project(ws, act, line, says, fix):
     r = act()
     assert says in r.outputs["headline"] and fix in r.outputs["first-fix"]
     assert fix.split()[-1].rstrip("?") in r.summary
+
+
+def test_a_wrong_clock_is_shown_next_to_a_run_that_passed(ws, act):
+    run = tt_run(ws, "clean")
+    info = ws / "info.yaml"
+    text = info.read_text()
+    assert "clock_hz:" in text
+    info.write_text(re.sub(r"clock_hz:\s*\d+", "clock_hz: 100000000", text))
+    r = act()
+    healthy(r)
+    assert run.is_dir() and r.outputs["status"] == "passed"
+    said = "info.yaml asks for 100 MHz"
+    assert said in r.summary and said in r.stdout
+    assert said in r.commands[0] and r.commands[0].startswith("::warning ")

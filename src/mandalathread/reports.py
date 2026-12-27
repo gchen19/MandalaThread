@@ -229,6 +229,13 @@ def instance_has_nets(instance: str, netlist: str) -> bool:
                for name in re.findall(r"\\?([^\s,{}\[\]]+)(?:\s*\[[^\]]*\])?", net))
 
 
+def gated_by(text: str) -> Optional[tuple[str, str]]:
+    """If the first path of a timing report ends at a clock gate: that gate, and the start."""
+    m = re.search(r"^Startpoint: (\S+)[^\n]*\n(?:[ \t]+\([^\n]*\n)?Endpoint: (\S+)([^\n]*)\n([^\n]*)",
+                  text, re.M)
+    return (m[2], m[1]) if m and "clock gating-check" in m[3] + m[4] else None
+
+
 def virtual_clocks(text: str) -> set[str]:
     """Clocks that clock.rpt calls virtual. LibreLane 3.0.4 also says so of every propagated clock."""
     return {m[1] for m in re.finditer(

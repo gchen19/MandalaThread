@@ -48,6 +48,11 @@ _TCL_ERROR = re.compile(r"^Error: (?P<file>[\w./-]+\.tcl), (?P<line>\d+) (?P<msg
 _BARE_CODE = re.compile(r"^[A-Z]{2,4}-\d{4}$")
 _VERILATOR = re.compile(r"^%Error(?:-(?P<rule>\w+))?: (?P<msg>.+)$")
 _YOSYS = re.compile(r"^(?:(?P<where>\S+:\d+): )?ERROR: (?P<msg>.+)$")
+_SDC_ERROR = re.compile(r"^(?P<kind>Error|Warning): (?P<file>[\w./+-]+) line (?P<line>\d+), (?P<msg>.+)$")
+_SCRIPT_ERROR = re.compile(r"^\[ERROR\] (?P<msg>.+)$")  # LibreLane's own Odb scripts
+_OPENMP = re.compile(r"^OMP: Error #\d+: (?P<msg>.+)$")
+_OUTSIDE = re.compile(r"GRT-0039\] Found pin (\S+) outside die area in instance (\S+?)\.?$", re.M)
+_NO_INSTANCE = re.compile(r"No macro instance (\S+) found")
 _CRASH = re.compile(
     r"Segmentation fault|Signal \d+ received|std::bad_alloc|core dumped|MemoryError"
     r"|Out of memory")
@@ -107,6 +112,14 @@ class LvsReport:
 @dataclass
 class Evidence:
     errors: list[ToolError] = field(default_factory=list)  # from the stopped step
+    error_count: int = 0  # how many there were before the list was cut
+    #: error.log lines that the stopped step did not print: (step that did, line)
+    elsewhere: list[tuple[str, str]] = field(default_factory=list)
+    #: macro -> its instances in the netlist, if one that the config names was not found
+    macro_instances: dict[str, list[str]] = field(default_factory=dict)
+    pins_outside: dict[str, int] = field(default_factory=dict)  # macro instance -> pins
+    #: the worst hold path ends at a clock gate: (the gate, where the enable comes from)
+    clock_gate: Optional[tuple[str, str]] = None
     earlier: list[ToolError] = field(default_factory=list)  # logged, did not stop it
     error_log: ErrorLog = field(default_factory=ErrorLog)
     log_path: Optional[str] = None  # relative to the run directory
@@ -197,6 +210,7 @@ def parse_step_log(text: str) -> list[ToolError]:
     """Error lines in a tool log, in order, without duplicates."""
     out: list[ToolError] = []
     seen: set[tuple] = set()
+    warned: dict[str, str] = {}  # place in an SDC file -> the warning just before the error
 
     def add(e: ToolError) -> None:
         key = (e.code, e.where, e.message)
@@ -216,6 +230,19 @@ def parse_step_log(text: str) -> list[ToolError]:
             if not _BARE_CODE.match(m.group("msg").strip()):
                 add(ToolError(clip(m.group("msg")),
                               where=f"{m.group('file')}:{m.group('line')}"))
+            continue
+        m = _SDC_ERROR.match(line)
+        if m:
+            place = f"{m.group('file')}:{m.group('line')}"
+            if m.group("kind") == "Warning":
+                warned[place] = m.group("msg").rstrip(".")
+            else:
+                before = f" ({warned[place]})" if place in warned else ""
+                add(ToolError(clip(m.group("msg").rstrip(".") + before), where=place))
+            continue
+        m = _SCRIPT_ERROR.match(line) or _OPENMP.match(line)
+        if m:
+            add(ToolError(clip(m.group("msg").rstrip(": "))))
             continue
         m = _VERILATOR.match(line)
         if m:
@@ -424,6 +451,11 @@ def _read_timing(ev: Evidence, state: RunState, metrics: dict[str, Any]) -> None
         worst = min(counted or slacks, key=lambda c: slacks[c])
         # the first path is the worst one, so the start of the file is enough
         ev.setup_path = reports.worst_path(_read_head(sta.path / _plain_name(worst) / "max.rpt"))
+    hold = {c: v for c, v in by_corner(metrics, "timing__hold__ws").items()
+            if v < 0 and not no_path(v)}
+    if hold:
+        worst = min(hold, key=lambda c: hold[c])
+        ev.clock_gate = reports.gated_by(_read_head(sta.path / _plain_name(worst) / "min.rpt"))
     for p in sorted(sta.path.glob("*/checks.rpt")):
         # Not the tail: two lists of every register can be long, and the count is above them.
         c = reports.coverage(_read_head(p, MAX_REPORT))
@@ -541,6 +573,9 @@ def collect(state: RunState) -> Evidence:
     elif ev.error_log.subprocess_tail:
         ev.tail = ev.error_log.subprocess_tail.splitlines()
         ev.errors = parse_step_log(ev.error_log.subprocess_tail)
+        named = (ev.error_log.subprocess_log or "").rpartition(f"/{state.aborted_step.name}/")
+        if named[1] and ".." not in named[2]:
+            ev.log_path = f"{state.aborted_step.name}/{named[2]}"
     ev.peak_memory = _peak_memory(step)
 
     have = {e.code for e in ev.errors if e.code}
@@ -551,5 +586,47 @@ def collect(state: RunState) -> Evidence:
         # partial artifact), trust everything but the codes known to be caught.
         mine = (a.code in text) if text else (a.code not in CAUGHT_CODES)
         (ev.errors if mine else ev.earlier).append(a)
+    ev.error_count = len(ev.errors)
     ev.errors = ev.errors[:MAX_ERRORS]
+    root = _project_of(state.run_dir)
+    for e in ev.errors:
+        e.where = shorten(e.where, root)
+    if any(_NO_INSTANCE.match(e.message) for e in ev.errors):
+        ev.macro_instances = _instances(state)
+    for _, inst in _OUTSIDE.findall(text):
+        ev.pins_outside[inst] = ev.pins_outside.get(inst, 0) + 1
+    if not ev.errors and text:
+        _place_other_lines(ev, state, text)
     return ev
+
+
+def _instances(state: RunState) -> dict[str, list[str]]:
+    """macro -> its instances in the netlist of synthesis."""
+    macros = state.resolved.get("MACROS")
+    text = _netlist(state, "*-yosys-synthesis/*.nl.v") if isinstance(macros, dict) else ""
+    out = {}
+    for macro in list(macros)[:20] if text else ():
+        found = re.findall(rf"^\s*{re.escape(str(macro))}\s+(\\\S+|\w+)\s*\(", text, re.M)
+        out[str(macro)] = [x.lstrip("\\") for x in found[:5]]
+    return out
+
+
+def _place_other_lines(ev: Evidence, state: RunState, text: str) -> None:
+    """error.log collects lines of every step. Those that the stopped step did not print
+    say nothing about why it stopped, so they are kept apart, with the step they are from."""
+    own = [x for x in ev.error_log.other if x.rstrip("…") in text]
+    foreign = [x for x in dict.fromkeys(ev.error_log.other) if x not in own]
+    if not foreign:
+        return
+    ev.error_log.other = own
+    wanted = {line: line.rstrip("…") for line in foreign[:3]}
+    for step in state.steps:
+        if not wanted or step is state.aborted_step:
+            break
+        for log in sorted(step.path.glob("*.log")):  # some steps write more than one
+            said = read_tail(log) if wanted else ""
+            for line in [x for x, start in wanted.items() if start in said]:
+                ev.elsewhere.append((step.name, line))
+                del wanted[line]
+    if not ev.elsewhere:  # nobody printed them, so they can belong to this step after all
+        ev.error_log.other = own + foreign
