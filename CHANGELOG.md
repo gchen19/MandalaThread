@@ -36,6 +36,16 @@ We put one known fault at a time into working designs, hardened them, and compar
 - **`preflight` checks plain LibreLane projects**: files that do not exist, a switch that is not true or
   false (`yes`, `1`), names that are not LibreLane settings, merge conflict markers, a byte order mark, and
   a `STD_CELL_LIBRARY` in the environment that belongs to another PDK. The CI doctor uses it too.
+- **`diagnose` compares with the run before**, if that is beside it in `runs/` and failed in the same
+  way: which settings changed since, and what that did. A fix that asks for more of a change that did
+  little goes last.
+- **The CI doctor shows preflight warnings next to a run**, also one that passed, in the log, the summary
+  and the annotation. A clock that does not match `info.yaml` passes every check.
+- Fixes for a routing layer of another PDK (`GRT-0005`), macro pins outside the die (`GRT-0028`), a
+  `max_transition` that no buffer meets (`RSZ-0090`), brackets without a backslash and too many pins on a
+  side in the pin order file, an error in an SDC file (with its line), a macro instance name that is not
+  in the netlist, a clock gated by ordinary logic, a low `HEURISTIC_ANTENNA_THRESHOLD`, and a machine
+  that cannot start the tool's threads.
 
 ### Changed
 - Advice on `CLOCK_PERIOD` allows for input and output delays that grow with the period. Where a

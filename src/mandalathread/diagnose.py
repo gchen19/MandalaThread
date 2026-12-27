@@ -69,6 +69,7 @@ class Diagnosis:
     failed_checks: list[gt.GateResult] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     errors: list[ev_mod.ToolError] = field(default_factory=list)
+    error_count: int = 0  # of them all, if the list was cut
     earlier_errors: list[ev_mod.ToolError] = field(default_factory=list)
     log_path: Optional[str] = None  # relative to run_dir
     log_tail: list[str] = field(default_factory=list)
@@ -84,6 +85,8 @@ class Diagnosis:
     newer_files: list[str] = field(default_factory=list)
     #: settings in the config file that this run certainly did not have
     config_changes: list[str] = field(default_factory=list)
+    #: what changed since the run before this one, if that failed in the same way
+    since_last_run: str = ""
     #: without a run: what the project files say (a preflight.Preflight)
     project: Optional[Any] = None
 
@@ -117,6 +120,8 @@ class Diagnosis:
             "advice": self.advice, "settings": self.settings,
             "run_time": self.run_time, "newer_files": self.newer_files,
             "config_changes": self.config_changes,
+            "error_count": self.error_count if self.error_count > len(self.errors) else None,
+            "since_last_run": self.since_last_run or None,
             "preflight": self.project.to_dict() if self.project else None,
         }
         return {k: v for k, v in d.items() if v not in (None, [], {})}
@@ -130,6 +135,79 @@ def stale_note(d: Diagnosis) -> str:
     return (f"The config has changed since this run ({_some(d.config_changes)}), so the run does "
             "not show what the project does now. If you ran LibreLane after that change, it "
             "stopped before it made a new run, and the reason is in its own output.")
+
+
+def _run_before(run_dir: Path, state: rs.RunState) -> Optional[rs.RunState]:
+    """The newest older run of the same design and PDK beside this one."""
+    if run_dir.resolve().parent.name != "runs":
+        return None
+    try:
+        mine = rs.run_mtime(run_dir)
+        older = sorted(((t, p.name, p) for p in run_dir.resolve().parent.iterdir()
+                        if p.name != run_dir.resolve().name and p.is_dir()
+                        and (t := rs.run_mtime(p)) < mine), reverse=True)
+    except OSError:
+        return None
+    for _, _, p in older[:5]:
+        before = rs.inspect_run(p)
+        if before.resolved and all(before.resolved.get(k) == state.resolved.get(k)
+                                   for k in ("DESIGN_NAME", "PDK")):
+            return before
+    return None
+
+
+def _compare(d: Diagnosis, state: rs.RunState, before: rs.RunState) -> None:
+    """If the run before failed in the same way: what was changed since, and what that did.
+    A fix that asks for more of a change that did little goes last."""
+    changed = [k for k, v in state.resolved.items() if k in before.resolved
+               and st.plain_value(v) and st.plain_value(before.resolved[k])
+               and not same_value(v, before.resolved[k])]
+    if not changed:
+        return
+    if state.status == rs.ABORTED:
+        code = d.errors[0].code if d.errors else None
+        if before.status != rs.ABORTED or before.aborted_step is None or not code \
+                or before.aborted_step.step_id != d.stopped_step_id:
+            return
+        old = ev_mod.collect(before).errors
+        if not old or old[0].code != code:
+            return
+        same, result = f"stopped at the same error, {code}", ""
+        # with a number in it, the message shows whether anything moved
+        little = old[0].message == d.errors[0].message and bool(re.search(r"\d", old[0].message))
+        effect = "The numbers in the error are the same, so that had no effect on it." if little else ""
+    else:
+        was = {r.check: r for r in gt.evaluate(before.metrics(), before.resolved)
+               if r.status == gt.FAIL}
+        both = [(was[r.check], r) for r in d.failed_checks if r.check in was]
+        if before.status == rs.ABORTED or not both:
+            return
+        a, b = both[0]
+        same = f"failed for {b.label} too"
+        if a.worst_slack_ns is not None and b.worst_slack_ns is not None:
+            x, y = -a.worst_slack_ns, -b.worst_slack_ns
+            was_, now_ = f"{-x:.3f}", f"{-y:.3f}"
+            result = (f", and the worst slack stayed at {now_} ns" if was_ == now_
+                      else f", and the worst slack went from {was_} to {now_} ns")
+        elif gt.is_number(a.value) and gt.is_number(b.value):
+            x, y = a.value, b.value
+            result = (f", and the count stayed at {gt.format_count(y)}" if x == y else
+                      f", and the count went from {gt.format_count(x)} to {gt.format_count(y)}")
+        else:
+            return
+        little = y > 0.9 * x > 0
+        effect = ("That made it worse." if y > 1.02 * x else "That did little or nothing.") \
+            if little else ""
+    went = [f"{k} went from {st.show(before.resolved[k])} to {st.show(state.resolved[k])}"
+            for k in changed[:3]]
+    d.since_last_run = (
+        f"The run before this one ({before.run_dir.name}) {same}. Since then " + ", ".join(went)
+        + (f" and {len(changed) - 3} more settings changed" if changed[3:] else "") + result + "."
+        + (f" {effect} More of the same is unlikely to help."
+           if little and len(changed) <= 3 else ""))
+    if little and len(changed) <= 3:
+        d.fixes.sort(key=lambda f: bool(f.changes) and set(f.changes) <= set(changed)
+                     and not f.questions_setting)
 
 
 def _some(names: list[str]) -> str:
@@ -345,7 +423,8 @@ def diagnose(run_dir: str | Path, target: str = "auto",
         target=tgt.key, tiles=tgt.tiles, pdk=state.pdk,
         librelane_version=state.librelane_version,
         failed_checks=[r for r in results if r.status in gt.BAD],
-        errors=evidence.errors, earlier_errors=evidence.earlier,
+        errors=evidence.errors, error_count=evidence.error_count,
+        earlier_errors=evidence.earlier,
         peak_memory=evidence.peak_memory, log_path=evidence.log_path,
         placement_util_pct=evidence.placement_util_pct,
     )
@@ -360,6 +439,7 @@ def diagnose(run_dir: str | Path, target: str = "auto",
                         "the output of the command that started LibreLane: usually a "
                         "missing source file, a wrong top module or a bad config key.")
         d.errors = [ev_mod.ToolError(x) for x in evidence.error_log.other[:5]]
+        d.error_count = len(evidence.error_log.other)
         return d
 
     if state.status == rs.ABORTED:
@@ -371,10 +451,19 @@ def diagnose(run_dir: str | Path, target: str = "auto",
             d.log_tail = evidence.tail
         if not d.errors and evidence.error_log.other:
             d.errors = [ev_mod.ToolError(x) for x in evidence.error_log.other[:5]]
+            d.error_count = len(evidence.error_log.other)
     _show_findings(d, state, evidence)
     d.fixes = propose(ctx)
     d.settings = _settings(state, d, ctx)
     d.warnings = _warnings(results, metrics, state)
+    if d.failed:
+        d.warnings += [f"{e.text.rstrip('.')}. That is from an earlier step and did not stop the "
+                       "flow." for e in d.earlier_errors[:3]]
+        d.warnings += [f"error.log also has a line from {name}: {line}"
+                       for name, line in evidence.elsewhere[:1]]
+        before = _run_before(run_dir, state)
+        if before is not None:
+            _compare(d, state, before)
     if d.newer_files and not d.config_changes:
         d.warnings.append(f"{_some(d.newer_files)} {'are' if d.newer_files[1:] else 'is'} newer "
                           "than this run. After a change to the content, the run does not show it.")
@@ -395,11 +484,16 @@ def diagnose(run_dir: str | Path, target: str = "auto",
             d.advice.append(CHECK_ADVICE[r.check])
     skipped = any(f.name.startswith("check_setting_run_") for f in d.fixes)
     if state.status == rs.ABORTED and not d.errors and not d.failed_checks and not skipped:
-        d.advice.append(
-            "The tool stopped without an error message. Common reasons are running out "
-            "of memory and hitting the CI job's time limit."
-            + (f" It had used {evidence.peak_memory} at its peak."
-               if evidence.peak_memory else ""))
+        if evidence.tail and not evidence.crash_line:
+            d.advice.append(
+                "Look at the last lines of the log above. A process that ran out of memory or hit "
+                "the CI job's time limit leaves no message.")
+        else:
+            d.advice.append(
+                "The tool stopped without an error message. Common reasons are running out "
+                "of memory and hitting the CI job's time limit."
+                + (f" It had used {evidence.peak_memory} at its peak."
+                   if evidence.peak_memory else ""))
     _attach_diffs(d, tgt, state.resolved)
     return d
 
@@ -412,6 +506,7 @@ def _show_findings(d: Diagnosis, state: rs.RunState, evidence: ev_mod.Evidence) 
     if not checks:
         return
     d.errors = [e for c in checks for e in evidence.findings[c]]
+    d.error_count = len(d.errors)
     d.log_tail = []
     d.log_path = evidence.finding_logs[checks[0]]
 
@@ -457,10 +552,15 @@ def _headline(state: rs.RunState, d: Diagnosis, results: list[gt.GateResult],
                          or r.check == step.step_id), None)
             return f"The flow stopped at {where}" + (f": {mine.text}." if mine else ".")
         if d.errors:
-            more = f" (and {len(d.errors) - 1} more)" if len(d.errors) > 1 else ""
+            n = max(len(d.errors), d.error_count)
+            more = f" (and {n - 1} more)" if n > 1 else ""
             return f"The flow stopped at {where}: {_sentence(d.errors[0].text)}{more}"
         if evidence.crash_line:
             return f"The flow stopped at {where}: the tool crashed."
+        last = evidence.tail[-1].strip() if evidence.tail else ""
+        if re.match(r"[A-Z][a-z]+ [a-z]+ [a-z]+", last):  # words, not a row of a table
+            return (f"The flow stopped at {where}. No line of its log is marked as an error. It "
+                    f"ends with: {_sentence(last)}")
         return f"The flow stopped at {where} without an error message."
     if failed:
         n = len(failed)
@@ -532,8 +632,8 @@ def _attach_diffs(d: Diagnosis, tgt: tg.Target, resolved: dict[str, Any]) -> Non
 # --------------------------------------------------------------- output
 
 _EVIDENCE_TEXT = {
-    "measured": "tried on a real design by this project",
-    "observed": "seen to work in a public project",
+    "measured": "this kind of fix worked on another design that we hardened",
+    "observed": "this kind of fix worked in a public project",
     "documented": "from the LibreLane or OpenROAD source",
     "inferred": "reasoned from the message, not tested",
 }
@@ -554,10 +654,13 @@ def to_text(d: Diagnosis) -> str:
                         d.tiles and f"{d.tiles} tiles") if x]
     if meta:
         out.append("  " + _plain(", ".join(str(x) for x in meta)))
-    if stale_note(d):
-        out += ["", _plain(stale_note(d))]
+    for note in (stale_note(d), d.since_last_run):
+        if note:
+            out += ["", _plain(note)]
     if _list_errors(d):
         out += ["", "Errors:"] + [f"  {_plain(e.text)}" for e in d.errors[:8]]
+        if _more_errors(d):
+            out.append(f"  and {_more_errors(d)} more")
     if d.log_tail:
         out += ["", "Last lines of the log:"] + [f"  {_plain(x)}" for x in d.log_tail[-12:]]
     for i, f in enumerate(d.fixes, 1):
@@ -595,6 +698,10 @@ def _list_errors(d: Diagnosis) -> bool:
         d.status != rs.ABORTED or "-checker-" in (d.stopped_step or ""))
 
 
+def _more_errors(d: Diagnosis) -> int:
+    return max(len(d.errors), d.error_count) - min(len(d.errors), 8)
+
+
 def _plain(s: str) -> str:
     """Drop control characters, so a log line cannot drive the reader's terminal or
     show its text in another order."""
@@ -626,10 +733,13 @@ def to_markdown(d: Diagnosis, title: str = "LibreLane doctor") -> str:
     """A GitHub job summary: the answer first, then the evidence."""
     icon = "❌" if d.failed else ("⚠️" if d.verdict != gt.CLEAN else "✅")
     out = [f"## {icon} {_md(title)}", "", _md(d.headline)]
-    if stale_note(d):
-        out += ["", f"**Note:** {_md(stale_note(d))}"]
+    for note in (stale_note(d), d.since_last_run):
+        if note:
+            out += ["", f"**Note:** {_md(note)}"]
     if _list_errors(d):
         out += ["", "**Errors**", ""] + [f"- {_code(e.text)}" for e in d.errors[:8]]
+        if _more_errors(d):
+            out.append(f"- and {_more_errors(d)} more")
     for i, f in enumerate(d.fixes, 1):
         out += ["", f"### Fix {i}: {_md(f.title)}", "", _md(f.why)]
         if f.caution:

@@ -18,7 +18,7 @@ Fix 1: Use tiles: "1x2" in info.yaml (now 1x1).
   The cells need 130 % of the current tile. On 1x2 they would fill about 61 %.
   Note: More tiles cost more, and not every shuttle offers every size. The estimate counts
   cell area only, so routing may still need more.
-  Evidence: tried on a real design by this project.
+  Evidence: this kind of fix worked on another design that we hardened.
     -  tiles: "1x1"
     +  tiles: "1x2"
 ```
@@ -49,6 +49,9 @@ Whole files to copy from: [Tiny Tapeout](https://github.com/gchen19/MandalaThrea
 The answer appears in the job summary and as an annotation on the job. The action
 uses the runner's Python, needs no token and sends nothing anywhere. If LibreLane never
 started, it checks `info.yaml` and the source list instead, which is where many failed jobs stop.
+
+With `if: ${{ !cancelled() }}` instead, it also looks at jobs that pass. Some mistakes do not fail a
+job, such as a `CLOCK_PERIOD` that does not match `clock_hz` in `info.yaml`.
 
 ## Install
 
