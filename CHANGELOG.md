@@ -34,7 +34,8 @@ their timing or a macro has no ground. The JSON has new keys and no key was remo
   possible reason.
 - **`preflight` checks plain LibreLane projects**: files that do not exist, a switch that is not true or
   false (`yes`, `1`), names that are not LibreLane settings, merge conflict markers, a byte order mark, and
-  a `STD_CELL_LIBRARY` in the environment that belongs to another PDK. The CI doctor uses it too.
+  a `STD_CELL_LIBRARY` in the environment that belongs to another PDK. The CI doctor uses it too. It
+  knows the settings of LibreLane 3.0.4 to 3.1.0.
 - **`diagnose` compares with the run before**, if that is beside it in `runs/` and failed in the same
   way: which settings changed since, and what that did. A fix that asks for more of a change that did
   little goes last.

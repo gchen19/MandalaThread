@@ -1384,7 +1384,8 @@ def _no_threads(ctx: Context) -> list[Fix]:
     if not any("unable to allocate necessary resources for OMP" in e.message
                for e in ctx.evidence.errors):
         return []
-    return [Fix("machine_limit", "Give the job more memory or threads, or lower DRT_THREADS.",
+    key = "OPENROAD_THREADS" if "OPENROAD_THREADS" in ctx.resolved else "DRT_THREADS"  # since 3.1
+    return [Fix("machine_limit", f"Give the job more memory or threads, or lower {key}.",
                 "The tool could not start its threads. That is a limit of the machine, the container "
                 "or the shell (ulimit), and not of the design.", INSPECT)]
 

@@ -276,6 +276,12 @@ def test_every_old_name_is_known():
                     assert old in ours or old.startswith(("QUIT_ON_", "FP_PDN_")), old
 
 
+def test_a_name_that_librelane_3_1_renamed_is_no_change(tmp_path):
+    (tmp_path / "config.yaml").write_text("DRT_THREADS: 4\n")
+    for run in ({"OPENROAD_THREADS": 4}, {"DRT_THREADS": 4}):
+        assert st.config_drift(tmp_path / "config.yaml", run) == []
+
+
 def test_margins_beside_a_pad_ring_are_not_questioned(tmp_path):
     t = generic(tmp_path, "TOP_MARGIN_MULT: 40\n")
     r = SKY | {"TOP_MARGIN_MULT": 40}

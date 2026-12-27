@@ -95,13 +95,16 @@ def test_a_macro_instance_that_is_not_in_the_netlist(run, netlist, title):  # no
     assert first(dg.diagnose(r)).title.startswith(title)
 
 
-def test_threads_that_the_machine_does_not_give(run):  # noqa: F811
-    r = run("placement_abort")
+@pytest.mark.parametrize("resolved, key", [
+    ({}, "DRT_THREADS"), ({"OPENROAD_THREADS": 8}, "OPENROAD_THREADS")])  # LibreLane 3.0, 3.1
+def test_threads_that_the_machine_does_not_give(run, resolved, key):  # noqa: F811
+    r = run("placement_abort", **resolved)
     stop_at(r, "openroad-detailedrouting",
             "OMP: Error #34: System unable to allocate necessary resources for OMP thread:\n"
             "Signal 6 received\n 1# main in /bin/openroad")
     d = dg.diagnose(r)
     assert "unable to allocate" in d.headline and first(d).name == "machine_limit"
+    assert key in first(d).title
     assert "without an error message" not in dg.to_text(d)
 
 
