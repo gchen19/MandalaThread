@@ -40,7 +40,7 @@ One step after your hardening step. It never changes the result of the job.
       - name: Explain the failure
         if: ${{ failure() && steps.gds.outcome == 'failure' }}
         continue-on-error: true
-        uses: gchen19/MandalaThread@abc0ed7258761ce750c2fff60b60b99525918833  # 0.3.0
+        uses: gchen19/MandalaThread@92bbf596db71f79e32a955d0f3a5f949ef36223f  # 0.4.0
 ```
 
 Whole files to copy from: [Tiny Tapeout](https://github.com/gchen19/MandalaThread/blob/main/ci/examples/tinytapeout.yml),
@@ -140,9 +140,9 @@ that comes first, as a question: you may have chosen it on purpose.
 | | Tested with |
 |---|---|
 | Diagnosis | 18 hardens of our own (sky130A, LibreLane 3.0.4), 132 single faults that we put into working designs (sky130A, gf180mcuD, ihp-sg13g2; LibreLane 3.0.4), and 41 failed public Tiny Tapeout runs (sky130A, gf180mcuD, ihp-sg13g2, ihp-sg13cmos5l; LibreLane 3.0.x, 3.1.0.dev3 and 3.1.0rc1) |
-| Check table | Compared with the LibreLane 3.0.4, 3.0.19 and 3.1.0rc2 source |
+| Check table | Compared with the LibreLane 3.0.4, 3.0.5, 3.0.19, 3.1.0rc2 and 3.1.0 source |
 | Running the flow | LibreLane 3.0.4 through Nix on sky130A, gf180mcuD and ihp-sg13g2; through its container on sky130A |
-| GitHub action | Its script, on all of those runs in a simulated runner; the action in a real Tiny Tapeout project that failed in two ways (sky130A) |
+| GitHub action | Its script, on all of those runs in a simulated runner; the action in a real Tiny Tapeout project: a job that passed, one that failed and one whose config was refused (sky130A, LibreLane 3.1.0) |
 | OpenROAD handoff | OpenROAD-MCP 1.1.0 with the OpenROAD of LibreLane 3.0.4 |
 | wafer.space | The template's layout and settings only; no failed wafer.space run has been seen yet |
 

@@ -164,6 +164,6 @@ def test_every_librelane_setting_is_known():
                     and isinstance(n.args[0], ast.Constant) and len(n.args) > 1:
                 name, kind = n.args[0].value, ast.unparse(n.args[1])
                 assert name in ks.NAMES, name
-                assert (name in ks.SWITCHES) == (kind in ("bool", "Optional[bool]")), name
+                assert (name in ks.SWITCHES) == (kind in ("bool", "Optional[bool]", "bool | None")), name
                 seen += 1
     assert seen > 300

@@ -5,10 +5,13 @@ All notable changes to MandalaThread are documented here. The format is based on
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches
 `1.0.0` (pre-1.0, minor/patch semantics are best-effort).
 
-## Unreleased
+## 0.4.0 — 2026-12-26
 
 We put one known fault at a time into working designs, hardened them, and compared what
 `diagnose` said with what we had done. These changes come from the cases it got wrong.
+
+If a script reads the verdict: some runs that were `clean` are now `incomplete`, because nothing checked
+their timing or a macro has no ground. The JSON has new keys and no key was removed.
 
 ### Added
 - **`diagnose` questions your own settings first.** If a setting that you changed from its usual
@@ -26,26 +29,33 @@ We put one known fault at a time into working designs, hardened them, and compar
   run did not fail, the GitHub action says that LibreLane probably made no new one.
 - **Yosys, lint, latch, disconnected-pin and routing checks name what they found**: the net, the
   module, the source line, the macro pin or the layer, instead of "see the log".
-- Fixes for a setup multicycle path without its hold line, and for a top module that no source file
-  defines (it also says if the YAML config sets `VERILOG_FILES` twice).
-- Fixes for `PDN-0185`, `PDN-0233` between two straps, `RSZ-0060`, and unconnected macro pins.
-
 - **`diagnose` on a project without a run checks the project files.** LibreLane makes no run directory
   when it refuses a config, so there was nothing to explain. Now the error in the files is named, or a
   possible reason.
 - **`preflight` checks plain LibreLane projects**: files that do not exist, a switch that is not true or
   false (`yes`, `1`), names that are not LibreLane settings, merge conflict markers, a byte order mark, and
-  a `STD_CELL_LIBRARY` in the environment that belongs to another PDK. The CI doctor uses it too.
+  a `STD_CELL_LIBRARY` in the environment that belongs to another PDK. The CI doctor uses it too. It
+  knows the settings of LibreLane 3.0.4 to 3.1.0.
 - **`diagnose` compares with the run before**, if that is beside it in `runs/` and failed in the same
   way: which settings changed since, and what that did. A fix that asks for more of a change that did
   little goes last.
 - **The CI doctor shows preflight warnings next to a run**, also one that passed, in the log, the summary
   and the annotation. A clock that does not match `info.yaml` passes every check.
-- Fixes for a routing layer of another PDK (`GRT-0005`), macro pins outside the die (`GRT-0028`), a
-  `max_transition` that no buffer meets (`RSZ-0090`), brackets without a backslash and too many pins on a
-  side in the pin order file, an error in an SDC file (with its line), a macro instance name that is not
-  in the netlist, a clock gated by ordinary logic, a low `HEURISTIC_ANTENNA_THRESHOLD`, and a machine
-  that cannot start the tool's threads.
+- **`diagnose` names faults that every check passes.** LibreLane compares the layout with a netlist that
+  it made itself, so these went through as fine: a part select beyond the width of a signal,
+  `SYNTH_PARAMETERS` that differ from the source, and an old copy of a header that synthesis takes before
+  the one in `VERILOG_INCLUDE_DIRS`. If `PDN_MACRO_CONNECTIONS` mixes up power and ground, the verdict
+  is `incomplete`, and the right order is shown.
+- **More failures have a fix**:
+  - power and macros: `PDN-0185`, `PDN-0233` between two straps, unconnected macro pins, macro pins
+    outside the die (`GRT-0028`), a macro instance name that is not in the netlist;
+  - timing: a setup multicycle path without its hold line, a clock gated by ordinary logic, a hold miss
+    too large for buffers, an error in an SDC file (with its line), `RSZ-0060`, and a `max_transition` that
+    no buffer meets (`RSZ-0090`);
+  - config: a routing layer of another PDK (`GRT-0005`), a top module that no source file defines (also if
+    the YAML config sets `VERILOG_FILES` twice), a low `HEURISTIC_ANTENNA_THRESHOLD`, and brackets without
+    a backslash or too many pins on a side in the pin order file;
+  - a machine that cannot start the tool's threads.
 
 ### Changed
 - Advice on `CLOCK_PERIOD` allows for input and output delays that grow with the period. Where a
@@ -57,9 +67,16 @@ We put one known fault at a time into working designs, hardened them, and compar
 - A signoff SDC file that is stricter than the one for place and route is named as the cause.
 - The iterate loop stops and asks when a setting of yours is in doubt.
 - `wns_ns` is empty, not 0, if no path was timed.
+- The evidence line of a fix says "this kind of fix worked on another design that we hardened". The old
+  words, "tried on a real design", read like a promise.
+- `RUN_POST_GRT_RESIZER_TIMING` is no longer proposed for hold when a constraint is in doubt.
 
 ### Fixed
 - A single error from a checker was left out of the output.
+- Lines in `error.log` from an earlier step were given as the reason for the stop. They are now labelled
+  with the step they are from.
+- Error counts were taken after the list was cut, and the advice on a corner that matches nothing could
+  name the wrong setting.
 - More deprecated setting names are recognised when a diff is made.
 - NaN and infinite numbers in a damaged run no longer stop `diagnose`, and characters that reverse
   the direction of text are removed from its output.

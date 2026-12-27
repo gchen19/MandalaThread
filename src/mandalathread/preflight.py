@@ -1159,7 +1159,7 @@ def _typing(c: _Check, rel: str, written: dict[str, tuple[str, int]], strict: bo
             unknown += 1
             near = difflib.get_close_matches(key, sorted(NAMES), 1, 0.85)
             c.out.problems.append(Problem(
-                WARNING, rel, line, f"{key} is not a setting of LibreLane {KNOWN_IN}",
+                WARNING, rel, line, f"{key} is not a setting of LibreLane {KNOWN_IN} or older",
                 (f"Did you mean {near[0]}? " if near else "")
                 + "LibreLane refuses a config with a key it does not know, unless a plugin or "
                 "another version defines it.", may_stop=True))

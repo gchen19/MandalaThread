@@ -34,6 +34,7 @@ from typing import Any, Callable, Optional
 
 from . import settings as st
 from . import targets as tg
+from .doubts import macro_power
 from .edits import read_source
 from .evidence import Evidence, ToolError
 from .gates import (
@@ -1383,7 +1384,8 @@ def _no_threads(ctx: Context) -> list[Fix]:
     if not any("unable to allocate necessary resources for OMP" in e.message
                for e in ctx.evidence.errors):
         return []
-    return [Fix("machine_limit", "Give the job more memory or threads, or lower DRT_THREADS.",
+    key = "OPENROAD_THREADS" if "OPENROAD_THREADS" in ctx.resolved else "DRT_THREADS"  # since 3.1
+    return [Fix("machine_limit", f"Give the job more memory or threads, or lower {key}.",
                 "The tool could not start its threads. That is a limit of the machine, the container "
                 "or the shell (ulimit), and not of the design.", INSPECT)]
 
@@ -1544,8 +1546,20 @@ def _untimed(ctx: Context) -> list[Fix]:
                 why, INSPECT)]
 
 
+def _macro_supply(ctx: Context) -> list[Fix]:
+    w = macro_power(ctx.resolved)
+    if w is None:
+        return []
+    return [Fix(
+        "macro_supply_mixed_up", f'Write "{w.right}" in PDN_MACRO_CONNECTIONS.' if w.right
+        else "Correct the order of the fields in PDN_MACRO_CONNECTIONS.",
+        f'With "{w.entry}", {w.instance} {w.says}. The order is: instance, power net, ground net, '
+        "power pin, ground pin.", INSPECT, evidence=DOCUMENTED,
+        source=LL + "scripts/openroad/common/set_global_connections.tcl")]
+
+
 def _general(ctx: Context) -> list[Fix]:
-    out: list[Fix] = []
+    out = _macro_supply(ctx)
     if ctx.aborted:
         return out
     out += _untimed(ctx)
