@@ -29,6 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
+from . import doubts
 from . import evidence as ev_mod
 from . import gates as gt
 from . import runstate as rs
@@ -85,6 +86,8 @@ class Diagnosis:
     newer_files: list[str] = field(default_factory=list)
     #: settings in the config file that this run certainly did not have
     config_changes: list[str] = field(default_factory=list)
+    #: what to check in the design or the config although no check of LibreLane fails for it
+    doubts: list[str] = field(default_factory=list)
     #: what changed since the run before this one, if that failed in the same way
     since_last_run: str = ""
     #: without a run: what the project files say (a preflight.Preflight)
@@ -121,7 +124,7 @@ class Diagnosis:
             "run_time": self.run_time, "newer_files": self.newer_files,
             "config_changes": self.config_changes,
             "error_count": self.error_count if self.error_count > len(self.errors) else None,
-            "since_last_run": self.since_last_run or None,
+            "since_last_run": self.since_last_run or None, "doubts": self.doubts,
             "preflight": self.project.to_dict() if self.project else None,
         }
         return {k: v for k, v in d.items() if v not in (None, [], {})}
@@ -335,6 +338,10 @@ def run_gates(state: rs.RunState, evidence: ev_mod.Evidence,
     for r in results:
         if blind and r.check in (gt.SETUP_CHECK, gt.HOLD_CHECK):
             gt.set_untimed(r, blind)
+    supply = None if state.status == rs.ABORTED else doubts.macro_power(state.resolved)
+    if supply and by.get(gt.LVS_CHECK):
+        # The netlist that LVS compares with has the same mistake.
+        gt.set_untimed(by[gt.LVS_CHECK], f"{supply.instance} {supply.says}, and LVS cannot see it")
     return results
 
 
@@ -454,6 +461,7 @@ def diagnose(run_dir: str | Path, target: str = "auto",
             d.error_count = len(evidence.error_log.other)
     _show_findings(d, state, evidence)
     d.fixes = propose(ctx)
+    d.doubts = doubts.find(state, tgt.repo_root)
     d.settings = _settings(state, d, ctx)
     d.warnings = _warnings(results, metrics, state)
     if d.failed:
@@ -576,6 +584,10 @@ def _headline(state: rs.RunState, d: Diagnosis, results: list[gt.GateResult],
         return ("The flow passed only because checks were turned off or narrowed: "
                 + "; ".join(r.text for r in waived) + ".")
     if d.verdict == gt.INCOMPLETE:
+        lvs = next((r for r in results if r.check == gt.LVS_CHECK
+                    and r.status == gt.NOT_REPORTED and r.note), None)
+        if lvs:
+            return f"The flow finished, but {lvs.note}."
         notes = [r.note for r in results if r.status == gt.NOT_REPORTED and r.note
                  and r.check in (gt.SETUP_CHECK, gt.HOLD_CHECK)]
         if notes:
@@ -661,6 +673,8 @@ def to_text(d: Diagnosis) -> str:
         out += ["", "Errors:"] + [f"  {_plain(e.text)}" for e in d.errors[:8]]
         if _more_errors(d):
             out.append(f"  and {_more_errors(d)} more")
+    if d.doubts:
+        out += ["", _DOUBTS_TITLE + ":"] + [f"  {_plain(x)}" for x in d.doubts]
     if d.log_tail:
         out += ["", "Last lines of the log:"] + [f"  {_plain(x)}" for x in d.log_tail[-12:]]
     for i, f in enumerate(d.fixes, 1):
@@ -689,6 +703,7 @@ def to_text(d: Diagnosis) -> str:
     return "\n".join(out) + "\n"
 
 
+_DOUBTS_TITLE = "Check this, no signoff check covers it"
 _SETTINGS_TITLE = "Your settings that act here"
 
 
@@ -740,6 +755,8 @@ def to_markdown(d: Diagnosis, title: str = "LibreLane doctor") -> str:
         out += ["", "**Errors**", ""] + [f"- {_code(e.text)}" for e in d.errors[:8]]
         if _more_errors(d):
             out.append(f"- and {_more_errors(d)} more")
+    if d.doubts:
+        out += ["", f"**{_DOUBTS_TITLE}**", ""] + [f"- {_md(x)}" for x in d.doubts]
     for i, f in enumerate(d.fixes, 1):
         out += ["", f"### Fix {i}: {_md(f.title)}", "", _md(f.why)]
         if f.caution:
@@ -784,11 +801,14 @@ def to_markdown(d: Diagnosis, title: str = "LibreLane doctor") -> str:
 
 def github_annotation(d: Diagnosis) -> str:
     """One workflow command, so the answer shows on the pull request's checks page."""
-    level = "error" if d.failed else ("notice" if d.verdict == gt.CLEAN else "warning")
+    level = "error" if d.failed else (
+        "notice" if d.verdict == gt.CLEAN and not d.doubts else "warning")
     text = d.headline
     if d.config_changes:
         text += f" (The config has changed since this run: {_some(d.config_changes)}.)"
     if d.fixes:
         text += f" Fix: {d.fixes[0].title}"
+    elif d.doubts:
+        text += f" Check this: {d.doubts[0]}"
     text = _plain(text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     return f"::{level} title=LibreLane doctor::{text}"

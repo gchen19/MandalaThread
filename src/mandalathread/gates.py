@@ -377,6 +377,7 @@ def evaluate(metrics: dict[str, Any], resolved: Optional[dict[str, Any]] = None
 
 
 SETUP_CHECK = "Checker.SetupViolations"
+LVS_CHECK = "Checker.LVS"
 HOLD_CHECK = "Checker.HoldViolations"
 #: LibreLane repairs and counts antenna violations but never fails for them
 ANTENNA = "antenna"
